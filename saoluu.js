@@ -232,6 +232,7 @@ const SL = {
     if (!confirm('Phục hồi dữ liệu về bản ngày ' + fmtD(b.ngay) + '?\n\n' +
         'Toàn bộ dữ liệu hiện tại trên máy này sẽ bị THAY THẾ. ' +
         'Việc đã làm sau ngày đó mà chưa đồng bộ lên đám mây sẽ mất.')) return;
+    if (typeof Sync !== 'undefined' && Sync.busy) { App.toast('Đang đồng bộ — đợi vài giây rồi bấm Phục hồi lại'); return; }
     try {
       const d = JSON.parse(b.data);
       if (!d.customers) throw new Error('Bản sao lưu hỏng');
