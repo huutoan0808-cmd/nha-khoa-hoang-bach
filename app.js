@@ -10066,11 +10066,12 @@ document.addEventListener('DOMContentLoaded', async () => {
            rồi ghi đúng một dòng. */
         if (typeof Vet !== 'undefined') Vet.ngung();
         db = d;
+        /* Đóng dấu giờ NẠP cho mọi bản ghi và dấu xóa — xem Sync.phucHoi */
+        if (typeof Sync !== 'undefined') Sync.phucHoi();
         try { save(); } finally { if (typeof Vet !== 'undefined') Vet.chay(); }
         if (typeof Vet !== 'undefined')
           Vet.ghi('khoiphuc', 'Phục hồi toàn bộ dữ liệu từ file "' + f.name + '" — ' +
             (d.customers || []).length + ' hồ sơ khách hàng');
-        if (typeof Sync !== 'undefined') Sync.snapshot();
         App.render(); App.toast('Đã phục hồi dữ liệu ✓');
       } catch(e){ App.toast('File không hợp lệ'); }
       ev.target.value='';
