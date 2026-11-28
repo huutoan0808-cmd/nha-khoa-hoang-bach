@@ -152,7 +152,9 @@ const Sync = {
       });
     }
   },
+  BI_THAY: 'Vừa phục hồi dữ liệu — bỏ lượt đồng bộ đang dở, lượt sau sẽ chạy lại',
   async push(){
+    const kho0 = db, daGui = this.tombs.slice();
     const theo = {records: [], emr: []};
     SYNC_TABLES.forEach(t => (db[t] || []).forEach(r => {
       if (r && r.id) theo[this.kho(t)].push({id: t + ':' + r.id, tbl: t, data: r, deleted: false,
@@ -178,8 +180,12 @@ const Sync = {
         await this.guiLo('records', theo.emr);
       }
     }
-    this.tombs = [];
-    db.tombs = [];
+    /* Phục hồi chen vào giữa lúc đang đẩy: dấu xóa của tệp mới chưa được gửi —
+       KHÔNG được xóa chúng. Chỉ bỏ những dấu xóa vừa gửi xong. */
+    if (db !== kho0) throw new Error(this.BI_THAY);
+    const da = {}; daGui.forEach(x => { da[x.tbl + ':' + x.id] = 1; });
+    this.tombs = this.tombs.filter(x => !da[x.tbl + ':' + x.id]);
+    db.tombs = this.tombs.slice();
     return dem;
   },
   /* Supabase trả tối đa 1000 dòng một lần gọi (db-max-rows). Kho records của phòng
@@ -275,6 +281,7 @@ const Sync = {
     const dayDu = epDayDu || this.canDayDu();
     const cu = dayDu ? {} : (db.syncMoc || {});
     const mocR = dayDu ? '' : (cu.records || ''), mocE = dayDu ? '' : (cu.emr || '');
+    const kho0 = db;
     let rows = await this.docKho('records', mocR);
     const seR = this.mocMoi(rows, mocR);
     let seE = mocE;
@@ -291,6 +298,10 @@ const Sync = {
         this.emrSan = false;
       }
     }
+    /* Trong lúc chờ mạng mà người dùng bấm Phục hồi (db đã là kho khác) thì tuyệt đối
+       không trộn: dấu xóa của tệp chưa có trong this.tombs, trộn vào là làm sống lại
+       đúng những bản ghi tệp vừa xóa (sự cố Thời Đại 28/11/2026, 22:10). */
+    if (db !== kho0) throw new Error(this.BI_THAY);
     let added = 0, updated = 0, removed = 0;
     const byTbl = {};
     rows.forEach(r => (byTbl[r.tbl] || (byTbl[r.tbl] = [])).push(r));

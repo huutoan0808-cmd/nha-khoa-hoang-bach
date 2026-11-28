@@ -10058,6 +10058,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!confirm('Phục hồi từ file "' + f.name + '"? Dữ liệu hiện tại trên máy sẽ bị THAY THẾ toàn bộ.')) { ev.target.value=''; return; }
     const rd = new FileReader();
     rd.onload = () => {
+      if (typeof Sync !== 'undefined' && Sync.busy) { App.toast('Đang đồng bộ — đợi vài giây rồi bấm Phục hồi lại'); ev.target.value=''; return; }
       try {
         const d = JSON.parse(rd.result); if (!d.customers) throw 0;
         /* Phục hồi là thay cả kho, không phải người dùng sửa từng bản ghi. Để nguyên
