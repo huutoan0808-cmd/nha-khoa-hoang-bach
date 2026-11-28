@@ -38,6 +38,24 @@ const Sync = {
   emrSan: null,      /* null = chưa biết, true = có bảng emr, false = chưa tạo */
   daBaoEmr: false,
 
+  /* ---------- Vừa phục hồi cả kho từ tệp ----------
+     Gọi NGAY SAU db = <tệp>, thay cho snapshot().
+     Sự cố 28/11/2026: tệp mang dấu thời gian lúc DỰNG tệp (vd 11:02) chứ không phải lúc
+     NẠP. Máy khác trong phòng khám đã đồng bộ sau 11:02 chỉ xin những dòng mới hơn mốc
+     của nó, nên không bao giờ thấy dấu xóa lẫn bản ghi đã sửa; nó giữ nguyên bản cũ rồi
+     đẩy cả kho lên lại — 2.924 phiếu thu đã xóa sống lại ở Thời Đại, Gò Quao bị nhân đôi.
+     Đóng dấu BÂY GIỜ cho mọi bản ghi và mọi dấu xóa: máy nào kéo về cũng thấy, và bản
+     của tệp thắng mọi bản cũ hơn. Xóa mốc để lần đồng bộ tới kéo đầy đủ. */
+  phucHoi(){
+    const now = Date.now();
+    SYNC_TABLES.forEach(t => (db[t] || []).forEach(r => { if (r && r.id) r._up = now; }));
+    db.tombs = (db.tombs || []).filter(x => x && x.tbl && x.id).map(x => Object.assign({}, x, {at: now}));
+    this.tombs = [];
+    delete db.syncMoc;
+    this.snapshot();
+    this.daMoc = true;
+  },
+
   /* ---------- Đánh dấu bản ghi vừa đổi ---------- */
   snapshot(){
     this.shadow = {};

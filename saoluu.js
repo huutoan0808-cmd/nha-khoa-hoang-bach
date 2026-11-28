@@ -237,7 +237,10 @@ const SL = {
       if (!d.customers) throw new Error('Bản sao lưu hỏng');
       /* Chụp bản hiện tại trước khi đè, để lỡ bấm nhầm còn đường lùi */
       await this.chup(false, 'Bản tự giữ lại ngay trước khi phục hồi về ' + fmtD(b.ngay));
-      db = d; save();
+      db = d;
+      /* Đóng dấu giờ NẠP cho mọi bản ghi và dấu xóa — xem Sync.phucHoi */
+      if (typeof Sync !== 'undefined') Sync.phucHoi();
+      save();
       if (typeof Vet !== 'undefined') { Vet.chup(); Vet.ghi('khoiphuc', 'Phục hồi toàn bộ dữ liệu từ bản sao lưu ngày ' + fmtD(b.ngay)); }
       App.closeModal(); App.render();
       App.toast('Đã phục hồi về bản ngày ' + fmtD(b.ngay) + ' ✓');
