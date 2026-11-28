@@ -52,6 +52,7 @@ const Sync = {
     db.tombs = (db.tombs || []).filter(x => x && x.tbl && x.id).map(x => Object.assign({}, x, {at: now}));
     this.tombs = [];
     delete db.syncMoc;
+    delete db.dayLuc;              /* lần đẩy tới gửi toàn bộ tệp */
     /* Số phiên dữ liệu: đẩy lên máy chủ sau lần đồng bộ đầu. Máy nào mang số phiên cũ
        hơn sẽ bỏ dữ liệu của mình và tải lại toàn bộ (xem kiemPhien). */
     db.phien = now;
@@ -158,9 +159,15 @@ const Sync = {
   BI_THAY: 'Vừa phục hồi dữ liệu — bỏ lượt đồng bộ đang dở, lượt sau sẽ chạy lại',
   async push(){
     const kho0 = db, daGui = this.tombs.slice();
+    /* CHỈ ĐẨY BẢN GHI VỪA ĐỔI. Trước đây mỗi phút đẩy cả kho (Gò Quao 60 nghìn dòng,
+       300 lượt gửi), và máy nào còn bản cũ là đẩy luôn bản cũ lên đè. Nay chỉ gửi bản
+       ghi có _up mới hơn lần đẩy thành công trước (stamp() đã đóng _up cho mọi chỗ
+       người dùng sửa). Chưa đẩy lần nào (máy mới, vừa phục hồi) thì gửi hết. */
+    const batDau = Date.now(), moc = +(db.dayLuc || 0);
+    const canGui = r => !moc || !r._up || r._up > moc - 5000;
     const theo = {records: [], emr: []};
     SYNC_TABLES.forEach(t => (db[t] || []).forEach(r => {
-      if (r && r.id) theo[this.kho(t)].push({id: t + ':' + r.id, tbl: t, data: r, deleted: false,
+      if (r && r.id && canGui(r)) theo[this.kho(t)].push({id: t + ':' + r.id, tbl: t, data: r, deleted: false,
         updated_at: new Date(r._up || Date.now()).toISOString()});
     }));
     this.tombs.forEach(x => theo[this.kho(x.tbl)].push({id: x.tbl + ':' + x.id, tbl: x.tbl,
@@ -189,6 +196,7 @@ const Sync = {
     const da = {}; daGui.forEach(x => { da[x.tbl + ':' + x.id] = 1; });
     this.tombs = this.tombs.filter(x => !da[x.tbl + ':' + x.id]);
     db.tombs = this.tombs.slice();
+    db.dayLuc = batDau;
     return dem;
   },
   /* Supabase trả tối đa 1000 dòng một lần gọi (db-max-rows). Kho records của phòng
@@ -596,9 +604,11 @@ const Sync = {
   async demTren(t){
     const ids = new Set();
     for (let tu = 0; ; tu += this.TRANG) {
-      const r = await Cloud.auth('/rest/v1/' + this.kho(t) + '?select=id&deleted=eq.false&tbl=eq.' + t
-        + '&order=id.asc&limit=' + this.TRANG + '&offset=' + tu, {timeout: 45000}) || [];
-      r.forEach(x => ids.add(String(x.id).slice(t.length + 1)));
+      /* Đọc từng trang theo đúng thứ tự docTrang dùng (updated_at, id). Xếp theo id kèm
+         lọc deleted thì Gò Quao (60 nghìn dòng) bị máy chủ cắt "statement timeout". */
+      const r = await Cloud.auth('/rest/v1/' + this.kho(t) + '?select=id,deleted&tbl=eq.' + t
+        + '&order=updated_at.asc,id.asc&limit=' + this.TRANG + '&offset=' + tu, {timeout: 45000}) || [];
+      r.forEach(x => { if (!x.deleted) ids.add(String(x.id).slice(t.length + 1)); });
       if (r.length < this.TRANG) break;
     }
     return ids;
