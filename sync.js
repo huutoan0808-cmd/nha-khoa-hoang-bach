@@ -52,6 +52,9 @@ const Sync = {
     db.tombs = (db.tombs || []).filter(x => x && x.tbl && x.id).map(x => Object.assign({}, x, {at: now}));
     this.tombs = [];
     delete db.syncMoc;
+    /* Số phiên dữ liệu: đẩy lên máy chủ sau lần đồng bộ đầu. Máy nào mang số phiên cũ
+       hơn sẽ bỏ dữ liệu của mình và tải lại toàn bộ (xem kiemPhien). */
+    db.phien = now;
     this.snapshot();
     this.daMoc = true;
   },
@@ -282,6 +285,8 @@ const Sync = {
     const cu = dayDu ? {} : (db.syncMoc || {});
     const mocR = dayDu ? '' : (cu.records || ''), mocE = dayDu ? '' : (cu.emr || '');
     const kho0 = db;
+    /* Lần kéo đầy đủ ĐẦU TIÊN của máy này (máy mới đăng nhập, hoặc vừa phục hồi tệp) */
+    const lanDau = dayDu && !(db.syncMoc || {}).ganNhat;
     let rows = await this.docKho('records', mocR);
     const seR = this.mocMoi(rows, mocR);
     let seE = mocE;
@@ -336,6 +341,19 @@ const Sync = {
         const sh = this.shadow[t] || (this.shadow[t] = {});
         sh[rid] = this.plain(rec);
       });
+    });
+    /* Máy mới tinh tự sinh bảng giá dịch vụ và giá lab MẪU (seed/migrate) với mã mới.
+       Trước đây chúng bị đẩy lên thành bản trùng (28/11/2026: 57 dòng mẫu chen vào bảng
+       giá thật của Thời Đại). Lần kéo đầy đủ đầu tiên: phòng khám đã có bảng đó trên
+       đám mây thì bỏ các dòng mẫu chưa từng đồng bộ của máy này. */
+    if (lanDau) ['services', 'giaLab'].forEach(t => {
+      const coTren = new Set((byTbl[t] || []).filter(r => !r.deleted).map(r => String(r.id).slice(t.length + 1)));
+      if (!coTren.size) return;
+      const daBiet = (db.syncIds || {})[t] || {};
+      const sh = this.shadow[t] || {};
+      const truoc = (db[t] || []).length;
+      db[t] = (db[t] || []).filter(r => !r || !r.id || coTren.has(r.id) || daBiet[r.id]);
+      (truoc !== db[t].length) && Object.keys(sh).forEach(id => { if (!coTren.has(id) && !daBiet[id]) delete sh[id]; });
     });
     /* Kết quả của Cơ sở CĐHA (cdha.html ghi). Chỉ đọc: không nằm trong SYNC_TABLES nên
        không bao giờ bị đẩy ngược lên đè mất kết luận KTV vừa ghi.
@@ -548,6 +566,66 @@ const Sync = {
     this._hen = setTimeout(() => { if (!this.dangGo()) this.run(true); }, this.CHO_SAU_KHI_LUU_MS);
   },
 
+  /* ---------- Số phiên dữ liệu ----------
+     Mỗi lần phục hồi tệp là một "phiên" mới của cả phòng khám. Máy còn ở phiên cũ giữ
+     những bản ghi đã bị xóa/thay; để nó đẩy lên là dữ liệu cũ sống lại (28/11/2026).
+     Nên: thấy máy chủ đã sang phiên mới hơn thì KHÔNG đẩy gì cả, bỏ dữ liệu trên máy
+     và tải lại toàn bộ từ máy chủ. Việc chưa kịp đồng bộ trên máy đó sẽ mất — đúng như
+     ý nghĩa của "phục hồi": cả phòng khám quay về bản đã chọn. */
+  async kiemPhien(){
+    let s = {};
+    try { s = await Cloud.pullSettings(); } catch(e){ return false; }
+    const tren = +(s.phien || 0), may = +(db.phien || 0);
+    if (tren <= may) return false;
+    SYNC_TABLES.forEach(t => { db[t] = []; });
+    db.tombs = []; this.tombs = []; db.syncIds = {}; this.shadow = {}; delete db.syncMoc;
+    db.phien = tren; this.daMoc = true;
+    await this.pull(true);
+    this.snapshot();
+    save();
+    if (typeof Vet !== 'undefined') { try { Vet.ghi('khoiphuc', 'Máy này tự tải lại toàn bộ dữ liệu vì phòng khám vừa phục hồi dữ liệu trên máy khác'); } catch(e){} }
+    App.toast('Phòng khám vừa phục hồi dữ liệu ở máy khác — máy này đã tải lại toàn bộ ✓');
+    return true;
+  },
+
+  /* ---------- Tự đối chiếu với máy chủ ----------
+     Đếm khách và phiếu thu còn sống trên máy chủ, so với máy này. Lệch thì kéo lại đầy
+     đủ một lần; vẫn lệch thì báo đỏ — không để sai lệch nằm im như trước. */
+  DOI_CHIEU_MS: 30 * 60000,
+  _doiChieuLuc: 0,
+  async demTren(t){
+    const ids = new Set();
+    for (let tu = 0; ; tu += this.TRANG) {
+      const r = await Cloud.auth('/rest/v1/' + this.kho(t) + '?select=id&deleted=eq.false&tbl=eq.' + t
+        + '&order=id.asc&limit=' + this.TRANG + '&offset=' + tu, {timeout: 45000}) || [];
+      r.forEach(x => ids.add(String(x.id).slice(t.length + 1)));
+      if (r.length < this.TRANG) break;
+    }
+    return ids;
+  },
+  async doiChieu(){
+    const lech = [];
+    for (const t of ['customers', 'receipts']) {
+      const tren = await this.demTren(t), may = (db[t] || []).filter(r => r && r.id);
+      const thua = may.filter(r => !tren.has(r.id) && !(r._up > Date.now() - 10 * 60000)).length;
+      const thieu = tren.size - may.filter(r => tren.has(r.id)).length;
+      if (thua || thieu) lech.push({t, may: may.length, tren: tren.size, thua, thieu});
+    }
+    return lech;
+  },
+  async tuDoiChieu(){
+    if (Date.now() - this._doiChieuLuc < this.DOI_CHIEU_MS) return;
+    this._doiChieuLuc = Date.now();
+    let lech = await this.doiChieu();
+    if (!lech.length) { db.lechDongBo = null; return; }
+    await this.pull(true);
+    this.snapshot();
+    lech = await this.doiChieu();
+    db.lechDongBo = lech.length ? {luc: Date.now(), lech} : null;
+    if (lech.length) App.toast('⚠ Dữ liệu máy này lệch với máy chủ: ' + lech.map(x =>
+      (x.t === 'customers' ? 'khách' : 'phiếu thu') + ' ' + x.may + ' / ' + x.tren).join(', ') + ' — báo quản lý');
+  },
+
   async run(quiet){
     if (!Cloud.configured() || !Cloud.loggedIn() || this.busy) return null;
     /* Chưa mở khóa thì trong bộ nhớ đang là dữ liệu rỗng — đẩy lên là ghi đè bảng
@@ -555,6 +633,7 @@ const Sync = {
     if (App.choMoKhoa) return null;
     this.busy = true;
     try {
+      if (await this.kiemPhien()) { this.lastAt = Date.now(); App.render(); return {added: 0, updated: 0, removed: 0}; }
       this.stamp();
       /* KÉO VỀ TRƯỚC rồi mới đẩy lên. Nếu đẩy trước, máy nào còn dữ liệu cũ sẽ ghi đè
          lên dấu xóa trên đám mây, làm sống lại bản ghi đã xóa và sinh ra trùng lặp. */
@@ -565,6 +644,10 @@ const Sync = {
       try { r = await this.pull(); }
       finally { if (typeof Vet !== 'undefined') Vet.chay(); }
       await this.push();
+      /* Máy vừa phục hồi tệp: đẩy xong dữ liệu rồi mới báo số phiên mới cho cả phòng khám */
+      if (db.phien) {
+        try { const s = await Cloud.pullSettings(); if (+(s.phien || 0) < +db.phien) await Cloud.pushSetting('phien', String(db.phien)); } catch(e){}
+      }
       await this.donKhoChung();
       if (typeof Vet !== 'undefined') { try { await Vet.day(); } catch(e){} }
       /* File scan minh chứng đính kèm lúc chưa có mạng */
@@ -573,6 +656,7 @@ const Sync = {
       const dup = this.fixDupReceipts();
       if (dup.length) { await this.push(); App.toast('Đã đánh lại ' + dup.length + ' số phiếu thu bị trùng: ' + dup.slice(0,3).join(', ')); }
       this.snapshot();
+      try { await this.tuDoiChieu(); } catch(e){}
       save(); this.lastAt = Date.now();
       if (!quiet) App.toast(`Đồng bộ xong ✓ (thêm ${r.added}, cập nhật ${r.updated}${r.removed?', xóa '+r.removed:''})`);
       if (!quiet || r.added || r.updated || r.removed) App.render();
