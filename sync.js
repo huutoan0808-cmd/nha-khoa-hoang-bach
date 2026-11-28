@@ -597,9 +597,12 @@ const Sync = {
   },
 
   /* ---------- Tự đối chiếu với máy chủ ----------
-     Đếm khách và phiếu thu còn sống trên máy chủ, so với máy này. Lệch thì kéo lại đầy
-     đủ một lần; vẫn lệch thì báo đỏ — không để sai lệch nằm im như trước. */
+     Đếm bản ghi còn sống trên máy chủ, so với máy này. Lệch thì kéo lại đầy đủ một lần;
+     vẫn lệch thì báo đỏ — không để sai lệch nằm im như trước. Soi cả bảng giá: 28/11 máy
+     Thời Đại thiếu 6 dịch vụ vì chúng lên máy chủ TRỄ với giờ cũ hơn mốc kéo từng phần. */
   DOI_CHIEU_MS: 30 * 60000,
+  DOI_CHIEU: {customers: 'khách', receipts: 'phiếu thu', treatments: 'điều trị',
+    appointments: 'lịch hẹn', services: 'dịch vụ', giaLab: 'giá lab', staff: 'nhân sự', labs: 'phiếu lab'},
   _doiChieuLuc: 0,
   async demTren(t){
     const ids = new Set();
@@ -615,7 +618,8 @@ const Sync = {
   },
   async doiChieu(){
     const lech = [];
-    for (const t of ['customers', 'receipts']) {
+    for (const t of Object.keys(this.DOI_CHIEU)) {
+      if (!Array.isArray(db[t])) continue;
       const tren = await this.demTren(t), may = (db[t] || []).filter(r => r && r.id);
       const thua = may.filter(r => !tren.has(r.id) && !(r._up > Date.now() - 10 * 60000)).length;
       const thieu = tren.size - may.filter(r => tren.has(r.id)).length;
@@ -633,7 +637,7 @@ const Sync = {
     lech = await this.doiChieu();
     db.lechDongBo = lech.length ? {luc: Date.now(), lech} : null;
     if (lech.length) App.toast('⚠ Dữ liệu máy này lệch với máy chủ: ' + lech.map(x =>
-      (x.t === 'customers' ? 'khách' : 'phiếu thu') + ' ' + x.may + ' / ' + x.tren).join(', ') + ' — báo quản lý');
+      (this.DOI_CHIEU[x.t] || x.t) + ' ' + x.may + ' / ' + x.tren).join(', ') + ' — báo quản lý');
   },
 
   async run(quiet){
