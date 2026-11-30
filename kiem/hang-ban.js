@@ -153,5 +153,46 @@ const gy = Inv.goiYBan();
 kiem('chi goi y mat hang danh dau hang ban', gy.length === 1 && gy[0].t === 'Vide');
 kiem('dong goi y co gia va ton', /130\.000/.test(gy[0].s) && /còn 23/.test(gy[0].s), gy[0].s);
 
+
+console.log('\n--- 10. Noi hang ban voi dich vu san co ---');
+ctx.datDb({
+  clinic:{maKH:'RG'}, seq:{receipt:100},
+  staff:[{id:'s1', name:'Le Tan', role:'Lễ tân', email:'ql@vi-du.test', perm:'letan'}],
+  customers:[{id:'c1', code:'KH-0001', name:'Khach Thu', phone:'0900000001', record:{dienBien:[]}}],
+  services:[{id:'dv1', name:'Nước súc miệng VIDE', group:'Sản phẩm chăm sóc răng miệng', price:130000},
+            {id:'dv9', name:'Cạo vôi răng', group:'Nha chu', price:300000}],
+  inventory:[{id:'i1', name:'Vide', unit:'chai', stock:23, min:2, sell:130000, hangBan:true, dvId:'dv1'},
+             {id:'i2', name:'Kinkid', unit:'chai', stock:5, sell:120000, hangBan:true}],
+  receipts:[], treatments:[], appointments:[], invLog:[], rx:[],
+});
+
+const gy10 = vm.runInContext("Inv.themTon(Svc.goiY(1)).concat(Inv.goiYBan())", ctx);
+const ten10 = gy10.map(x => x.t);
+kiem('dich vu da noi KHONG bi nhan doi', ten10.filter(t => /VIDE/i.test(t)).length === 1,
+     ten10.filter(t => /vide/i.test(t)).join(' | '));
+kiem('khong con dong "Vide" rieng', !ten10.includes('Vide'), ten10.join(' | '));
+kiem('dong dich vu co ghi ton', /còn 23 chai/.test((gy10.find(x => /VIDE/i.test(x.t)) || {}).s || ''),
+     (gy10.find(x => /VIDE/i.test(x.t)) || {}).s);
+kiem('mat hang CHUA noi van duoc goi y rieng', ten10.includes('Kinkid'));
+
+console.log('\n--- 11. Ban bang ten DICH VU van tru kho ---');
+vm.runInContext("App.state.treatCust='c1';", ctx);
+vm.runInContext("Treat.khThemSave({preventDefault:function(){}, target:{__d:"
+  + JSON.stringify({dichVu:'Nước súc miệng VIDE', rang:'', donGia:'130000', sl:'3'}) + "}});", ctx);
+const d11 = vm.runInContext('db', ctx);
+kiem('tru kho 23 -> 20', d11.inventory[0].stock === 20, 'con ' + d11.inventory[0].stock);
+kiem('ghi nhat ky dung ten MAT HANG (de vao so kiem ke)',
+     d11.invLog.length === 1 && d11.invLog[0].name === 'Vide', (d11.invLog[0]||{}).name);
+kiem('tien hang 390.000', (d11.invLog[0]||{}).tien === 390000, String((d11.invLog[0]||{}).tien));
+kiem('van lap hang muc dieu tri', (d11.treatments||[]).length === 1);
+kiem('khong lap phieu thu', d11.receipts.length === 0);
+
+console.log('\n--- 12. Dich vu thuong khong dinh gi toi kho ---');
+vm.runInContext("Treat.khThemSave({preventDefault:function(){}, target:{__d:"
+  + JSON.stringify({dichVu:'Cạo vôi răng', rang:'', donGia:'300000', sl:'1'}) + "}});", ctx);
+const d12 = vm.runInContext('db', ctx);
+kiem('kho khong doi', d12.inventory[0].stock === 20 && d12.inventory[1].stock === 5);
+kiem('khong ghi them nhat ky kho', d12.invLog.length === 1);
+
 console.log('\n' + bai.filter(Boolean).length + '/' + bai.length + ' dat');
 process.exit(bai.every(Boolean) ? 0 : 1);

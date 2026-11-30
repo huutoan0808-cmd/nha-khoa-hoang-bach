@@ -3677,7 +3677,7 @@ const Treat = {
       <div class="f full"><label>Chọn răng trên sơ đồ</label>
         ${Tooth.chonSoHTML('rang', {khach: c.id})}</div>
       <div class="f full"><label>Dịch vụ</label>
-        ${Combo.html('cbKHDv', 'dichVu', '', Svc.goiY(1).concat(Inv.goiYBan()), 'Gõ tên dịch vụ hoặc hàng bán, vd: cao voi, vide',
+        ${Combo.html('cbKHDv', 'dichVu', '', Inv.themTon(Svc.goiY(1)).concat(Inv.goiYBan()), 'Gõ tên dịch vụ hoặc hàng bán, vd: cao voi, vide',
           v => Treat.khChonDV(v), 'Chọn dịch vụ là tự điền giá. Hàng bán lẻ cũng gõ ở đây — chọn xong phần mềm trừ kho luôn.')}</div>
       <div class="f"><label>Đơn giá / răng (₫)</label>
         ${Tien.o('donGia', '', 'oninput="Treat.khTinhTien()"')}</div>
@@ -6880,6 +6880,7 @@ const Inv = {
          tính là hàng bán. Giá bán lấy lô mới nhất có ghi giá. */
       if (it.hangBan) g.hangBan = true;
       if (+it.sell) g.sell = +it.sell;
+      if (it.dvId) g.dvId = it.dvId;
     });
     const arr = [...m.values()];
     arr.forEach(g => g.los.sort(this.hanCmp));
@@ -6923,7 +6924,16 @@ const Inv = {
       <div class="f"><label>Giá bán cho khách (₫)</label>${Tien.o('sell', it.sell)}</div>
       <div class="check-row full"><label><input type="checkbox" name="hangBan"${it.hangBan?' checked':''}>
         Hàng bán lẻ cho khách (nước súc miệng, bàn chải, máy tăm nước…)</label></div>
-      <div class="note-block full">Đánh dấu ô này thì mặt hàng vào sổ <b>Kiểm kê hàng bán</b>, và lúc xuất kho
+      <div class="f full"><label>Bán qua dịch vụ nào (nếu đã có trong bảng giá)</label>
+        <select name="dvId">
+          <option value="">— không nối, bán thẳng tên mặt hàng —</option>
+          ${(db.services||[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi'))
+            .map(x => `<option value="${h(x.id)}"${it.dvId===x.id?' selected':''}>${h(x.name)}${
+              x.group?' · '+h(x.group):''}${x.price?' · '+money(x.price):''}</option>`).join('')}
+        </select></div>
+      <div class="note-block full">Nối với dịch vụ thì lễ tân vẫn bán bằng cái tên quen trong bảng giá,
+        mà kho vẫn tự trừ — và ô Dịch vụ chỉ hiện <b>một dòng</b> thay vì hai dòng cho cùng một món.<br>
+        Đánh dấu ô này thì mặt hàng vào sổ <b>Kiểm kê hàng bán</b>, và lúc xuất kho
         có thêm lý do <b>Bán cho khách · Tặng khách · Chuyển sang ${h(chiNhanhKia())}</b>.
         Bán cho khách thì phần mềm lập phiếu thu luôn, khỏi ghi tay hai nơi.</div>
       <div class="form-actions full">
@@ -7146,14 +7156,43 @@ const Inv = {
      gõ thẳng vào đó như một dịch vụ, khỏi phải sang trang Kho — đúng thói quen đang làm
      ngoài quầy. Tồn hiện ngay trong dòng gợi ý để khỏi bán hụt. */
   goiYBan(){
-    return this.nhom().filter(g => g.hangBan).map(g => ({
+    return this.nhom().filter(g => g.hangBan && !g.dvId).map(g => ({
       t: g.name,
       s: 'Hàng bán' + (g.sell ? ' · ' + money(g.sell) : '') + ' · còn ' + g.tong + ' ' + (g.unit || ''),
     }));
   },
+  /* Tìm mặt hàng bán theo tên gõ trong ô Dịch vụ. Hai đường vào:
+     - gõ thẳng tên mặt hàng trong kho (vd "Vide");
+     - chọn một DỊCH VỤ đã nối với mặt hàng đó (vd "Nước súc miệng VIDE").
+     Phòng khám vốn bán hàng qua nhóm dịch vụ "Sản phẩm chăm sóc răng miệng" từ trước,
+     nên phải nối lại chứ không bắt họ đổi thói quen — và nhờ nối mà bán qua đường cũ
+     vẫn trừ kho. */
   banTheoTen(ten){
-    const g = this.nhomCua(ten);
-    return (g && g.hangBan) ? g : null;
+    const ds = this.nhom().filter(g => g.hangBan);
+    const k = Combo.norm(ten || '').trim();
+    const thang = ds.find(g => g.key === k);
+    if (thang) return thang;
+    const dv = (db.services || []).find(x => Combo.norm(x.name || '') === k);
+    return (dv && ds.find(g => g.dvId === dv.id)) || null;
+  },
+  /* Mặt hàng đã nối với dịch vụ thì KHÔNG gợi ý riêng nữa — gợi ý hai dòng cho cùng
+     một chai là lễ tân chọn nhầm, dòng này trừ kho dòng kia không. */
+  /* Ghi thêm "còn N" vào dòng gợi ý của dịch vụ có nối kho, để lễ tân biết còn hàng
+     mà không phải mở trang Kho. Hết hàng thì nói thẳng là hết. */
+  themTon(ds){
+    const m = this.dvCuaHangBan();
+    const theoTen = {};
+    (db.services || []).forEach(x => { if (m[x.id]) theoTen[Combo.norm(x.name || '')] = m[x.id]; });
+    return ds.map(o => {
+      const g = theoTen[Combo.norm(o.t || '')];
+      if (!g) return o;
+      return {t: o.t, s: (o.s || '') + ' · ' + (g.tong > 0 ? 'còn ' + g.tong + ' ' + (g.unit || '') : 'HẾT HÀNG')};
+    });
+  },
+  dvCuaHangBan(){
+    const m = {};
+    this.nhom().forEach(g => { if (g.hangBan && g.dvId) m[g.dvId] = g; });
+    return m;
   },
   kiemKe(){
     const {thang, tu, den} = this.kkKy();
