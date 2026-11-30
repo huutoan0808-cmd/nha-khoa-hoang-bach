@@ -9744,6 +9744,44 @@ const Rep = {
       o.tien += r.amount; o.so++; if (r.old) o.cu += r.amount; });
     return Object.entries(map).sort((a, b) => a[0] < b[0] ? -1 : 1);
   },
+  /* Khách từng ngày trong kỳ: ai tới, có phải lần đầu không, làm dịch vụ gì, trả bao
+     nhiêu. "Tới" = hôm đó có phiếu thu, có việc điều trị (không tính báo giá) hoặc có
+     diễn biến điều trị. Khách mới = ngày đầu tiên khách tới phòng khám rơi vào hôm đó
+     (tính trên TOÀN BỘ dữ liệu, không chỉ trong kỳ); hồ sơ lập trước buổi đầu hơn 60
+     ngày là khách cũ nhập lại, không tính mới — cùng luật với trang lương. */
+  khachTheoNgay(from, to){
+    const dau = {}, ngay = {}, txId = {};
+    (db.treatments || []).forEach(t => { if (t && t.id) txId[t.id] = t; });
+    const ghi = (cid, d) => { if (!cid || !d) return null;
+      if (!dau[cid] || d < dau[cid]) dau[cid] = d;
+      if (d < from || d > to) return null;
+      const o = ngay[d] || (ngay[d] = {});
+      return o[cid] || (o[cid] = {tien: 0, so: 0, dv: [], nd: []}); };
+    const them = (arr, x) => { x = (x || '').trim(); if (x && !arr.includes(x)) arr.push(x); };
+    (db.receipts || []).forEach(r => { if (!ptSong(r)) return; const o = ghi(r.customerId, r.date);
+      if (o) { o.tien += +r.amount || 0; o.so++; them(o.nd, r.desc); } });
+    /* Dòng sổ sách (nợ chuyển từ sổ cũ, điều chỉnh cho khớp sheet) không phải buổi khám:
+       ngày của nó là ngày nhập liệu, đếm vào thì ngày 28/11 Thời Đại thành 38 khách. */
+    const soSach = t => /^dcno-/.test(t.id || '') || /^(Công nợ chuyển từ sổ cũ|Điều chỉnh công nợ)/.test(t.name || '');
+    (db.treatments || []).forEach(t => { if (!t || t.status === 'Báo giá' || soSach(t)) return;
+      const o = ghi(t.customerId, t.date); if (o) them(o.dv, t.name); });
+    (db.customers || []).forEach(c => ((c.record && c.record.dienBien) || []).forEach(v => {
+      if (!v || !v.date) return; const o = ghi(c.id, v.date); if (!o) return;
+      (typeof Cust !== 'undefined' && Cust.dsDichVuCua ? Cust.dsDichVuCua(v) : []).forEach(id => {
+        const t = txId[id]; if (t) them(o.dv, t.name); });
+      if (!o.dv.length) them(o.nd, v.db || ''); }));
+    const moi = c => { const d0 = dau[c.id]; return !!d0 && !(c.createdAt && DanhGia.cachNgay(d0, String(c.createdAt).slice(0, 10)) > 60); };
+    return Object.entries(ngay).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([d, o]) => {
+      const ds = Object.entries(o).map(([cid, x]) => { const c = custById(cid);
+        return Object.assign(x, {cid, c, moi: !!c && moi(c) && dau[cid] === d}); })
+        /* Hồ sơ đã xoá (chuyển chi nhánh) mà còn sót việc điều trị: không phải khách của
+           ngày đó nữa — nhưng có trả tiền thì vẫn giữ để tổng khớp doanh thu. */
+        .filter(x => x.c || x.tien)
+        .sort((a, b) => (b.moi - a.moi) || (b.tien - a.tien));
+      return [d, {ds, khach: ds.length, moi: ds.filter(x => x.moi).length,
+        tien: ds.reduce((s, x) => s + x.tien, 0), so: ds.reduce((s, x) => s + x.so, 0)}];
+    });
+  },
   csv(){
     const [from, to, label] = this.range();
     const recs = db.receipts.filter(r=>r.date>=from && r.date<=to).sort((a,b)=>a.date<b.date?-1:1);
@@ -9893,7 +9931,10 @@ SCREENS.reports = () => {
   const tienHuy = recs.filter(r=>!ptSong(r)).reduce((s,r)=>s+r.amount,0);
   const total = recsCo.reduce((s,r)=>s+r.amount,0);
   const invCount = recsCo.filter(r=>r.invoice).length;
-  const newCust = db.customers.filter(c=>c.createdAt>=from && c.createdAt<=to).length;
+  const khNgay = Rep.khachTheoNgay(from, to);
+  const khKy = new Set(); khNgay.forEach(([, o]) => o.ds.forEach(x => khKy.add(x.cid)));
+  const newCust = khNgay.reduce((s, [, o]) => s + o.moi, 0);
+  const luotKhach = khNgay.reduce((s, [, o]) => s + o.khach, 0);
   const debtTotal = db.customers.reduce((s,c)=>s+custDebt(c),0);
   const invValue = db.inventory.reduce((s,it)=>s+(it.buy||0)*it.stock,0);
 
@@ -9927,8 +9968,11 @@ SCREENS.reports = () => {
       <td>${h(nguoi ? nguoi.name : '—')}</td>
       <td class="r num" style="font-weight:600">${money(r.amount)}</td></tr>`;
   }).join('') || '<tr><td colspan="6" class="sub-line">Không có phiếu thu nào trong kỳ.</td></tr>';
+  const khTheo = Object.fromEntries(khNgay);
   const ngayRows = Rep.theoNgay(recsCo).map(([d, o]) =>
     `<tr><td class="num">${d === '(không có ngày)' ? '<span class="pill danger">thiếu ngày</span>' : fmtD(d)}</td>
+      <td class="num">${khTheo[d] ? khTheo[d].khach : 0}</td>
+      <td class="num">${khTheo[d] && khTheo[d].moi ? '<b>' + khTheo[d].moi + '</b>' : '0'}</td>
       <td class="num">${o.so}</td>
       <td class="r num" style="font-weight:600">${money(o.tien)}</td>
       <td class="r num">${o.cu ? '<span class="sub-line">' + money(o.cu) + '</span>' : ''}</td></tr>`).join('');
@@ -9958,7 +10002,7 @@ SCREENS.reports = () => {
   <div class="kpis">
     <div class="card kpi"><div class="k-label">Tổng doanh thu (${label})</div><div class="k-value num">${money(total)}</div><div class="k-note">${recsCo.length} phiếu thu${soHuy ? " · <span class=\"down\">" + soHuy + " phiếu đã hủy, không tính</span>" : ""}</div></div>
     <div class="card kpi"><div class="k-label">HĐĐT đã phát hành</div><div class="k-value num">${invCount}/${recsCo.length}</div><div class="k-note">${recsCo.length-invCount} phiếu chưa xuất hóa đơn</div></div>
-    <div class="card kpi"><div class="k-label">Khách hàng mới</div><div class="k-value num">${newCust}</div><div class="k-note">trong kỳ</div></div>
+    <div class="card kpi"><div class="k-label">Khách đến (${label})</div><div class="k-value num">${khKy.size}</div><div class="k-note">${luotKhach} lượt · <b>${newCust}</b> khách mới</div></div>
     <div class="card kpi"><div class="k-label">Công nợ hiện tại</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">giá trị kho: ${money(invValue)}</div></div>
   </div>
   <div class="grid-2">
@@ -9990,11 +10034,27 @@ SCREENS.reports = () => {
   </div>
   ${ngayRows && !motNgay ? `<div class="card"><div class="card-h"><h2>Doanh thu từng ngày</h2>
     <span class="hint">dò xem ngày nào lệch so với sổ tiền</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Số phiếu</th><th class="r">Doanh thu</th><th class="r">trong đó sổ cũ</th></tr></thead>
+    <div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Lượt khách</th><th>Khách mới</th><th>Số phiếu</th><th class="r">Doanh thu</th><th class="r">trong đó sổ cũ</th></tr></thead>
     <tbody>${ngayRows}
-      <tr><td style="font-weight:700">Tổng</td><td class="num" style="font-weight:700">${recsCo.length}</td>
+      <tr><td style="font-weight:700">Tổng</td><td class="num" style="font-weight:700">${luotKhach}</td>
+        <td class="num" style="font-weight:700">${newCust}</td><td class="num" style="font-weight:700">${recsCo.length}</td>
         <td class="r num" style="font-weight:700">${money(total)}</td>
         <td class="r num">${tienCu?money(tienCu):''}</td></tr></tbody></table></div></div>` : ''}
+  <div class="card"><div class="card-h"><h2>Khách từng ngày</h2>
+    <span class="hint">tên khách, dịch vụ đã làm, số tiền đã trả${motNgay ? '' : ' · bấm vào ngày để mở'}</span></div>
+    <div class="card-b">${khNgay.length ? khNgay.slice().reverse().map(([d, o]) => `
+      <details class="kh-ngay"${motNgay ? ' open' : ''} style="border-bottom:1px solid var(--line);padding:6px 0">
+        <summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
+          <b class="num">${fmtD(d)}</b>
+          <span>${o.khach} khách${o.moi ? ' · <span class="pill ok">' + o.moi + ' mới</span>' : ''}</span>
+          <span class="spacer" style="flex:1"></span><b class="num">${money(o.tien)}</b></summary>
+        <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Khách</th><th>Dịch vụ</th><th class="r">Đã trả</th></tr></thead>
+        <tbody>${o.ds.map(x => `<tr><td><b>${h(x.c ? x.c.name : '(khách đã xóa)')}</b>${x.moi ? ' <span class="pill ok">mới</span>' : ''}
+            ${x.c && x.c.code ? '<br><span class="sub-line num">' + h(x.c.code) + '</span>' : ''}</td>
+          <td>${h((x.dv.length ? x.dv : x.nd).join(' · ') || '—')}</td>
+          <td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td></tr>`).join('')}
+        </tbody></table></div></details>`).join('') : '<div class="sub-line">Không có khách nào trong kỳ.</div>'}
+    </div></div>
   <div class="card"><div class="card-h"><h2>Phiếu thu trong kỳ</h2>
     <span class="hint">đối chiếu từng tờ với sổ tiền ngoài quầy</span></div>
     <div class="tbl-wrap"><table style="min-width:760px">
