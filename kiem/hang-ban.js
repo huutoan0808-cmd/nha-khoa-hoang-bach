@@ -114,5 +114,44 @@ kiem('ton dau - ban - tang - dung - chuyen + nhap = ton cuoi',
 console.log('\n--- 5. Vat tu thuong khong dinh gi toi hang ban ---');
 kiem('Gang tay khong vao so kiem ke', !so.some(x => x.g.name === 'Gang tay'));
 
+
+console.log('\n--- 6. Ban ngay trong o Dich vu (le tan hay dung) ---');
+dungDb();
+vm.runInContext("App.state.treatCust='c1'; App.state.custSel='c1';", ctx);
+const goiDV = d => vm.runInContext("Treat.khThemSave({preventDefault:function(){}, target:{__d:"
+  + JSON.stringify(d) + "}});", ctx);
+goiDV({dichVu:'Vide', rang:'', donGia:'130000', sl:'2', tinhTrangDT:'Hoàn tất'});
+const d6 = vm.runInContext('db', ctx);
+kiem('tru kho 23 -> 21', d6.inventory[0].stock === 21, 'con ' + d6.inventory[0].stock);
+kiem('ghi nhat ky "Ban cho khach"', d6.invLog.length === 1 && d6.invLog[0].reason === 'Bán cho khách');
+kiem('nhat ky co tien de vao so kiem ke', d6.invLog[0].tien === 260000, String(d6.invLog[0].tien));
+kiem('danh dau la di tu o Dich vu', d6.invLog[0].tuDichVu === 1);
+kiem('KHONG lap phieu thu (tien di duong hang muc, lap nua la dem 2 lan)',
+     d6.receipts.length === 0, d6.receipts.length + ' phieu');
+kiem('co lap hang muc dieu tri', (d6.treatments || []).length === 1, (d6.treatments||[]).length + ' hang muc');
+
+console.log('\n--- 7. Khong du hang thi khong ghi gi ---');
+dungDb();
+vm.runInContext("App.state.treatCust='c1';", ctx);
+goiDV({dichVu:'Vide', rang:'', donGia:'130000', sl:'99'});
+const d7 = vm.runInContext('db', ctx);
+kiem('khong tru kho', d7.inventory[0].stock === 23, 'con ' + d7.inventory[0].stock);
+kiem('khong lap hang muc', (d7.treatments || []).length === 0);
+kiem('bao ro con bao nhieu', /chỉ còn 23/.test(ctx.__TOAST || ''), ctx.__TOAST);
+
+console.log('\n--- 8. Hang ban gan vao rang thi tu choi ---');
+dungDb();
+vm.runInContext("App.state.treatCust='c1';", ctx);
+goiDV({dichVu:'Vide', rang:'36', donGia:'130000', sl:'1'});
+const d8 = vm.runInContext('db', ctx);
+kiem('khong tru kho', d8.inventory[0].stock === 23);
+kiem('bao le tan bo chon rang', /đừng gắn vào răng/.test(ctx.__TOAST || ''), ctx.__TOAST);
+
+console.log('\n--- 9. Goi y trong o Dich vu ---');
+dungDb();
+const gy = Inv.goiYBan();
+kiem('chi goi y mat hang danh dau hang ban', gy.length === 1 && gy[0].t === 'Vide');
+kiem('dong goi y co gia va ton', /130\.000/.test(gy[0].s) && /còn 23/.test(gy[0].s), gy[0].s);
+
 console.log('\n' + bai.filter(Boolean).length + '/' + bai.length + ' dat');
 process.exit(bai.every(Boolean) ? 0 : 1);
