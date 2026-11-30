@@ -6722,6 +6722,14 @@ const Svc = {
 /* Mỗi dòng trong db.inventory là MỘT LÔ. Cùng tên nhưng khác hạn sử dụng thì nằm
    riêng từng lô, để xuất được đúng lô sắp hết hạn trước (FEFO). */
 const LY_DO_XUAT = ['Sử dụng hàng ngày', 'Phòng nha Hoàng Bách Thời Đại'];
+/* HÀNG BÁN (nước súc miệng, bàn chải, máy tăm nước…) ra khỏi kho theo bốn đường khác
+   hẳn vật tư tiêu hao — đúng bốn cột trong sổ "Kiểm kê hàng hóa bán ra" của phòng khám.
+   Tên chi nhánh kia lấy từ cấu hình chứ không viết cứng, vì cùng một mã nguồn chạy cho
+   cả hai nơi: ở Thời Đại là "chuyển sang Gò Quao", ở Gò Quao thì ngược lại. */
+const BAN_CHO_KHACH = 'Bán cho khách';
+const chiNhanhKia = () => ((db.clinic || {}).maKH === 'GQ' ? 'Thời Đại' : 'Gò Quao');
+const lyDoBan = () => [BAN_CHO_KHACH, 'Dùng trong phòng khám', 'Tặng khách',
+                       'Chuyển sang ' + chiNhanhKia()];
 
 const Inv = {
   /* Sắp lô: hạn gần nhất lên trước, lô không ghi hạn xuống cuối cùng */
@@ -6738,12 +6746,16 @@ const Inv = {
     (db.inventory || []).forEach(it => {
       const k = Combo.norm(it.name || '').trim();
       if (!k) return;
-      if (!m.has(k)) m.set(k, {key:k, name:it.name, unit:it.unit || '', min:0, los:[], tong:0});
+      if (!m.has(k)) m.set(k, {key:k, name:it.name, unit:it.unit || '', min:0, los:[], tong:0, hangBan:false, sell:0});
       const g = m.get(k);
       g.los.push(it);
       g.tong += (+it.stock || 0);
       g.min = Math.max(g.min, +it.min || 0);
       if (!g.unit && it.unit) g.unit = it.unit;
+      /* Một mặt hàng có nhiều lô; chỉ cần một lô đánh dấu hàng bán là cả mặt hàng
+         tính là hàng bán. Giá bán lấy lô mới nhất có ghi giá. */
+      if (it.hangBan) g.hangBan = true;
+      if (+it.sell) g.sell = +it.sell;
     });
     const arr = [...m.values()];
     arr.forEach(g => g.los.sort(this.hanCmp));
@@ -6784,7 +6796,12 @@ const Inv = {
         ${Combo.html('cbSupplier','supplier', it.supplier||'', [...new Set(db.inventory.map(x=>x.supplier).filter(Boolean))],
           'Gõ tên nhà cung cấp', null, 'Nhà cung cấp mới thì cứ gõ tự do.')}</div>
       <div class="f"><label>Giá nhập (₫)</label>${Tien.o('buy', it.buy)}</div>
-      <div class="f"><label>Giá bán (₫, nếu bán lẻ)</label>${Tien.o('sell', it.sell)}</div>
+      <div class="f"><label>Giá bán cho khách (₫)</label>${Tien.o('sell', it.sell)}</div>
+      <div class="check-row full"><label><input type="checkbox" name="hangBan"${it.hangBan?' checked':''}>
+        Hàng bán lẻ cho khách (nước súc miệng, bàn chải, máy tăm nước…)</label></div>
+      <div class="note-block full">Đánh dấu ô này thì mặt hàng vào sổ <b>Kiểm kê hàng bán</b>, và lúc xuất kho
+        có thêm lý do <b>Bán cho khách · Tặng khách · Chuyển sang ${h(chiNhanhKia())}</b>.
+        Bán cho khách thì phần mềm lập phiếu thu luôn, khỏi ghi tay hai nơi.</div>
       <div class="form-actions full">
         ${id?`<button type="button" class="btn danger" onclick="Inv.del('${id}')">Xóa</button><span class="spacer"></span>`:''}
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
@@ -6794,6 +6811,9 @@ const Inv = {
     ev.preventDefault();
     const d = Object.fromEntries(new FormData(ev.target).entries());
     ['stock','min','buy','sell'].forEach(k=>d[k]=num(d[k]));
+    /* Ô tick không gửi gì khi bỏ tick, nên phải đặt rõ false — thiếu dòng này thì bỏ
+       tick xong lưu lại vẫn còn là hàng bán. */
+    d.hangBan = !!d.hangBan;
     if (id) Object.assign(db.inventory.find(x=>x.id===id), d);
     else db.inventory.push(Object.assign({id:uid()}, d));
     save(); App.closeModal(); App.render(); App.toast('Đã lưu vật tư ✓');
@@ -6861,11 +6881,20 @@ const Inv = {
       <div class="f"><label>Ngày xuất</label><input type="date" name="date" value="${T}"></div>
       <div class="f full"><label>Lý do xuất</label>
         <select name="reason" onchange="Inv.hienOKhac(this.value)">
-          ${LY_DO_XUAT.map(x => `<option value="${h(x)}">${h(x)}</option>`).join('')}
+          ${(g.hangBan ? lyDoBan() : []).concat(LY_DO_XUAT).map(x => `<option value="${h(x)}">${h(x)}</option>`).join('')}
           <option value="khac">Lý do khác…</option>
         </select></div>
       <div class="f full" id="oKhac" style="display:none"><label>Ghi rõ lý do</label>
         <input name="reasonOther" placeholder="Vd: trả hàng lỗi, hủy do quá hạn…"></div>
+      ${!g.hangBan ? '' : `<div id="oBan" style="display:${g.hangBan ? 'block' : 'none'}" class="full">
+        <div class="form-grid" style="margin:0">
+          <div class="f full"><label>Bán cho khách nào</label>
+            ${Combo.html('cbBanKH','banKH', '', custOptions(), 'Gõ tên hoặc mã khách…', null,
+              'Phiếu thu sẽ lập cho đúng người này, vào công nợ và doanh thu ngày.')}</div>
+          <div class="f"><label>Đơn giá (₫)</label>${Tien.o('banGia', g.sell || '', 'oninput="Inv.xemTien()"')}</div>
+          <div class="f"><label>Hình thức</label><select name="banMethod">${PAY_METHODS.map(m=>`<option>${h(m)}</option>`).join('')}</select></div>
+          <div class="note-block full" id="oBanTien"></div>
+        </div></div>`}
       <div class="full" id="xemTruoc"></div>
       <div class="card full" style="margin-top:4px"><div class="card-h"><h2>Các lô đang có</h2></div>
         <div class="tbl-wrap"><table><thead><tr><th>Hạn sử dụng</th><th class="r">Tồn</th><th>Nơi mua</th></tr></thead>
@@ -6876,13 +6905,29 @@ const Inv = {
     </form>`);
     this.xemTruoc(g.name);
   },
+  /* Ô "bán cho ai + đơn giá" chỉ có nghĩa khi lý do là Bán cho khách. Hiện nó ở mọi
+     lý do thì lễ tân tưởng bắt buộc phải điền, còn giấu hẳn thì không biết là có. */
   hienOKhac(v){
+    const ban = document.getElementById('oBan');
+    if (ban) { ban.style.display = (v === BAN_CHO_KHACH) ? 'block' : 'none'; this.xemTien(); }
     const o = document.getElementById('oKhac');
     if (o) o.style.display = v === 'khac' ? '' : 'none';
+  },
+  /* Nhẩm sẵn thành tiền ngay dưới ô đơn giá — lễ tân thấy con số trước khi bấm, đỡ
+     lập nhầm phiếu thu rồi phải hủy. */
+  xemTien(){
+    const box = document.getElementById('oBanTien'); if (!box) return;
+    const q = document.querySelector('#modalBody [name="qty"]');
+    const g = document.querySelector('#modalBody [name="banGia"]');
+    const sl = num(q && q.value), gia = num(g && g.value);
+    box.innerHTML = (sl && gia)
+      ? `Thành tiền: <b>${money(sl * gia)}</b> — phần mềm lập phiếu thu cho khách ngay sau khi xuất.`
+      : 'Điền số lượng và đơn giá để biết thành tiền.';
   },
   xemTruoc(name){
     const box = document.getElementById('xemTruoc'); if (!box) return;
     const sl = num((document.querySelector('#modalBody [name="qty"]')||{}).value);
+    this.xemTien();
     if (!sl) { box.innerHTML = ''; return; }
     const {ra, thieu} = this.chiaLo(name, sl);
     const g = this.nhomCua(name);
@@ -6900,11 +6945,112 @@ const Inv = {
     const {ra, thieu} = this.chiaLo(name, sl);
     if (thieu) { App.toast('Kho chỉ còn ' + (sl - thieu) + ' — không xuất được ' + sl); return; }
     const g = this.nhomCua(name);
+    const ngay = d.date || todayISO();
+
+    /* BÁN CHO KHÁCH: kiểm đủ điều kiện TRƯỚC khi trừ kho. Trừ kho xong mới phát hiện
+       chưa chọn khách thì hàng đã mất khỏi tồn mà tiền không vào đâu cả. */
+    let khach = null, tien = 0;
+    if (lyDo === BAN_CHO_KHACH) {
+      const ten = (d.banKH || '').trim();
+      khach = db.customers.find(c => custLabel(c) === ten)
+           || db.customers.find(c => Combo.norm(c.name || '') === Combo.norm(ten));
+      if (!khach) { App.toast('Chọn khách mua hàng từ danh sách gợi ý'); return; }
+      tien = num(d.banGia) * sl;
+      if (!tien) { App.toast('Chưa điền đơn giá bán'); return; }
+    }
+
     ra.forEach(x => { x.lo.stock = Math.max(0, (+x.lo.stock||0) - x.qty); });
-    this.ghiNhatKy({name: g.name, unit: g.unit, qty: sl, sign: -1, reason: lyDo, date: d.date || todayISO(),
-      lots: ra.map(x => ({expiry: x.lo.expiry || '', qty: x.qty}))});
+    this.ghiNhatKy({name: g.name, unit: g.unit, qty: sl, sign: -1, reason: lyDo, date: ngay,
+      lots: ra.map(x => ({expiry: x.lo.expiry || '', qty: x.qty})),
+      customerId: khach ? khach.id : '', gia: khach ? num(d.banGia) : 0, tien: tien});
+
+    let r = null;
+    if (khach) {
+      const me = Att.myStaff();
+      db.seq = db.seq || {}; db.seq.receipt = db.seq.receipt || 0;
+      /* Đánh dấu banHang để sau này tách riêng được tiền hàng khỏi tiền điều trị —
+         báo cáo, hoa hồng hay thuế muốn tính khác đi thì có sẵn chỗ bám. */
+      r = {id: uid(), no: 'PT-' + (++db.seq.receipt), date: ngay, customerId: khach.id,
+           desc: g.name + ' × ' + sl + ' ' + (g.unit || ''), method: d.banMethod || PAY_METHODS[0],
+           amount: tien, staffId: me ? me.id : '', doctorId: '', group: 'Hàng bán', mucIds: [],
+           invoice: null, lapBoi: me ? me.id : '', lapLuc: new Date().toISOString(),
+           banHang: {ten: g.name, sl: sl, unit: g.unit || '', gia: num(d.banGia)}};
+      db.receipts.push(r);
+    }
+
     save(); App.closeModal(); App.render();
-    App.toast('Đã xuất ' + sl + ' ' + (g.unit||'') + ' — ' + lyDo);
+    App.toast(khach ? ('Đã bán ' + sl + ' ' + (g.unit||'') + ' ' + g.name + ' — lập ' + r.no + ' ✓')
+                    : ('Đã xuất ' + sl + ' ' + (g.unit||'') + ' — ' + lyDo));
+    if (r) Treat.printReceipt(r.id);
+  },
+
+  /* ---------- Sổ kiểm kê hàng bán ----------
+     Dựng lại đúng bảng TỔNG HỢP trong sổ giấy: tồn đầu kỳ, nhập thêm, bán ra, dùng
+     trong phòng khám, tặng khách, chuyển chi nhánh, tồn cuối kỳ.
+
+     Không lưu "tồn đầu kỳ" thành một con số riêng — lưu thì mỗi lần sửa một dòng nhật
+     ký cũ là mọi tháng sau sai theo, mà không ai biết. Tính ngược từ TỒN HIỆN TẠI qua
+     nhật ký nhập xuất: tồn cuối kỳ = tồn hiện tại trừ đi mọi biến động SAU kỳ. */
+  kkKy(){
+    const t = App.state.kkThang || todayISO().slice(0, 7);
+    const [y, m] = t.split('-').map(Number);
+    const cuoi = new Date(y, m, 0).getDate();
+    return {thang: t, tu: t + '-01', den: t + '-' + String(cuoi).padStart(2, '0')};
+  },
+  kkSo(){
+    const {tu, den} = this.kkKy();
+    const CHUYEN = 'Chuyển sang ' + chiNhanhKia();
+    return this.nhom().filter(g => g.hangBan).map(g => {
+      const log = (db.invLog || []).filter(x => Combo.norm(x.name || '') === g.key);
+      const q = f => log.filter(f).reduce((a, b) => a + (+b.qty || 0), 0);
+      const trong = x => x.date >= tu && x.date <= den;
+      const sau = log.filter(x => x.date > den).reduce((a, b) => a + (b.sign > 0 ? +b.qty || 0 : -(+b.qty || 0)), 0);
+      const tonCuoi = g.tong - sau;
+      const nhap   = q(x => trong(x) && x.sign > 0);
+      const ban    = q(x => trong(x) && x.sign < 0 && x.reason === BAN_CHO_KHACH);
+      const dung   = q(x => trong(x) && x.sign < 0 && x.reason === 'Dùng trong phòng khám');
+      const tang   = q(x => trong(x) && x.sign < 0 && x.reason === 'Tặng khách');
+      const chuyen = q(x => trong(x) && x.sign < 0 && x.reason === CHUYEN);
+      const khac   = q(x => trong(x) && x.sign < 0) - ban - dung - tang - chuyen;
+      const tien   = log.filter(x => trong(x) && x.reason === BAN_CHO_KHACH)
+                        .reduce((a, b) => a + (+b.tien || 0), 0);
+      return {g, tonDau: tonCuoi - nhap + ban + dung + tang + chuyen + khac,
+              nhap, ban, dung, tang, chuyen, khac, tonCuoi, tien};
+    });
+  },
+  kiemKe(){
+    const {thang, tu, den} = this.kkKy();
+    const ds = this.kkSo();
+    const T = k => ds.reduce((a, r) => a + r[k], 0);
+    const o = (n, dam) => `<td class="r num"${dam ? ' style="font-weight:700"' : ''}>${n || ''}</td>`;
+    const rows = ds.map((r, i) => `<tr>
+      <td class="num">${i + 1}</td><td><b>${h(r.g.name)}</b></td><td>${h(r.g.unit)}</td>
+      <td class="r num">${r.g.sell ? money(r.g.sell) : '—'}</td>
+      ${o(r.tonDau)}${o(r.nhap)}${o(r.ban, 1)}${o(r.dung)}${o(r.tang)}${o(r.chuyen)}${o(r.khac)}
+      <td class="r num" style="font-weight:700${r.tonCuoi <= (r.g.min || 0) ? ';color:var(--danger)' : ''}">${r.tonCuoi}</td>
+      <td class="r num">${r.tien ? money(r.tien) : ''}</td></tr>`).join('')
+      || '<tr><td colspan="13" class="sub-line">Chưa mặt hàng nào được đánh dấu là hàng bán. Vào Kho → Sửa mặt hàng → tick <b>Hàng bán lẻ cho khách</b>.</td></tr>';
+    App.modal('Kiểm kê hàng bán', `
+      <div class="form-grid" style="margin-bottom:10px">
+        <div class="f"><label>Tháng</label>
+          <input type="month" value="${h(thang)}" onchange="App.state.kkThang=this.value;Inv.kiemKe()"></div>
+        <div class="f full"><div class="sub-line">Kỳ ${fmtD(tu)} – ${fmtD(den)} ·
+          ${ds.length} mặt hàng · bán ra <b>${T('ban')}</b> · dùng trong phòng khám ${T('dung')} ·
+          tặng khách ${T('tang')} · chuyển ${h(chiNhanhKia())} ${T('chuyen')} ·
+          tiền hàng <b>${money(T('tien'))}</b></div></div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl" style="min-width:980px">
+        <thead><tr><th>STT</th><th>Hàng hóa</th><th>ĐVT</th><th class="r">Giá bán</th>
+          <th class="r">Tồn đầu</th><th class="r">Nhập thêm</th><th class="r">Bán ra</th>
+          <th class="r">Dùng trong PK</th><th class="r">Tặng khách</th>
+          <th class="r">Chuyển ${h(chiNhanhKia())}</th><th class="r">Khác</th>
+          <th class="r">Tồn cuối</th><th class="r">Tiền hàng</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <div class="combo-hint">Tồn cuối kỳ tính ngược từ tồn hiện tại qua nhật ký nhập xuất, nên sửa một dòng
+        nhật ký là cả bảng tự khớp lại — không có con số nào chép cứng.
+        Số đỏ ở cột Tồn cuối là đã chạm định mức tối thiểu.</div>
+      <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button>
+        <button class="btn primary" onclick="App.print(document.querySelector('.tbl-wrap').outerHTML,'A4','Kiểm kê hàng bán ${h(thang)}')">In bảng</button></div>`);
   },
 
   ghiNhatKy(o){
@@ -6937,6 +7083,7 @@ SCREENS.inventory = () => {
   const warn = db.inventory.filter(it => invStatus(it)[0] !== 'ok').length;
   const value = db.inventory.reduce((s,it)=>s+(it.buy||0)*(+it.stock||0),0);
   const nhieuLo = Inv.nhom().filter(g => g.los.length > 1).length;
+  const soBan = Inv.nhom().filter(g => g.hangBan).length;
   const esc = s => h(s).replace(/'/g, "\\'");
 
   const rows = nhom.map(g => {
@@ -6946,7 +7093,8 @@ SCREENS.inventory = () => {
     const label = (tt.find(x=>x[0]===k) || ['ok','Đủ hàng'])[1];
     const dau = g.los[0];
     const head = `<tr>
-      <td><b>${h(g.name)}</b><br><span class="sub-line">${g.los.length} lô${g.los.length>1?' · xuất lô hạn gần nhất trước':''}</span></td>
+      <td><b>${h(g.name)}</b>${g.hangBan?` <span class="pill">hàng bán${g.sell?' · '+money(g.sell):''}</span>`:''}
+        <br><span class="sub-line">${g.los.length} lô${g.los.length>1?' · xuất lô hạn gần nhất trước':''}</span></td>
       <td>${h(g.unit)}</td>
       <td class="r num" style="font-weight:700${k==='danger'?';color:var(--danger)':k==='warn'?';color:var(--warn)':''}">${g.tong}</td>
       <td class="r num">${g.min||0}</td>
@@ -6979,9 +7127,11 @@ SCREENS.inventory = () => {
 
   return `
   <div class="page-head"><h1>Kho vật tư</h1><span class="spacer"></span>
+    <button class="btn" onclick="Inv.kiemKe()">Kiểm kê hàng bán</button>
     <button class="btn" onclick="Inv.nhatKy()">Nhật ký nhập xuất</button>
     <button class="btn primary" onclick="Inv.form()">${IC.plus} Nhập vật tư</button>
-    <div class="sub">${nhom.length} mặt hàng · ${db.inventory.length} lô${nhieuLo?' · '+nhieuLo+' mặt hàng có nhiều lô':''} · ${warn} cần chú ý · giá trị tồn ${money(value)}</div></div>
+    <div class="sub">${nhom.length} mặt hàng · ${db.inventory.length} lô${nhieuLo?' · '+nhieuLo+' mặt hàng có nhiều lô':''} · ${warn} cần chú ý · giá trị tồn ${money(value)}${
+      soBan ? ' · ' + soBan + ' mặt hàng bán lẻ' : ''}</div></div>
   <div class="searchbar">${IC.search}<input placeholder="Tìm vật tư, nhà cung cấp..." value="${h(App.state.invQ)}"
     oninput="App.state.invQ=this.value;App.render();const i=document.querySelector('.searchbar input');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>
   <div class="card"><div class="tbl-wrap"><table style="min-width:760px">
