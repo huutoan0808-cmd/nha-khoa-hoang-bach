@@ -34,3 +34,15 @@ do lễ tân và trợ thủ dùng thì không ai cập nhật được app, k�
 Bài kiểm chạy menu với bốn quyền (Quản lý, Lễ tân, Trợ thủ, Bác sĩ) và đòi: ai cũng
 thấy nút tải lại; nút **Cài đặt** chỉ hiện cho người thật sự vào được (trước đây hiện
 cho mọi người rồi bấm vào bị từ chối); menu in đúng số bản máy đó đang chạy.
+
+## hang-ban.js
+
+Hàng bán lẻ cho khách (nước súc miệng, bàn chải, máy tăm nước…) — sổ *Kiểm kê hàng
+hóa bán ra* của phòng khám.
+
+Kiểm: bán cho khách thì trừ kho + ghi nhật ký + **lập phiếu thu đúng tiền**; thiếu
+khách hoặc thiếu đơn giá thì **không được trừ kho dòng nào** (trừ kho trước rồi mới
+báo lỗi là hàng mất khỏi tồn mà tiền không vào đâu); tặng khách / dùng trong phòng
+khám / chuyển chi nhánh thì trừ kho nhưng không ra tiền; và sổ kiểm kê khớp từng cột
+— tồn đầu, nhập, bán, dùng, tặng, chuyển, tồn cuối — tính **theo ngày ghi trên nhật
+ký**, không theo thứ tự bấm.
