@@ -3593,8 +3593,8 @@ const Treat = {
       <div class="f full"><label>Chọn răng trên sơ đồ</label>
         ${Tooth.chonSoHTML('rang', {khach: c.id})}</div>
       <div class="f full"><label>Dịch vụ</label>
-        ${Combo.html('cbKHDv', 'dichVu', '', Svc.goiY(1), 'Gõ tên dịch vụ, vd: cao voi, tay trang',
-          v => Treat.khChonDV(v), 'Chọn dịch vụ là tự điền giá.')}</div>
+        ${Combo.html('cbKHDv', 'dichVu', '', Svc.goiY(1).concat(Inv.goiYBan()), 'Gõ tên dịch vụ hoặc hàng bán, vd: cao voi, vide',
+          v => Treat.khChonDV(v), 'Chọn dịch vụ là tự điền giá. Hàng bán lẻ cũng gõ ở đây — chọn xong phần mềm trừ kho luôn.')}</div>
       <div class="f"><label>Đơn giá / răng (₫)</label>
         ${Tien.o('donGia', '', 'oninput="Treat.khTinhTien()"')}</div>
       <div class="f"><label>Số lượng</label>
@@ -3628,8 +3628,10 @@ const Treat = {
   khChonDV(v){
     const f = document.querySelector('#modalBody form'); if (!f) return;
     const dv = (db.services || []).find(x => x.name === v);
+    const hb = (typeof Inv !== 'undefined') ? Inv.banTheoTen(v) : null;
     const o = f.querySelector('[name="donGia"]');
-    if (dv && o && !num(o.value)) o.value = Tien.dinh(String(dv.price || 0));
+    const gia = dv ? (dv.price || 0) : (hb ? (hb.sell || 0) : 0);
+    if (o && gia && !num(o.value)) o.value = Tien.dinh(String(gia));
     this.khTinhTien();
   },
   khTinhTien(){
@@ -3645,6 +3647,16 @@ const Treat = {
     const ten = (d.dichVu || '').trim();
     if (!ten) { App.toast('Chưa chọn dịch vụ'); return; }
     const ds = String(d.rang || '').split(/[^0-9]+/).map(x => parseInt(x, 10)).filter(x => x > 0);
+
+    /* HÀNG BÁN gõ ngay trong ô Dịch vụ: kiểm kho TRƯỚC khi ghi gì cả. Ghi hạng mục rồi
+       mới phát hiện thiếu hàng thì trên phiếu có món mà trong kho không có, lệch sổ. */
+    const hb = (typeof Inv !== 'undefined') ? Inv.banTheoTen(ten) : null;
+    const slBan = Math.max(1, +d.sl || 1);
+    if (hb) {
+      if (ds.length) { App.toast(hb.name + ' là hàng bán lẻ — đừng gắn vào răng, bỏ chọn răng rồi thêm lại'); return; }
+      const {thieu} = Inv.chiaLo(hb.name, slBan);
+      if (thieu) { App.toast('Kho chỉ còn ' + (slBan - thieu) + ' ' + (hb.unit||'') + ' ' + hb.name + ' — không bán được ' + slBan); return; }
+    }
     const gia = {donGia: num(d.donGia), sl: +d.sl || 1, giamPct: +d.giamPct || 0,
                  giamTien: num(d.giamTien), status: d.tinhTrangDT || 'Báo giá'};
     if (ds.length) {
@@ -3664,8 +3676,22 @@ const Treat = {
       c.keHoachKhac.push(kh);
       Cust.ghiHangMuc(c, {tuKH: kh.id}, ten, Object.assign({}, gia, {tooth: ''}), ten);
     }
+    /* Trừ kho ngay lúc thêm: hàng đã đưa cho khách rồi. Tiền thì đi đường cũ — hạng
+       mục này vào phiếu thu như mọi dịch vụ khác, nên KHÔNG lập phiếu thu ở đây, lập
+       nữa là tính tiền hai lần. Ghi nhật ký kho để sổ Kiểm kê hàng bán vẫn đủ cột. */
+    if (hb) {
+      const {ra} = Inv.chiaLo(hb.name, slBan);
+      ra.forEach(x => { x.lo.stock = Math.max(0, (+x.lo.stock || 0) - x.qty); });
+      const donGia = num(d.donGia) || hb.sell || 0;
+      Inv.ghiNhatKy({name: hb.name, unit: hb.unit, qty: slBan, sign: -1, reason: BAN_CHO_KHACH,
+        date: todayISO(), lots: ra.map(x => ({expiry: x.lo.expiry || '', qty: x.qty})),
+        customerId: c.id, gia: donGia, tien: donGia * slBan, tuDichVu: 1});
+    }
+
     save(); App.closeModal(); App.render();
-    App.toast('Đã thêm dịch vụ ✓' + (ds.length > 1 ? ' (' + ds.length + ' răng)' : ''));
+    App.toast(hb ? ('Đã thêm ' + hb.name + ' × ' + slBan + ' — đã trừ kho, còn '
+                    + (Inv.nhomCua(hb.name) || {tong:0}).tong + ' ' + (hb.unit||''))
+                 : ('Đã thêm dịch vụ ✓' + (ds.length > 1 ? ' (' + ds.length + ' răng)' : '')));
   },
   khBo(rang, id){
     const c = custById(App.state.treatCust || App.state.custSel); if (!c) return;
@@ -7017,6 +7043,19 @@ const Inv = {
       return {g, tonDau: tonCuoi - nhap + ban + dung + tang + chuyen + khac,
               nhap, ban, dung, tang, chuyen, khac, tonCuoi, tien};
     });
+  },
+  /* Gợi ý hàng bán cho ô "Dịch vụ" ở màn Điều trị. Lễ tân bán chai nước súc miệng thì
+     gõ thẳng vào đó như một dịch vụ, khỏi phải sang trang Kho — đúng thói quen đang làm
+     ngoài quầy. Tồn hiện ngay trong dòng gợi ý để khỏi bán hụt. */
+  goiYBan(){
+    return this.nhom().filter(g => g.hangBan).map(g => ({
+      t: g.name,
+      s: 'Hàng bán' + (g.sell ? ' · ' + money(g.sell) : '') + ' · còn ' + g.tong + ' ' + (g.unit || ''),
+    }));
+  },
+  banTheoTen(ten){
+    const g = this.nhomCua(ten);
+    return (g && g.hangBan) ? g : null;
   },
   kiemKe(){
     const {thang, tu, den} = this.kkKy();
