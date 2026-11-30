@@ -166,12 +166,19 @@ const Sync = {
     const batDau = Date.now(), moc = +(db.dayLuc || 0);
     const canGui = r => !moc || !r._up || r._up > moc - 5000;
     const theo = {records: [], emr: []};
+    /* DẤU XÓA ĐI TRƯỚC. Đẩy lên chia lô 200 dòng, gửi nối đuôi nhau; đứt giữa chừng
+       (mất mạng, đóng app, hết giờ) thì phần sau không bao giờ đi. Xếp dấu xóa ở cuối
+       là kịch bản tệ nhất: bản ghi mới lên hết, bản cũ không ai xóa, hai bản cùng sống
+       → nhân đôi. Đúng chuyện xảy ra ở Gò Quao 27/11/2026: 23.808 dòng sống lên xong,
+       23.128 dấu xóa ở lại, mà app vẫn báo "Đồng bộ xong ✓".
+       Ngược lại, xóa trước mà đứt thì chỉ là thiếu bản ghi mới — lần đồng bộ sau bù
+       được, và không ai mất dữ liệu vì dấu xóa chỉ xóa thứ máy này đã bỏ. */
+    this.tombs.forEach(x => theo[this.kho(x.tbl)].push({id: x.tbl + ':' + x.id, tbl: x.tbl,
+      data: {id: x.id}, deleted: true, updated_at: new Date(x.at).toISOString()}));
     SYNC_TABLES.forEach(t => (db[t] || []).forEach(r => {
       if (r && r.id && canGui(r)) theo[this.kho(t)].push({id: t + ':' + r.id, tbl: t, data: r, deleted: false,
         updated_at: new Date(r._up || Date.now()).toISOString()});
     }));
-    this.tombs.forEach(x => theo[this.kho(x.tbl)].push({id: x.tbl + ':' + x.id, tbl: x.tbl,
-      data: {id: x.id}, deleted: true, updated_at: new Date(x.at).toISOString()}));
 
     let dem = theo.records.length + theo.emr.length;
     await this.guiLo('records', theo.records);
