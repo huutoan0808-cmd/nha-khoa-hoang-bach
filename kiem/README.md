@@ -24,3 +24,13 @@ chừng thì bản ghi mới lên hết còn dấu xoá ở lại, hai bản cù
 
 Bài kiểm giả lập mất mạng sau lô thứ 3 trên **cả hai kho** (`emr` và `records`) và đòi:
 phần gửi được phải toàn là dấu xoá, không dòng sống nào chen lên trước.
+
+## menu-tai-khoan.js
+
+Nút **Tải lại bản mới nhất** phải nằm trong menu Tài khoản, hiện cho **mọi quyền**.
+Lý do: nó vốn chỉ có trong Cài đặt, mà Cài đặt chỉ Quản lý mới vào được — máy ở quầy
+do lễ tân và trợ thủ dùng thì không ai cập nhật được app, kẹt bản cũ vô thời hạn.
+
+Bài kiểm chạy menu với bốn quyền (Quản lý, Lễ tân, Trợ thủ, Bác sĩ) và đòi: ai cũng
+thấy nút tải lại; nút **Cài đặt** chỉ hiện cho người thật sự vào được (trước đây hiện
+cho mọi người rồi bấm vào bị từ chối); menu in đúng số bản máy đó đang chạy.
