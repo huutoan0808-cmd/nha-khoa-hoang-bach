@@ -805,6 +805,15 @@ const App = {
   /* Dọn sạch bản cũ đang nằm trong máy rồi tải lại: xóa cache của service worker và
      gọi lại trang kèm dấu thời gian, để trình duyệt không lấy bản cũ trong bộ nhớ ra
      dùng. Dữ liệu bệnh nhân nằm ở chỗ khác, không bị đụng tới. */
+  /* Số bản đang chạy TRÊN MÁY NÀY, đọc thẳng từ thẻ <script src="app.js?v=…"> trình
+     duyệt đã nạp — không lấy hằng số viết trong mã, vì bản cũ cũng khai số mới. */
+  verApp(){
+    try {
+      const t = document.querySelector('script[src*="app.js?v="]');
+      const m = t && String(t.src).match(/v=(\d+)/);
+      return m ? m[1] : '?';
+    } catch(e){ return '?'; }
+  },
   async taiLai(){
     try {
       if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
@@ -998,16 +1007,21 @@ const App = {
                  <div class="sub-line">${h(Perm.label())}${st&&st.role?' · '+h(st.role):''}</div>
                  <div class="sub-line num">${h(Cloud.who())}</div></div>
              </div>`}
-        <div style="margin-top:12px"><span class="pill ${stt.k}">${h(stt.t)}</span></div>
+        <div style="margin-top:12px"><span class="pill ${stt.k}">${h(stt.t)}</span>
+          <span class="sub-line" style="margin-left:8px">Bản ${h(App.verApp())}</span></div>
       </div></div>
       <div class="form-actions" style="justify-content:flex-start;flex-wrap:wrap">
-        <button class="btn" onclick="App.closeModal();App.go('settings')">Cài đặt</button>
+        ${Perm.tabs().includes('settings')
+          ? `<button class="btn" onclick="App.closeModal();App.go('settings')">Cài đặt</button>` : ''}
+        <button class="btn" onclick="App.taiLai()">Tải lại bản mới nhất</button>
         ${!chuaDangNhap ? `<button class="btn" onclick="App.closeModal();App.syncNow()">Đồng bộ ngay</button>
         <button class="btn" onclick="App.passwordForm()">Đổi mật khẩu</button>` : ''}
         ${Cloud.configured() && !Cloud.loggedIn() ? `<button class="btn primary" onclick="App.closeModal();Att.loginForm()">Đăng nhập</button>` : ''}
         <span class="spacer"></span>
         ${Cloud.loggedIn() ? `<button class="btn danger" onclick="App.doLogout()">Đăng xuất</button>` : ''}
       </div>
+      <div class="combo-hint">Máy ở quầy không vào được Cài đặt, nên nút <b>Tải lại bản mới nhất</b>
+        để ở đây cho ai cũng bấm được. Nó chỉ nạp lại chương trình, không đụng dữ liệu bệnh nhân.</div>
       ${Cloud.loggedIn() ? `<div class="combo-hint">Đăng xuất chỉ thoát khỏi máy này. Dữ liệu trên đám mây vẫn nguyên,
         đăng nhập lại là có đủ. Dữ liệu chưa kịp đồng bộ sẽ được đẩy lên trước khi thoát.</div>` : ''}`);
   },
@@ -9818,11 +9832,7 @@ SCREENS.settings = () => {
   /* Số bản lấy thẳng từ thẻ <script src="app.js?v=…"> — máy nào mở app cũng thấy ngay
      mình đang chạy bản nào. Trước đây không hiện ở đâu, nên "sao máy tôi chưa có" là
      không có cách nào biết do máy cũ hay do phần mềm chưa làm. */
-  const ban = (() => {
-    const t = [...document.querySelectorAll('script[src*="app.js?v="]')][0];
-    const m = t && t.src.match(/v=(\d+)/);
-    return m ? m[1] : '?';
-  })();
+  const ban = App.verApp();
   return `
   <div class="page-head"><h1>Cài đặt</h1>
     <div class="sub">${h(cl.name || '')} · ${h(cl.addr || '')}</div></div>
