@@ -2940,13 +2940,26 @@ const Cust = {
             điện tử. Hai ô đó không có trong form nữa nên visitSave() cũng không ghi
             đè — buổi nào đã ghi từ trước thì giữ nguyên và vẫn in ra phiếu theo dõi. */''}
       <div class="form-actions full">
-        ${vid?`<button type="button" class="btn danger" onclick="Cust.visitDel('${vid}','${c.id}')">Xóa</button><span class="spacer"></span>`:''}
+        ${/* Trạng thái của (các) dịch vụ vừa chọn. Tự nhảy sang "Hoàn tất" khi buổi này
+             làm nốt công đoạn cuối; người dùng tự đổi tay thì thôi không tự nhảy nữa. */''}
+        <label class="tt-dieutri">Trạng thái điều trị
+          <select name="trangThaiDV" id="oTrangThaiDV" onchange="this.dataset.tay='1'">
+            ${['Đang điều trị','Hoàn tất'].map(x => `<option>${x}</option>`).join('')}
+          </select></label>
+        ${vid?`<button type="button" class="btn danger" onclick="Cust.visitDel('${vid}','${c.id}')">Xóa</button>`:''}
+        <span class="spacer"></span>
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
         <button class="btn primary">${v?'Lưu':'Thêm'}</button></div>
     </form>`);
     /* Chạy một lần ngay khi mở: sửa buổi cũ thì đã có dịch vụ tick sẵn, mà việc mờ các
        kỹ thuật khác chỉ xảy ra lúc có sự kiện đổi ô tick — không gọi ở đây thì mở ra
        vẫn tick được dịch vụ khác quy trình. */
+    const f = document.querySelector('#modalBody form');
+    if (f) {
+      if (v) { f.dataset.dangSua = '1'; f.dataset.congDoanCu = this.maBuoc(v.congDoan || []).join(','); }
+      /* Bảng công đoạn được vẽ lại mỗi lần đổi dịch vụ nên phải bắt sự kiện ở form */
+      f.addEventListener('change', e => { if (e.target && e.target.name === 'congDoan') this.tinhTrangThaiDV(); });
+    }
     this.doiDichVuDienBien();
   },
   /* Danh sách dịch vụ của một buổi. Bản cũ chỉ có treatmentId (một dịch vụ), bản mới
@@ -3021,6 +3034,29 @@ const Cust = {
       const giu = [...f.querySelectorAll('[name="congDoan"]:checked')].map(x => x.value);
       cd.innerHTML = this.khoiCongDoanNhieu(ids, {congDoan: giu, treatmentIds: ids});
     }
+    this.tinhTrangThaiDV();
+  },
+  /* Đủ công đoạn = mọi bước trong quy trình đều đã làm ở MỌI dịch vụ đang chọn, tính
+     cả những bước tick trong buổi này. Bước mà chính buổi này từng ghi rồi nay bỏ
+     tick thì coi như chưa làm. Dịch vụ không có quy trình thì không tự đoán được. */
+  duCongDoan(ids, tick, cuaCu){
+    const ds = (ids || []).map(id => db.treatments.find(t => t.id === id)).filter(Boolean);
+    if (!ds.length) return false;
+    const q = QT.cua(ds[0]);
+    if (!q || !(q.buoc || []).length) return false;
+    const boDi = this.maBuoc(cuaCu).filter(b => !tick.includes(b));
+    return ds.every(t => q.buoc.every(b =>
+      tick.includes(b.b) || ((t.cd || []).some(x => x.b === b.b) && !boDi.includes(b.b))));
+  },
+  tinhTrangThaiDV(){
+    const f = document.querySelector('#modalBody form'); if (!f) return;
+    const o = f.querySelector('#oTrangThaiDV'); if (!o || o.dataset.tay) return;
+    const ids = [...f.querySelectorAll('[name="treatmentIds"]:checked')].map(x => x.value);
+    const tick = this.maBuoc([...f.querySelectorAll('[name="congDoan"]:checked')].map(x => x.value));
+    const cu = (f.dataset.congDoanCu || '').split(',').filter(Boolean);
+    const daXong = ids.length && ids.every(id => (db.treatments.find(t => t.id === id) || {}).status === 'Hoàn tất');
+    /* Sửa lại buổi cũ của dịch vụ đã hoàn tất thì giữ "Hoàn tất", đừng tự kéo lùi */
+    o.value = ((daXong && f.dataset.dangSua) || this.duCongDoan(ids, tick, cu)) ? 'Hoàn tất' : 'Đang điều trị';
   },
   visitSave(ev, vid, cid){
     ev.preventDefault();
@@ -3055,6 +3091,13 @@ const Cust = {
     d.treatmentId = d.treatmentIds[0] || '';
     const cu = vid && c.record.dienBien.find(x => x.id === vid);
     this.ghiCongDoan(d, (cu && cu.congDoan) || []);
+    /* Ô "Trạng thái điều trị" cạnh nút Thêm: áp cho mọi dịch vụ đã chọn. Chọn
+       "Đang điều trị" cho dịch vụ đã hoàn tất là người dùng chủ ý mở lại. */
+    const tt = d.trangThaiDV; delete d.trangThaiDV;
+    if (tt === 'Hoàn tất' || tt === 'Đang điều trị') d.treatmentIds.forEach(id => {
+      const t = db.treatments.find(x => x.id === id);
+      if (t && t.status !== tt) { t.status = tt; t._up = Date.now(); }
+    });
     if (cu) Object.assign(cu, d);
     else c.record.dienBien.push(Object.assign({id: uid()}, d));
     save(); App.closeModal(); App.render(); App.toast(cu ? 'Đã lưu diễn biến ✓' : 'Đã thêm diễn biến ✓');
