@@ -623,3 +623,9 @@ input,textarea,[contenteditable]{-webkit-spell-check:none}
 /* Ô trạng thái điều trị nằm bên trái hàng nút của form diễn biến */
 .form-actions .tt-dieutri{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted,#667);margin:0}
 .form-actions .tt-dieutri select{width:auto;min-width:150px}
+/* Form diễn biến: nhiều răng cùng dịch vụ gộp thành một nhóm */
+.nhom-dv{border:1px solid var(--line,#dde3e1);border-radius:8px;padding:6px 8px}
+.nhom-dv-dau{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.nhom-dv-con{display:flex;flex-direction:column;gap:3px;margin:4px 0 0 24px}
+.chon-kieu-ham{width:auto;max-width:220px;margin:2px 0 4px 24px;font-size:13px}
+#oKieuHam .chon-kieu-ham{margin:0;max-width:none;width:100%;font-size:inherit}

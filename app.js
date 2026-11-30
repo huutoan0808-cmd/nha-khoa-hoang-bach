@@ -2880,40 +2880,11 @@ const Cust = {
     const v = vid ? this.dienBienCua(c).find(x => x.id === vid) : null;
     App.modal((v ? 'Sửa' : 'Thêm') + ' diễn biến điều trị — ' + c.name, `
     <form class="form-grid" onsubmit="Cust.visitSave(event,'${vid||''}','${c.id}')">
-      ${(() => {
-        /* Diễn biến luôn thuộc về MỘT dịch vụ đang làm dở. Việc đã hoàn tất thì không
-           còn gì để ghi diễn biến nữa, nên không đưa vào danh sách — trừ khi đang sửa
-           lại một dòng cũ đã gắn vào nó, lúc đó phải giữ để khỏi mất liên kết. */
-        const dangLam = db.treatments.filter(t => t.customerId === c.id && t.status !== 'Hoàn tất');
-        /* Buổi cũ gắn dịch vụ nào thì phải giữ trong danh sách kể cả đã hoàn tất, không
-           thì sửa lại dòng cũ là mất liên kết. */
-        const daChon = Cust.dsDichVuCua(v);
-        const cu = daChon.map(id => db.treatments.find(t => t.id === id)).filter(Boolean);
-        const ds = dangLam.concat(cu.filter(t => !dangLam.some(x => x.id === t.id)));
-        /* Xếp theo KỸ THUẬT: chỉ những dịch vụ cùng một quy trình mới ghi chung được
-           một diễn biến, vì chung diễn biến nghĩa là chung bộ công đoạn. Hai việc khác
-           quy trình thì công đoạn chẳng liên quan gì nhau, gộp vào chỉ rối. */
-        const nhom = {};
-        ds.forEach(t => {
-          const q = QT.cua(t);
-          const k = q ? q.id : '';
-          (nhom[k] = nhom[k] || {ten: q ? q.ten : '(chưa gắn quy trình)', ds: []}).ds.push(t);
-        });
-        return `<div class="f full"><label>Ghi diễn biến cho dịch vụ nào <span style="color:var(--danger)">*</span> <span class="sub-line">— bắt buộc chọn</span></label>
-          <div id="oDichVu">${Object.entries(nhom).map(([k, g]) => `
-            <div style="margin-bottom:6px">
-              <div class="sub-line" style="font-weight:600">${h(g.ten)}</div>
-              <div class="check-row" style="flex-direction:column;align-items:stretch;gap:4px">
-                ${g.ds.map(t => `<label><input type="checkbox" name="treatmentIds" value="${t.id}"
-                  data-qt="${h(k)}" ${daChon.includes(t.id) ? 'checked' : ''}
-                  onchange="Cust.doiDichVuDienBien()">
-                  ${h(t.name)}${t.tooth ? ' — R' + h(t.tooth) : ''} <span class="sub-line">· ${h(t.status)}</span></label>`).join('')}
-              </div>
-            </div>`).join('') || '<span class="sub-line">Khách này chưa có dịch vụ nào đang làm dở.</span>'}</div>
-          <div class="combo-hint">${dangLam.length
-            ? 'Tick <b>nhiều dịch vụ</b> nếu một buổi làm mấy việc trên cùng một kỹ thuật — chỉ cần ghi diễn biến một lần. Tick cái đầu xong thì các kỹ thuật khác mờ đi, vì <b>khác quy trình thì công đoạn khác nhau</b>, ghi chung không có nghĩa.'
-            : 'Khách này chưa có dịch vụ nào đang làm dở — thêm hạng mục ở tab <b>Điều trị</b> trước.'}</div></div>`;
-      })()}
+      <div class="f full"><label>Ghi diễn biến cho dịch vụ nào <span style="color:var(--danger)">*</span> <span class="sub-line">— bắt buộc chọn</span></label>
+        <div id="oDichVu">${Cust.khoiDichVu(c.id, Cust.dsDichVuCua(v))}</div>
+        <div class="combo-hint">${db.treatments.some(t => t.customerId === c.id && t.status !== 'Hoàn tất')
+          ? 'Nhiều răng cùng một dịch vụ được gộp thành <b>một nhóm</b> — tick tên nhóm là chọn cả nhóm. Tick <b>nhiều dịch vụ</b> nếu một buổi làm mấy việc trên cùng một kỹ thuật — chỉ cần ghi diễn biến một lần. Tick cái đầu xong thì các kỹ thuật khác mờ đi, vì <b>khác quy trình thì công đoạn khác nhau</b>, ghi chung không có nghĩa.'
+          : 'Khách này chưa có dịch vụ nào đang làm dở — thêm hạng mục ở tab <b>Điều trị</b> trước.'}</div></div>
       <div class="f"><label>Ngày</label><input type="date" name="date" value="${h((v&&v.date)||todayISO())}" required>
         <div class="combo-hint">Mặc định hôm nay — ghi bù cho buổi trước thì đổi sang ngày khác.</div></div>
       <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">
@@ -2960,6 +2931,65 @@ const Cust = {
       /* Bảng công đoạn được vẽ lại mỗi lần đổi dịch vụ nên phải bắt sự kiện ở form */
       f.addEventListener('change', e => { if (e.target && e.target.name === 'congDoan') this.tinhTrangThaiDV(); });
     }
+    this.doiDichVuDienBien();
+  },
+  /* Danh sách dịch vụ để chọn trong form diễn biến.
+     Diễn biến luôn thuộc về MỘT dịch vụ đang làm dở. Việc đã hoàn tất thì không còn gì
+     để ghi nữa, nên không đưa vào — trừ khi đang sửa lại một dòng cũ đã gắn vào nó,
+     lúc đó phải giữ để khỏi mất liên kết.
+     Xếp hai tầng: theo KỸ THUẬT (chỉ cùng quy trình mới ghi chung một diễn biến được,
+     vì chung diễn biến là chung bộ công đoạn), rồi trong mỗi kỹ thuật gộp các răng
+     CÙNG MỘT DỊCH VỤ thành một nhóm — bọc sứ 6 răng thì tick một lần là đủ 6. */
+  khoiDichVu(cid, daChon){
+    daChon = daChon || [];
+    const dangLam = db.treatments.filter(t => t.customerId === cid && t.status !== 'Hoàn tất');
+    const cu = daChon.map(id => db.treatments.find(t => t.id === id)).filter(Boolean);
+    const ds = dangLam.concat(cu.filter(t => !dangLam.some(x => x.id === t.id)));
+    if (!ds.length) return '<span class="sub-line">Khách này chưa có dịch vụ nào đang làm dở.</span>';
+    const nhom = {};
+    ds.forEach(t => {
+      const q = QT.cua(t);
+      const k = q ? q.id : '';
+      const g = nhom[k] = nhom[k] || {ten: q ? q.ten : '(chưa gắn quy trình)', loai: {}};
+      const ten = (t.name || 'Dịch vụ').trim();
+      (g.loai[ten] = g.loai[ten] || []).push(t);
+    });
+    const oTick = (t, k) => `<label><input type="checkbox" name="treatmentIds" value="${t.id}"
+        data-qt="${h(k)}" ${daChon.includes(t.id) ? 'checked' : ''} onchange="Cust.doiDichVuDienBien()">
+        ${h(t.name)}${t.tooth ? ' — R' + h(t.tooth) : ''} <span class="sub-line">· ${h(t.status)}</span></label>
+        ${QT.laThaoLap(t) ? QT.chonKieuHam(t, `Cust.doiKieuHamDienBien('${t.id}', this.value)`) : ''}`;
+    return Object.entries(nhom).map(([k, g]) => `
+      <div style="margin-bottom:6px">
+        <div class="sub-line" style="font-weight:600">${h(g.ten)}</div>
+        <div class="check-row" style="flex-direction:column;align-items:stretch;gap:4px">
+          ${Object.entries(g.loai).map(([ten, mon]) => mon.length < 2 ? oTick(mon[0], k) : `
+            <div class="nhom-dv">
+              <label class="nhom-dv-dau"><input type="checkbox" data-nhomdv="1" data-qt="${h(k)}"
+                onchange="Cust.tickNhomDV(this)"${mon.every(t => daChon.includes(t.id)) ? ' checked' : ''}>
+                <b>${h(ten)}</b> — cả ${mon.length} răng
+                <span class="sub-line">(${h(mon.map(t => t.tooth ? 'R' + t.tooth : '?').join(', '))})</span></label>
+              <div class="nhom-dv-con">${mon.map(t => oTick(t, k)).join('')}</div>
+            </div>`).join('')}
+        </div>
+      </div>`).join('');
+  },
+  /* Tick tên nhóm = tick/bỏ tick mọi răng trong nhóm (răng nào đang mờ vì khác quy
+     trình thì bỏ qua) */
+  tickNhomDV(o){
+    const nhom = o.closest('.nhom-dv'); if (!nhom) return;
+    nhom.querySelectorAll('[name="treatmentIds"]').forEach(x => { if (!x.disabled) x.checked = o.checked; });
+    this.doiDichVuDienBien();
+  },
+  /* Đổi bán hàm / toàn hàm ngay trong form diễn biến: quy trình đổi thì bộ công đoạn
+     đổi, nên vẽ lại danh sách dịch vụ và bảng công đoạn, giữ nguyên các ô đang tick */
+  doiKieuHamDienBien(tid, qtId){
+    const t = db.treatments.find(x => x.id === tid); if (!t) return;
+    QT.datKieuHam(t, qtId); save();
+    const f = document.querySelector('#modalBody form'); if (!f) return;
+    const giu = [...f.querySelectorAll('[name="treatmentIds"]:checked')].map(x => x.value);
+    const cid = (t.customerId) || '';
+    const o = document.getElementById('oDichVu');
+    if (o) o.innerHTML = this.khoiDichVu(cid, giu);
     this.doiDichVuDienBien();
   },
   /* Danh sách dịch vụ của một buổi. Bản cũ chỉ có treatmentId (một dịch vụ), bản mới
@@ -3013,10 +3043,21 @@ const Cust = {
     oDs.forEach(x => {
       const khac = qt !== null && x.dataset.qt !== qt;
       x.disabled = khac;
+      if (khac) x.checked = false;
       const nhan = x.closest('label');
       if (nhan) { nhan.style.opacity = khac ? '.4' : ''; nhan.title = khac ? 'Khác quy trình với dịch vụ đã chọn' : ''; }
     });
-    const ids = daTick.map(x => x.value);
+    /* Ô tên nhóm: tick khi cả nhóm đã tick, gạch ngang khi mới tick một phần */
+    f.querySelectorAll('.nhom-dv').forEach(n => {
+      const con = [...n.querySelectorAll('[name="treatmentIds"]')], dau = n.querySelector('[data-nhomdv]');
+      if (!dau) return;
+      const dung = con.filter(x => !x.disabled), co = dung.filter(x => x.checked).length;
+      dau.disabled = !dung.length;
+      dau.checked = !!dung.length && co === dung.length;
+      dau.indeterminate = co > 0 && co < dung.length;
+      dau.closest('label').style.opacity = dau.disabled ? '.4' : '';
+    });
+    const ids = oDs.filter(x => x.checked).map(x => x.value);
     const t = db.treatments.find(x => x.id === ids[0]);
     const dat = (n, val) => { const o = f.querySelector(`[name="${n}"]`); if (o && val) o.value = val; };
     if (t) {
@@ -3918,6 +3959,9 @@ const Treat = {
         <div class="combo-hint">Sửa tên, loại hoặc giá dịch vụ trong
           <b>Cài đặt → Bảng giá dịch vụ</b>.</div></div>
       <input type="hidden" name="group" value="${h(t.group||'')}">
+      <div class="f full" id="oKieuHam"${QT.laThaoLap(t) ? '' : ' style="display:none"'}><label>Kiểu tháo lắp</label>
+        ${QT.chonKieuHam(t, '', 'kieuHam')}
+        <div class="combo-hint">Bán hàm và toàn hàm có <b>công đoạn và hoa hồng khác nhau</b>.</div></div>
       <div class="f full"><label>Răng / vị trí</label>
         ${Tooth.chonSoHTML('tooth', {giaTri: t.tooth || '', khach: App.state.treatCust, onchon: 'Treat.tinhLai()'})}
         <div class="combo-hint">Ghi nhiều răng thì <b>số lượng tự đếm theo số răng</b>. Ghi kiểu "2 hàm" thì số lượng để 1.</div></div>
@@ -3940,6 +3984,14 @@ const Treat = {
     const dg = f.querySelector('[name=donGia]'), grp = f.querySelector('[name=group]');
     if (dg && !num(dg.value)) dg.value = Tien.dinh(String(s.price || 0));
     if (grp) grp.value = s.group;
+    const kh = document.getElementById('oKieuHam');
+    if (kh) {
+      kh.style.display = s.group === 'Phục hình tháo lắp' ? '' : 'none';
+      /* Tên dịch vụ nói rõ thì chọn sẵn cho đúng */
+      const ten = Combo.norm(s.name || ''), o = kh.querySelector('select');
+      if (o && /toan ham/.test(ten)) o.value = 'qt_tltoan';
+      else if (o && /ban ham|1 don vi|hàm khung|ham khung|mac cai|moc/.test(ten)) o.value = 'qt_tlban';
+    }
     Treat.tinhLai();
   },
   /* Đếm số răng từ ô "Răng": "36, 37, 46" -> 3. Ghi kiểu "2 hàm" thì coi như 1. */
@@ -3982,8 +4034,11 @@ const Treat = {
     /* price là THÀNH TIỀN — mọi chỗ khác (công nợ, hoa hồng, phiếu thu) đều đọc ô này */
     d.price = this.thanhTien(d.donGia, d.sl, d.giamPct, d.giamTien);
     d.name = d.name || 'Dịch vụ'; d.group = s ? s.group : (d.group || 'Khác');
-    if (id) Object.assign(db.treatments.find(x=>x.id===id), d);
-    else db.treatments.push(Object.assign({id:uid(), customerId:App.state.treatCust, date:todayISO()}, d));
+    const kieuHam = d.kieuHam; delete d.kieuHam;
+    let t;
+    if (id) { t = db.treatments.find(x=>x.id===id); Object.assign(t, d); }
+    else { t = Object.assign({id:uid(), customerId:App.state.treatCust, date:todayISO()}, d); db.treatments.push(t); }
+    if (d.group === 'Phục hình tháo lắp' && kieuHam) QT.datKieuHam(t, kieuHam);
     save(); App.closeModal(); App.render(); App.toast('Đã lưu dịch vụ ✓');
   },
   itemDel(id){
@@ -8331,6 +8386,32 @@ const QT = {
   },
 
   ds(){ return (db.quyTrinh || []).filter(q => !q.an); },
+  /* ---------- Tháo lắp: bán hàm hay toàn hàm ----------
+     Hai quy trình khác hẳn nhau về công đoạn và hoa hồng (qt_tlban / qt_tltoan).
+     Nhóm "Phục hình tháo lắp" mặc định rơi vào toàn hàm, nên ca bán hàm phải chọn
+     tay — lưu bằng qtId của hạng mục, chỗ tính hoa hồng đã đọc sẵn trường này. */
+  KIEU_HAM: [['qt_tlban', 'Bán hàm'], ['qt_tltoan', 'Toàn hàm']],
+  laThaoLap(t){
+    if (!t) return false;
+    if (t.group === 'Phục hình tháo lắp') return true;
+    const q = this.cua(t);
+    return !!q && this.KIEU_HAM.some(([id]) => id === q.id);
+  },
+  kieuHamCua(t){
+    const q = this.cua(t);
+    return q && this.KIEU_HAM.some(([id]) => id === q.id) ? q.id : '';
+  },
+  chonKieuHam(t, onchange, ten){
+    const cur = this.kieuHamCua(t);
+    return `<select class="chon-kieu-ham"${ten ? ` name="${ten}"` : ''} onchange="${onchange || ''}" title="Bán hàm và toàn hàm khác công đoạn, khác hoa hồng">
+      ${this.KIEU_HAM.filter(([id]) => this.boId(id) && !this.boId(id).an)
+        .map(([id, nhan]) => `<option value="${id}"${cur === id ? ' selected' : ''}>Tháo lắp ${nhan.toLowerCase()}</option>`).join('')}
+    </select>`;
+  },
+  datKieuHam(t, qtId){
+    if (!t || !this.KIEU_HAM.some(([id]) => id === qtId) || t.qtId === qtId) return;
+    t.qtId = qtId; t._up = Date.now();
+  },
   dsAn(){ return (db.quyTrinh || []).filter(q => q.an); },
   /* Tìm cả kỹ thuật đã bỏ, để còn bấm "Dùng lại" được */
   boId(id){ return (db.quyTrinh || []).find(q => q.id === id) || null; },
