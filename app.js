@@ -11264,7 +11264,7 @@ SCREENS.reports = () => {
 
   return `
   <div class="page-head"><h1>Báo cáo</h1><span class="spacer"></span>
-    <button class="btn" onclick="DTN.xem(App.state.rp.type==='day' ? (App.state.rp.d||todayISO()) : todayISO())">Doanh thu hàng ngày</button>
+    <button class="btn" onclick="DTN.xem(App.state.rp.type==='day' ? (App.state.rp.d||todayISO()) : todayISO())">Báo cáo cuối ngày</button>
     <button class="btn" onclick="Rep.csv()">Xuất CSV (Excel)</button>
     <button class="btn primary" onclick="Rep.printReport()">${IC.print} In báo cáo</button>
     <div class="sub">dành cho kế toán — tổng hợp theo ngày, tháng, quý, năm từ sổ phiếu thu</div></div>
