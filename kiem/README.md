@@ -65,3 +65,14 @@ Kiểm thêm: thành tiền tự nhân SL × đơn giá nhưng khoản không c�
 vẫn ghi được; không có số tiền hoặc ghi cho ngày mai thì **không ghi**; khoản vận hành
 0 đồng không tạo dòng rác, sửa lại thì đổi số chứ không đẻ thêm dòng; "Chép từ tháng
 trước" **không đè** khoản tháng này đã có số.
+
+## cskh.js
+
+Chăm sóc khách hàng — thay ba tab trong sổ Excel CSKH.
+
+Kiểm **ai vào danh sách cần gọi và ai không**: khách mới đến gần đây không vào; khách
+còn hạng mục làm dở nằm ở nhóm "Đang điều trị" chứ không lẫn vào "Khách cũ"; em bé
+tách riêng; và **khách đã có hẹn sắp tới thì bị loại hẳn** — gọi nhắc người đã đặt
+lịch là làm phiền khách. Đổi mốc "chưa quay lại quá N tháng" thì danh sách đổi theo.
+Kiểm cả việc thông tin khách lấy từ hồ sơ chứ không gõ tay, và nhật ký từ chối ghi
+cuộc gọi trống hoặc ghi cho ngày mai.
