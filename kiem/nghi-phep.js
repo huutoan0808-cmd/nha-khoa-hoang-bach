@@ -1,0 +1,121 @@
+/* Nghỉ phép / về sớm / đi trễ — theo thông báo lịch cuối tuần của phòng khám:
+   báo trước 3 ngày thì ghi nhận luôn, xin gấp thì đẩy cho quản lý duyệt; mỗi khung
+   giờ chỉ một người về sớm; trong phòng phải còn ít nhất 2 trợ thủ. */
+const fs=require('fs'), vm=require('vm'), path=require('path');
+const G=path.join(__dirname,'..');
+const pt=()=>({style:{},classList:{add(){},remove(){}},textContent:'',value:'',innerHTML:'',querySelector(){return null;}});
+const ctx={
+  console,setTimeout:()=>0,clearTimeout,setInterval:()=>0,clearInterval,
+  Date,JSON,Math,Set,Map,String,Object,Array,parseInt,parseFloat,isNaN,RegExp,
+  document:{addEventListener(){},querySelectorAll(){return [];},querySelector(){return null;},
+    getElementById(){return null;},createElement(){return pt();},body:{},documentElement:{style:{setProperty(){}}}},
+  navigator:{userAgent:'node',onLine:true},
+  localStorage:{getItem(){return null;},setItem(){},removeItem(){}},
+  location:{href:'http://x/',search:'',hash:''},requestAnimationFrame:()=>0,
+  fetch(){return Promise.reject(new Error('x'));},
+  crypto:{getRandomValues(a){for(let i=0;i<a.length;i++)a[i]=(Math.random()*256)|0;return a;}},
+  Cloud:{configured(){return true;},loggedIn(){return true;},who(){return ctx.__AI;}},
+  Sync:{status(){return{k:'ok',t:''};},snapshot(){}},
+  confirm:(m)=>{ctx.__HOI=m;return ctx.__OK!==false;},alert(){},
+};
+ctx.window=ctx;ctx.globalThis=ctx;ctx.self=ctx;
+ctx.FormData=function(t){this._e=Object.entries(t.__d||{});};
+ctx.FormData.prototype.entries=function(){return this._e;};
+vm.createContext(ctx);
+for(const f of ['config.js','danhgia.js','congviec.js'])
+  vm.runInContext(fs.readFileSync(path.join(G,f),'utf8'),ctx,{filename:f});
+try{ vm.runInContext(fs.readFileSync(path.join(G,'app.js'),'utf8')
+  +';try{ globalThis.Nghi=Nghi; globalThis.CV=CV; globalThis.datDb=v=>{db=v;}; }catch(e){}',ctx,{filename:'app.js'}); }
+catch(e){ console.log('(app.js dung giua duong): '+e.message.split('\n')[0]); }
+const Nghi=ctx.Nghi;
+if(!Nghi||!Nghi.soat){console.log('THAT BAI');process.exit(1);}
+vm.runInContext('App.modal=function(){};App.toast=function(m){globalThis.__TOAST=m;};App.render=function(){};'
+  +'App.closeModal=function(){};save=function(){};',ctx);
+
+const bai=[];
+const kiem=(t,ok,them)=>{bai.push(!!ok);console.log((ok?'DAT  ':'HONG ')+t+(them?'   — '+them:''));};
+const ISO=d=>new Date(Date.now()+d*86400000).toISOString().slice(0,10);
+
+const nen=()=>ctx.datDb({
+  clinic:{}, staff:[
+    {id:'q',name:'Quan Ly',role:'Quản lý',email:'ql@vi-du.test',perm:'quanly',active:true},
+    {id:'t1',name:'Thao',  role:'Phụ tá', email:'t1@vi-du.test',perm:'trothu',active:true},
+    {id:'t2',name:'Ngan',  role:'Phụ tá', email:'t2@vi-du.test',perm:'trothu',active:true},
+    {id:'t3',name:'Vi',    role:'Phụ tá', email:'t3@vi-du.test',perm:'trothu',active:true},
+  ],
+  customers:[],receipts:[],treatments:[],appointments:[],congViec:[],baoCao:[],thongBao:[],
+  nghiPhep:[], cskh:[], chi:[], chiVanHanh:[], inventory:[], services:[],
+});
+const gui=(ai,d)=>{ctx.__AI=ai;Nghi.save({preventDefault(){},target:{__d:d}}, d.__id||'');};
+const don=()=>vm.runInContext('db.nghiPhep',ctx);
+const tb=()=>vm.runInContext('db.thongBao',ctx);
+
+console.log('--- 1. Bao truoc 3 ngay thi ghi nhan luon ---');
+nen();
+gui('t1@vi-du.test',{staffId:'t1',loai:'Cả ngày',tuNgay:ISO(5),denNgay:'',lyDo:'Viec nha'});
+kiem('ghi duoc 1 don', don().length===1);
+kiem('trang thai = Da duyet', don()[0].trangThai==='Đã duyệt', don()[0].trangThai);
+kiem('khong lam phien quan ly', tb().length===0, tb().length+' thong bao');
+
+console.log('\n--- 2. Xin gap duoi 3 ngay -> cho duyet + bao quan ly ---');
+nen();
+gui('t1@vi-du.test',{staffId:'t1',loai:'Cả ngày',tuNgay:ISO(1),lyDo:'Con om'});
+kiem('trang thai = Cho duyet', don()[0].trangThai==='Chờ duyệt', don()[0].trangThai);
+kiem('danh dau bao gap', don()[0].gap===true);
+kiem('da day thong bao cho quan ly', tb().length===1 && tb()[0].choAi==='q', JSON.stringify(tb().map(x=>x.choAi)));
+kiem('noi dung thong bao noi ro ai xin gi', /Thao/.test(tb()[0].noiDung) && /báo gấp/.test(tb()[0].noiDung),
+     (tb()[0]||{}).noiDung);
+
+console.log('\n--- 3. Mot khung gio chi MOT nguoi ve som ---');
+nen();
+gui('t1@vi-du.test',{staffId:'t1',loai:'Về sớm',tuNgay:ISO(10),gio:'17:00',lyDo:'x'});
+kiem('nguoi dau duoc ghi nhan luon', don()[0].trangThai==='Đã duyệt');
+gui('t2@vi-du.test',{staffId:'t2',loai:'Về sớm',tuNgay:ISO(10),gio:'17:00',lyDo:'y'});
+kiem('nguoi thu hai cung khung gio -> cho duyet', don()[1].trangThai==='Chờ duyệt', don()[1].trangThai);
+kiem('noi ro vuong ai', /Thao/.test((don()[1].vuong||[]).join(' ')), (don()[1].vuong||[]).join(' '));
+gui('t3@vi-du.test',{staffId:'t3',loai:'Về sớm',tuNgay:ISO(10),gio:'15:00',lyDo:'z'});
+kiem('khung gio KHAC thi khong vuong', don()[2].trangThai==='Đã duyệt', (don()[2].vuong||[]).join(' '));
+gui('t3@vi-du.test',{staffId:'t3',loai:'Vào trễ',tuNgay:ISO(10),gio:'15:00',lyDo:'vao tre'});
+kiem('vao tre KHONG chiem suat ve som', don()[3].trangThai==='Đã duyệt', (don()[3].vuong||[]).join(' '));
+
+console.log('\n--- 4. Trong phong phai con it nhat 2 tro thu ---');
+nen();
+gui('t1@vi-du.test',{staffId:'t1',loai:'Cả ngày',tuNgay:ISO(10),lyDo:'a'});
+kiem('1 tro thu nghi, con 2 -> duoc', don()[0].trangThai==='Đã duyệt');
+gui('t2@vi-du.test',{staffId:'t2',loai:'Cả ngày',tuNgay:ISO(10),lyDo:'b'});
+kiem('2 tro thu nghi, con 1 -> cho duyet', don()[1].trangThai==='Chờ duyệt', don()[1].trangThai);
+kiem('noi ro con may nguoi', /chỉ còn 1 trợ thủ/.test((don()[1].vuong||[]).join(' ')), (don()[1].vuong||[]).join(' '));
+kiem('quan ly nghi thi KHONG tinh vao so tro thu',
+     (gui('ql@vi-du.test',{staffId:'q',loai:'Cả ngày',tuNgay:ISO(10),lyDo:'c'}), don()[2].trangThai==='Đã duyệt'),
+     don()[2].trangThai);
+
+console.log('\n--- 5. Quan ly duyet / tu choi ---');
+nen();
+gui('t1@vi-du.test',{staffId:'t1',loai:'Cả ngày',tuNgay:ISO(1),lyDo:'gap'});
+const id=don()[0].id;
+ctx.__AI='t1@vi-du.test';
+Nghi.quyet(id,true);
+kiem('nhan vien thuong KHONG duyet duoc', don()[0].trangThai==='Chờ duyệt', don()[0].trangThai);
+ctx.__AI='ql@vi-du.test'; ctx.__OK=true;
+Nghi.quyet(id,true);
+kiem('quan ly duyet duoc', don()[0].trangThai==='Đã duyệt');
+kiem('bao lai cho nguoi xin', tb().some(x=>x.choAi==='t1' && /DUYỆT/.test(x.noiDung)),
+     JSON.stringify(tb().map(x=>x.choAi+':'+x.noiDung.slice(0,30))));
+Nghi.quyet(id,false);
+kiem('tu choi duoc', don()[0].trangThai==='Từ chối');
+
+console.log('\n--- 6. Chan nhung thu vo ly ---');
+nen();
+gui('t1@vi-du.test',{staffId:'t1',loai:'Cả ngày',tuNgay:ISO(10),denNgay:ISO(5),lyDo:'x'});
+kiem('den ngay truoc tu ngay -> khong ghi', don().length===0);
+kiem('co bao ly do', /Đến ngày phải sau/.test(ctx.__TOAST||''), ctx.__TOAST);
+
+console.log('\n--- 7. Chu thich day du ba loai ---');
+const ct=vm.runInContext('NP_CHU_THICH',ctx);
+kiem('co du 3 chu thich', ct.length===3, ct.map(x=>x[0]).join(', '));
+kiem('co "Nghi phep"', ct.some(x=>x[0]==='Nghỉ phép'));
+kiem('co "Ve som"',    ct.some(x=>x[0]==='Về sớm'));
+kiem('co "Di tre"',    ct.some(x=>x[0]==='Đi trễ'));
+
+console.log('\n'+bai.filter(Boolean).length+'/'+bai.length+' dat');
+process.exit(bai.every(Boolean)?0:1);
