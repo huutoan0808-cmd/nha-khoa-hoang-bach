@@ -770,6 +770,45 @@ function labStatus(l) {
 }
 
 /* ================= Điều hướng & khung ================= */
+/* ---------- Ô mật khẩu: nút con mắt để xem lại mình vừa gõ gì ----------
+   Gõ trên điện thoại rất dễ sai một ký tự mà không biết, rồi đăng nhập hỏng mãi.
+   Gắn tự động cho MỌI ô mật khẩu xuất hiện trong app (đăng nhập, đổi mật khẩu, mở
+   khoá màn hình, ký số, mã hoá dữ liệu) — form mới về sau cũng tự có, khỏi nhớ. */
+const MatKhau = {
+  MO: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  DONG: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  gan(goc){
+    (goc || document).querySelectorAll('input[type="password"]:not([data-mat])').forEach(o => {
+      o.dataset.mat = '1';
+      const bao = document.createElement('span');
+      bao.className = 'o-matkhau';
+      o.parentNode.insertBefore(bao, o);
+      bao.appendChild(o);
+      const nut = document.createElement('button');
+      nut.type = 'button'; nut.className = 'nut-mat';
+      const ve = () => {
+        const dangHien = o.type === 'text';
+        nut.innerHTML = dangHien ? this.DONG : this.MO;
+        nut.title = dangHien ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+        nut.setAttribute('aria-label', nut.title);
+      };
+      /* Giữ con trỏ trong ô: bấm nút mà ô mất tiêu điểm thì bàn phím điện thoại sập xuống */
+      nut.addEventListener('mousedown', e => e.preventDefault());
+      nut.addEventListener('click', () => { o.type = o.type === 'password' ? 'text' : 'password'; ve(); o.focus(); });
+      ve();
+      bao.appendChild(nut);
+    });
+  },
+  khoiDong(){
+    this.gan();
+    new MutationObserver(() => this.gan()).observe(document.body, {childList: true, subtree: true});
+    /* Gửi form thì che lại, để trình duyệt vẫn nhận ra đây là mật khẩu mà đề nghị lưu */
+    document.addEventListener('submit', e => {
+      e.target.querySelectorAll && e.target.querySelectorAll('input[data-mat]').forEach(o => { o.type = 'password'; });
+    }, true);
+  },
+};
+
 const IC = {
   dash:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>',
   cust:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M17 8h5M19.5 5.5v5"/></svg>',
@@ -11341,6 +11380,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }, 2500);
   /* Canh giờ và canh máy bỏ không */
   KG.khoiDong();
+  MatKhau.khoiDong();
   /* Việc lặp theo lịch: sinh bản của hôm nay nếu chưa có, rồi nhắc báo cáo cuối ngày */
   setTimeout(() => {
     try { CV.sinhHomNay(); CV.nhacCuoiNgay(); App.render(); } catch(e){}
