@@ -46,3 +46,12 @@ báo lỗi là hàng mất khỏi tồn mà tiền không vào đâu); tặng kh
 khám / chuyển chi nhánh thì trừ kho nhưng không ra tiền; và sổ kiểm kê khớp từng cột
 — tồn đầu, nhập, bán, dùng, tặng, chuyển, tồn cuối — tính **theo ngày ghi trên nhật
 ký**, không theo thứ tự bấm.
+
+## bao-cao-khach.js
+
+Bảng "BÁO CÁO KHÁCH HÀNG" phòng khám đang gõ tay mỗi ngày, nay app tự tính.
+
+Kiểm: tổng lượt; khách mới tách **tự đến / giới thiệu** (có ghi người giới thiệu, hoặc
+nguồn là "Người quen giới thiệu"); khách cũ tách **có hẹn / không hẹn** theo lịch hẹn
+đúng ngày đó; **em bé** = dưới 16 tuổi **tính tại ngày khám**, không phải tuổi hôm nay
+— và không có ngày sinh thì không đoán bừa; thống kê nguồn chỉ đếm khách mới.

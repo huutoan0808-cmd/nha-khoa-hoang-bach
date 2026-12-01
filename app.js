@@ -10148,6 +10148,60 @@ const Rep = {
         tien: ds.reduce((s, x) => s + x.tien, 0), so: ds.reduce((s, x) => s + x.so, 0)}];
     });
   },
+  /* ---------- Báo cáo khách hàng ----------
+     Dựng lại đúng bảng "BÁO CÁO KHÁCH HÀNG" phòng khám đang gõ tay mỗi ngày: tổng
+     lượt khách, khách mới (tự đến / được giới thiệu), khách cũ (có hẹn / không hẹn),
+     và số em bé. Không nhập tay dòng nào — tính thẳng từ hồ sơ, lịch hẹn và ngày sinh.
+
+     Chỗ KHÔNG tự tính được, nói thẳng chứ không đoán: sổ giấy tách khách cũ thành
+     "tái khám" và "vấn đề khác", mà phần mềm không có chỗ nào ghi ý định của khách.
+     Nên ở đây chỉ tách được "có hẹn trước" và "không hẹn". */
+  tuoiLuc(dob, d){
+    if (!dob || !d) return null;
+    const a = new Date(String(dob).slice(0,10) + 'T00:00'), b = new Date(d + 'T00:00');
+    if (isNaN(+a) || isNaN(+b)) return null;
+    let t = b.getFullYear() - a.getFullYear();
+    const m = b.getMonth() - a.getMonth();
+    if (m < 0 || (m === 0 && b.getDate() < a.getDate())) t--;
+    return t;
+  },
+  TUOI_BE: 16,
+  doGioiThieu(c){
+    if (!c) return false;
+    if ((c.gtTen || '').trim() || (c.gtId || '').trim()) return true;
+    return /giới thiệu/i.test(c.source || '');
+  },
+  baoCaoKhach(from, to){
+    const hen = {};
+    (db.appointments || []).forEach(a => {
+      if (a && a.date && a.customerId) hen[a.date + '|' + a.customerId] = 1; });
+    return this.khachTheoNgay(from, to).map(([d, o]) => {
+      const r = {d, tong: o.khach, moiTu: 0, moiGt: 0, cuHen: 0, cuKhong: 0, be: 0, tien: o.tien};
+      o.ds.forEach(x => {
+        const c = x.c;
+        if (x.moi) { if (this.doGioiThieu(c)) r.moiGt++; else r.moiTu++; }
+        else if (hen[d + '|' + x.cid]) r.cuHen++;
+        else r.cuKhong++;
+        const t = c ? this.tuoiLuc(c.dob, d) : null;
+        if (t !== null && t < this.TUOI_BE) r.be++;
+      });
+      return r;
+    });
+  },
+  /* Khách MỚI trong kỳ đến từ đâu — sổ giấy chỉ chia hai cột tự đến / giới thiệu,
+     nhưng app có sẵn ô Nguồn khách nên tách được từng kênh, dùng để biết quảng cáo
+     có ra khách thật hay không. */
+  nguonKhachMoi(from, to){
+    const m = {};
+    this.khachTheoNgay(from, to).forEach(([, o]) => o.ds.forEach(x => {
+      if (!x.moi || !x.c) return;
+      let k = (x.c.source || '').trim();
+      if (!k) k = 'Không ghi nguồn';
+      m[k] = (m[k] || 0) + 1;
+    }));
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  },
+
   csv(){
     const [from, to, label] = this.range();
     const recs = db.receipts.filter(r=>r.date>=from && r.date<=to).sort((a,b)=>a.date<b.date?-1:1);
@@ -10402,6 +10456,41 @@ SCREENS.reports = () => {
         <td class="num" style="font-weight:700">${newCust}</td><td class="num" style="font-weight:700">${recsCo.length}</td>
         <td class="r num" style="font-weight:700">${money(total)}</td>
         <td class="r num">${tienCu?money(tienCu):''}</td></tr></tbody></table></div></div>` : ''}
+  ${(() => {
+    const bc = Rep.baoCaoKhach(from, to);
+    if (!bc.length) return '';
+    const T = k => bc.reduce((a, r) => a + r[k], 0);
+    const o = (n, dam) => `<td class="r num"${dam ? ' style="font-weight:700"' : ''}>${n || ''}</td>`;
+    const ng = Rep.nguonKhachMoi(from, to);
+    return `
+  <div class="card"><div class="card-h"><h2>Báo cáo khách hàng</h2>
+    <span class="hint">${label} · ${T('tong')} lượt · ${T('moiTu') + T('moiGt')} khách mới · ${T('be')} em bé</span></div>
+    <div class="tbl-wrap"><table class="tbl" style="min-width:700px">
+      <thead><tr><th rowspan="2">Ngày</th><th class="r" rowspan="2">Tổng</th>
+        <th class="r" colspan="2" style="text-align:center">Khách mới</th>
+        <th class="r" colspan="2" style="text-align:center">Khách cũ</th>
+        <th class="r" rowspan="2">Em bé</th><th class="r" rowspan="2">Tiền thu</th></tr>
+      <tr><th class="r">Tự đến</th><th class="r">Giới thiệu</th>
+          <th class="r">Có hẹn</th><th class="r">Không hẹn</th></tr></thead>
+      <tbody>${bc.slice().reverse().map(r => `<tr>
+        <td class="num">${fmtD(r.d)}</td>${o(r.tong, 1)}
+        ${o(r.moiTu)}${o(r.moiGt)}${o(r.cuHen)}${o(r.cuKhong)}${o(r.be)}
+        <td class="r num">${r.tien ? money(r.tien) : ''}</td></tr>`).join('')}
+        <tr style="border-top:2px solid var(--line)"><td style="font-weight:700">Tổng</td>
+        ${o(T('tong'), 1)}${o(T('moiTu'), 1)}${o(T('moiGt'), 1)}${o(T('cuHen'), 1)}${o(T('cuKhong'), 1)}${o(T('be'), 1)}
+        <td class="r num" style="font-weight:700">${money(T('tien'))}</td></tr>
+      </tbody></table></div>
+    <div class="card-b">
+      <div class="sub-line" style="margin-bottom:6px"><b>Khách mới trong kỳ đến từ đâu</b></div>
+      ${ng.length ? ng.map(([k, v]) => `<span class="pill" style="margin:0 6px 6px 0">${h(k)}: ${v}</span>`).join('')
+                  : '<span class="sub-line">Không có khách mới trong kỳ.</span>'}
+      <div class="combo-hint" style="margin-top:10px">
+        <b>Em bé</b> = dưới ${Rep.TUOI_BE} tuổi tính tại ngày khám, lấy từ ô Ngày sinh — khách chưa điền ngày sinh thì không đếm.
+        <b>Giới thiệu</b> = có ghi người giới thiệu, hoặc nguồn khách là "Người quen giới thiệu".<br>
+        Sổ giấy tách khách cũ thành <b>tái khám</b> và <b>vấn đề khác</b>; phần mềm không có chỗ nào ghi ý định
+        của khách nên <b>không tự tách được</b> — ở đây chỉ chia theo <b>có hẹn trước hay không</b>.
+      </div></div></div>`;
+  })()}
   <div class="card"><div class="card-h"><h2>Khách từng ngày</h2>
     <span class="hint">tên khách, dịch vụ đã làm, số tiền đã trả${motNgay ? '' : ' · bấm vào ngày để mở'}</span></div>
     <div class="card-b">${khNgay.length ? khNgay.slice().reverse().map(([d, o]) => `
