@@ -13,6 +13,9 @@ const isoOf = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'
 const isoAdd = (iso, days) => { const d = new Date(iso + 'T00:00'); d.setDate(d.getDate() + days); return isoOf(d); };
 const fmtD = iso => iso ? iso.slice(8,10) + '/' + iso.slice(5,7) + '/' + iso.slice(0,4) : '—';
 const monthOf = iso => iso ? iso.slice(0,7) : '';
+/* '2026-11' -> 'tháng 11/2026' — dùng trong sổ thu chi, nói cho người đọc chứ không
+   bắt họ tự dịch chuỗi ISO. */
+const fmtThang = t => { const [y, m] = String(t || '').split('-'); return m ? 'tháng ' + (+m) + '/' + y : (t || ''); };
 const WEEKD = ['CN','T2','T3','T4','T5','T6','T7'];
 const num = v => {
   let s = String(v == null ? '' : v).replace(/\s/g, '');
@@ -585,6 +588,12 @@ function migrate() {
   if (!db.ghiNhan) db.ghiNhan = [];
   if (!db.danhGia) db.danhGia = [];
   if (!db.bangLuong) db.bangLuong = [];
+  /* Sổ chi: "chi" là từng khoản chi theo ngày, "chiVanHanh" là chi phí cố định hằng
+     tháng (thuê bằng, thuê nhà, BHXH…) — mỗi khoản một dòng cho mỗi tháng. Tách hai
+     bảng vì khác nhau về bản chất: khoản ngày phát sinh bất chợt, khoản vận hành thì
+     biết trước và lặp lại. Báo cáo lãi lỗ cộng cả hai. */
+  if (!db.chi) db.chi = [];
+  if (!db.chiVanHanh) db.chiVanHanh = [];
   /* Trước khi có vai trò Media, Kế toán, người làm hai việc này bị xếp vào Lễ tân —
      chuyển một lần theo chức danh; ai quản lý đã cố ý đặt khác thì để nguyên */
   if (!db.clinic) db.clinic = {};
@@ -786,6 +795,7 @@ const NAV = [
   {id:'work', label:'Công việc', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 7-7"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>'},
   {id:'hr', label:'Nhân sự', icon:IC.hr},
   {id:'lab', label:'Lab', icon:IC.lab},
+  {id:'thuchi', label:'Thu chi', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>'},
   {id:'reports', label:'Báo cáo', icon:IC.rep},
   {id:'settings', label:'Cài đặt', icon:IC.cog},
 ];
@@ -1167,12 +1177,12 @@ const ROLES = {
   media: {label:'Media'}, ketoan: {label:'Kế toán'},
 };
 const ROLE_TABS = {
-  quanly: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','reports','settings'],
+  quanly: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','thuchi','reports','settings'],
   bacsi:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab'],
   trothu: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab'],
   letan:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab'],
   media:  ['dashboard','customers','calendar','benhan','work','hr'],
-  ketoan: ['dashboard','customers','calendar','treatment','work','inventory','hr','lab','reports'],
+  ketoan: ['dashboard','customers','calendar','treatment','work','inventory','hr','lab','thuchi','reports'],
 };
 /* Đoán vai trò từ chức danh cũ nếu chưa đặt rõ */
 const guessRole = txt => {
@@ -10335,6 +10345,217 @@ SCREENS.settings = () => {
 };
 
 SCREENS.work = () => CV.man();
+
+/* ================= SỔ THU CHI =================
+   Phần THU đã có sẵn: phiếu thu. Ở đây chỉ làm phần CHI mà phần mềm chưa có, và
+   bảng lãi lỗ cộng hai phía lại.
+
+   Hai loại chi, cố ý tách riêng:
+   - chi theo NGÀY (db.chi): mua vật tư, ship, sửa máy… phát sinh bất chợt.
+   - chi VẬN HÀNH hằng tháng (db.chiVanHanh): thuê bằng, thuê nhà, BHXH, lương… biết
+     trước và lặp lại. Mỗi khoản một dòng cho mỗi tháng, để tháng nào chưa trả thì bỏ
+     trống chứ không phải xoá dòng. */
+const KHOAN_VAN_HANH = ['Bảo hiểm xã hội', 'Thuê bằng', 'Thuê nhà', 'Lương nhân viên',
+  'Điện', 'Nước', 'Internet', 'Phần mềm', 'Marketing', 'Thuế', 'Lãi vay', 'Khác'];
+
+const Chi = {
+  thang(){ return App.state.tcThang || monthOf(todayISO()); },
+  datThang(v){ App.state.tcThang = v; App.render(); },
+  trongThang(t){ return (db.chi || []).filter(x => x && String(x.date || '').slice(0, 7) === t); },
+  tongNgay(t){ return this.trongThang(t).reduce((a, x) => a + (+x.amount || 0), 0); },
+  vanHanh(t){ return (db.chiVanHanh || []).filter(x => x && x.thang === t); },
+  tongVanHanh(t){ return this.vanHanh(t).reduce((a, x) => a + (+x.amount || 0), 0); },
+  /* Doanh thu tháng: phiếu thu còn sống, không tính phiếu đã hủy */
+  thu(t){ return (db.receipts || []).filter(r => ptSong(r) && String(r.date || '').slice(0, 7) === t)
+              .reduce((a, r) => a + (+r.amount || 0), 0); },
+
+  form(id){
+    const x = id ? (db.chi || []).find(y => y.id === id) : {};
+    const t = this.thang();
+    App.modal(id ? 'Sửa khoản chi' : 'Ghi khoản chi', `
+    <form class="form-grid" onsubmit="Chi.save(event,'${id || ''}')">
+      <div class="f"><label>Ngày chi</label>
+        <input type="date" name="date" value="${h(x.date || (t === monthOf(todayISO()) ? todayISO() : t + '-01'))}" required></div>
+      <div class="f"><label>Người chi</label>
+        <select name="staffId">
+          <option value="">— không ghi —</option>
+          ${(db.staff || []).filter(st => st.active !== false).map(st => {
+            const me = Att.myStaff();
+            return `<option value="${h(st.id)}"${(x.staffId || (me && me.id)) === st.id ? ' selected' : ''}>${h(st.name)}</option>`;
+          }).join('')}</select></div>
+      <div class="f full"><label>Nội dung chi</label>
+        <input name="noiDung" value="${h(x.noiDung || '')}" required placeholder="Vd: mua găng tay, tiền ship, sửa ghế nha"></div>
+      <div class="f"><label>Đơn vị</label><input name="dvt" value="${h(x.dvt || '')}" placeholder="hộp, cái, lần…"></div>
+      <div class="f"><label>Số lượng</label>
+        <input type="number" name="sl" min="0" step="any" value="${x.sl == null ? 1 : x.sl}" oninput="Chi.tinh()"></div>
+      <div class="f"><label>Đơn giá (₫)</label>${Tien.o('donGia', x.donGia, 'oninput="Chi.tinh()"')}</div>
+      <div class="f"><label>Thành tiền (₫)</label>${Tien.o('amount', x.amount, 'oninput="Chi.khoaTay=1"')}</div>
+      <div class="f"><label>Hình thức</label>
+        <select name="method">${PAY_METHODS.map(m => `<option${x.method === m ? ' selected' : ''}>${h(m)}</option>`).join('')}</select></div>
+      <div class="f"><label>Nhà cung cấp</label>
+        ${Combo.html('cbNCC', 'ncc', x.ncc || '', [...new Set((db.chi || []).map(y => y.ncc).filter(Boolean))].map(v => ({t: v})),
+          'Nơi mua / nơi trả tiền', null, 'Nơi mới thì cứ gõ tự do.')}</div>
+      <div class="f"><label>Số hóa đơn</label><input name="hoaDon" value="${h(x.hoaDon || '')}" placeholder="để trống nếu không lấy hóa đơn"></div>
+      <div class="f full"><label>Ghi chú</label><input name="note" value="${h(x.note || '')}"></div>
+      <div class="note-block full">Điền <b>số lượng và đơn giá</b> thì thành tiền tự nhân.
+        Khoản không chia được theo đơn giá (tiền ship, tiền điện…) thì gõ thẳng vào ô <b>Thành tiền</b>.</div>
+      <div class="form-actions full">
+        ${id ? `<button type="button" class="btn danger" onclick="Chi.xoa('${id}')">Xóa</button><span class="spacer"></span>` : ''}
+        <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
+        <button class="btn primary">Lưu</button></div>
+    </form>`);
+    this.khoaTay = 0;
+  },
+  /* Tự nhân số lượng × đơn giá, NHƯNG thôi tự nhân ngay khi người dùng gõ tay vào ô
+     thành tiền — nếu không thì khoản ship 30.000 gõ xong bị ghi đè thành 0. */
+  tinh(){
+    if (this.khoaTay) return;
+    const f = document.querySelector('#modalBody form'); if (!f) return;
+    const sl = num((f.querySelector('[name="sl"]') || {}).value);
+    const dg = num((f.querySelector('[name="donGia"]') || {}).value);
+    const o = f.querySelector('[name="amount"]');
+    if (o && sl && dg) o.value = Tien.dinh(String(sl * dg));
+  },
+  save(ev, id){
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    ['sl', 'donGia', 'amount'].forEach(k => d[k] = num(d[k]));
+    if (!d.amount) d.amount = (d.sl || 0) * (d.donGia || 0);
+    if (!d.amount) { App.toast('Chưa có số tiền — điền Thành tiền, hoặc Số lượng và Đơn giá'); return; }
+    if (d.date > todayISO()) { App.toast('Không ghi khoản chi cho ngày mai'); return; }
+    const me = Att.myStaff();
+    d._up = Date.now();
+    if (id) Object.assign((db.chi || []).find(y => y.id === id), d);
+    else db.chi.push(Object.assign({id: uid(), lapBoi: me ? me.id : '', lapLuc: new Date().toISOString()}, d));
+    save(); App.closeModal(); App.render(); App.toast('Đã ghi khoản chi ✓');
+  },
+  xoa(id){
+    const x = (db.chi || []).find(y => y.id === id); if (!x) return;
+    if (!confirm('Xóa khoản chi "' + (x.noiDung || '') + '" ' + money(x.amount) + '?')) return;
+    db.chi = (db.chi || []).filter(y => y.id !== id);
+    save(); App.closeModal(); App.render(); App.toast('Đã xóa ✓');
+  },
+  /* Ô tiền của khoản vận hành sửa thẳng trên bảng — gõ xong rời ô là lưu, khỏi phải
+     mở hộp thoại cho mười mấy khoản mỗi tháng. */
+  datVanHanh(khoan, giaTri){
+    const t = this.thang(), v = num(giaTri);
+    let x = (db.chiVanHanh || []).find(y => y.khoan === khoan && y.thang === t);
+    if (!x && !v) return;
+    if (!x) { x = {id: uid(), khoan, thang: t, amount: 0}; db.chiVanHanh.push(x); }
+    if (x.amount === v) return;
+    x.amount = v; x._up = Date.now();
+    save(); App.render();
+  },
+  chepThangTruoc(){
+    const t = this.thang();
+    const truoc = (() => { const [y, m] = t.split('-').map(Number);
+      const d = new Date(y, m - 2, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+    const ds = this.vanHanh(truoc).filter(x => +x.amount);
+    if (!ds.length) { App.toast('Tháng ' + fmtThang(truoc) + ' chưa ghi khoản vận hành nào'); return; }
+    if (!confirm('Chép ' + ds.length + ' khoản vận hành của tháng ' + fmtThang(truoc)
+      + ' sang tháng ' + fmtThang(t) + '?\n\nKhoản nào tháng này đã có số thì GIỮ NGUYÊN, không đè.')) return;
+    let n = 0;
+    ds.forEach(x => {
+      if ((db.chiVanHanh || []).some(y => y.khoan === x.khoan && y.thang === t)) return;
+      db.chiVanHanh.push({id: uid(), khoan: x.khoan, thang: t, amount: x.amount, _up: Date.now()}); n++;
+    });
+    save(); App.render(); App.toast(n ? ('Đã chép ' + n + ' khoản ✓') : 'Tháng này đã có đủ, không chép thêm gì');
+  },
+  /* Bảng lãi lỗ 12 tháng của một năm */
+  theoNam(y){
+    return Array.from({length: 12}, (_, i) => {
+      const t = y + '-' + String(i + 1).padStart(2, '0');
+      const thu = this.thu(t), cn = this.tongNgay(t), cv = this.tongVanHanh(t);
+      return {t, thu, cn, cv, chi: cn + cv, lai: thu - cn - cv};
+    });
+  },
+};
+
+SCREENS.thuchi = () => {
+  const t = Chi.thang(), nam = t.slice(0, 4);
+  const thu = Chi.thu(t), cn = Chi.tongNgay(t), cv = Chi.tongVanHanh(t);
+  const lai = thu - cn - cv;
+  const ds = Chi.trongThang(t).slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const tenNV = id => ((db.staff || []).find(x => x.id === id) || {}).name || '';
+  const q = Perm.can('caidat');
+
+  const o = (nhan, tien, ghi, mau) => `<div class="card kpi"><div class="k-label">${nhan}</div>
+    <div class="k-value num"${mau ? ` style="color:${mau}"` : ''}>${money(tien)}</div>
+    <div class="k-note">${ghi || ''}</div></div>`;
+
+  const khoan = [...new Set(KHOAN_VAN_HANH.concat((db.chiVanHanh || []).map(x => x.khoan)))];
+  const vhRows = khoan.map(k => {
+    const x = (db.chiVanHanh || []).find(y => y.khoan === k && y.thang === t);
+    return `<tr><td>${h(k)}</td>
+      <td class="r" style="width:190px">${Tien.o('vh_' + h(k), x ? x.amount : '',
+        `onchange="Chi.datVanHanh('${h(k).replace(/'/g, "\'")}', this.value)"`)}</td></tr>`;
+  }).join('');
+
+  const nRows = ds.map(x => `<tr>
+    <td class="num">${fmtD(x.date)}</td>
+    <td><b>${h(x.noiDung)}</b>${x.ncc ? '<br><span class="sub-line">' + h(x.ncc) + '</span>' : ''}</td>
+    <td class="num">${x.sl && x.donGia ? x.sl + ' × ' + money(x.donGia) : ''}</td>
+    <td class="r num" style="font-weight:700">${money(x.amount)}</td>
+    <td>${h(x.method || '')}${x.hoaDon ? '<br><span class="sub-line">HĐ ' + h(x.hoaDon) + '</span>' : ''}</td>
+    <td class="sub-line">${h(tenNV(x.staffId))}</td>
+    <td><button class="btn small" onclick="Chi.form('${x.id}')">Sửa</button></td></tr>`).join('')
+    || '<tr><td colspan="7" class="sub-line">Tháng này chưa ghi khoản chi nào.</td></tr>';
+
+  const nam12 = Chi.theoNam(nam);
+  const coSo = nam12.some(r => r.thu || r.chi);
+  const namRows = !coSo ? '' : nam12.map(r => `<tr${r.t === t ? ' style="background:var(--bg-soft)"' : ''}>
+      <td class="num">${(+r.t.slice(5))}</td>
+      <td class="r num">${r.thu ? money(r.thu) : ''}</td>
+      <td class="r num">${r.cn ? money(r.cn) : ''}</td>
+      <td class="r num">${r.cv ? money(r.cv) : ''}</td>
+      <td class="r num">${r.chi ? money(r.chi) : ''}</td>
+      <td class="r num" style="font-weight:700;color:${r.lai < 0 ? 'var(--danger)' : 'var(--ok)'}">${(r.thu || r.chi) ? money(r.lai) : ''}</td></tr>`).join('')
+    + `<tr style="border-top:2px solid var(--line);font-weight:700"><td>Năm</td>
+      <td class="r num">${money(nam12.reduce((a, r) => a + r.thu, 0))}</td>
+      <td class="r num">${money(nam12.reduce((a, r) => a + r.cn, 0))}</td>
+      <td class="r num">${money(nam12.reduce((a, r) => a + r.cv, 0))}</td>
+      <td class="r num">${money(nam12.reduce((a, r) => a + r.chi, 0))}</td>
+      <td class="r num" style="color:${nam12.reduce((a, r) => a + r.lai, 0) < 0 ? 'var(--danger)' : 'var(--ok)'}">${money(nam12.reduce((a, r) => a + r.lai, 0))}</td></tr>`;
+
+  return `
+  <div class="page-head"><h1>Thu chi</h1><span class="spacer"></span>
+    <input type="month" value="${h(t)}" onchange="Chi.datThang(this.value)" style="max-width:170px">
+    <button class="btn primary" onclick="Chi.form()">${IC.plus} Ghi khoản chi</button>
+    <div class="sub">${fmtThang(t)} · thu ${money(thu)} · chi ${money(cn + cv)} · ${lai < 0 ? 'lỗ' : 'lãi'} ${money(Math.abs(lai))}</div></div>
+
+  <div class="kpis">
+    ${o('Doanh thu (A)', thu, 'từ phiếu thu trong tháng')}
+    ${o('Chi hàng ngày', cn, ds.length + ' khoản')}
+    ${o('Chi vận hành', cv, Chi.vanHanh(t).filter(x => +x.amount).length + ' khoản mục')}
+    ${o((lai < 0 ? 'Lỗ' : 'Lợi nhuận') + ' (A − B)', lai, fmtThang(t), lai < 0 ? 'var(--danger)' : 'var(--ok)')}
+  </div>
+  <div class="note-block">Doanh thu lấy thẳng từ <b>phiếu thu</b> của tháng, không tính phiếu đã hủy —
+    không phải gõ lại. Lợi nhuận ở đây là <b>thu trừ chi đã ghi</b>; khoản nào chưa ghi vào sổ thì chưa trừ.</div>
+
+  <div class="card"><div class="card-h"><h2>Chi hàng ngày</h2>
+    <span class="hint">${ds.length} khoản · ${money(cn)}</span></div>
+    <div class="tbl-wrap"><table style="min-width:760px">
+      <thead><tr><th>Ngày</th><th>Nội dung</th><th>SL × đơn giá</th><th class="r">Thành tiền</th>
+        <th>Hình thức</th><th>Người chi</th><th></th></tr></thead>
+      <tbody>${nRows}</tbody></table></div></div>
+
+  <div class="card"><div class="card-h"><h2>Chi phí vận hành ${fmtThang(t)}</h2>
+    <span class="hint">${money(cv)}</span>
+    <span class="spacer"></span>
+    <button class="btn small" onclick="Chi.chepThangTruoc()"${q ? '' : ' disabled title="Chỉ quản lý"'}>Chép từ tháng trước</button></div>
+    <div class="tbl-wrap"><table style="min-width:420px">
+      <thead><tr><th>Khoản mục</th><th class="r">Số tiền tháng này</th></tr></thead>
+      <tbody>${vhRows}</tbody></table></div>
+    <div class="card-b"><div class="combo-hint">Gõ số rồi bấm ra ngoài ô là lưu. Tháng nào chưa trả thì
+      <b>để trống</b>, đừng xóa dòng — để trống là tháng đó bằng 0, còn dòng vẫn ở đó cho tháng sau.</div></div></div>
+
+  ${!coSo ? '' : `<div class="card"><div class="card-h"><h2>Lãi lỗ năm ${h(nam)}</h2>
+    <span class="hint">thu trừ chi, từng tháng</span></div>
+    <div class="tbl-wrap"><table style="min-width:640px">
+      <thead><tr><th>Tháng</th><th class="r">Doanh thu (A)</th><th class="r">Chi hàng ngày</th>
+        <th class="r">Chi vận hành</th><th class="r">Tổng chi (B)</th><th class="r">A − B</th></tr></thead>
+      <tbody>${namRows}</tbody></table></div></div>`}`;
+};
 
 SCREENS.reports = () => {
   const {type, y, m, q} = App.state.rp;
