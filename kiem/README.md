@@ -104,6 +104,11 @@ Thêm **hạn mức lượt về sớm mỗi tuần** của từng người (Bs.
 2/2 lượt"; sang tuần sau lượt đặt lại; **để trống hạn mức = không đếm**, khác hẳn
 **hạn mức 0 = không được về sớm buổi nào**. Tuần tính từ Thứ Hai tới Chủ nhật.
 
+Và kiểm cảnh **bình thường**, khi không ai đặt hạn mức: nhân viên tự đăng ký lượt về
+sớm thì ghi nhận luôn, **không làm phiền quản lý**; chỉ khi trùng khung giờ với người
+khác mới chuyển chờ duyệt và đẩy thông báo. Giờ khác trong cùng một ngày vẫn ghi nhận
+bình thường.
+
 ## gio-lam-hieu-luc.js
 
 Đổi giờ làm **không được làm sai giờ công của những ngày đã qua**.

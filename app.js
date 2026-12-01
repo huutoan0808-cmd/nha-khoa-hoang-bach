@@ -9803,10 +9803,11 @@ const HR = {
       </select></div>
       <div class="f"><label>Lương cứng (₫)</label>${Tien.o('base', st.base||0)}</div>
       <div class="f"><label>Chỉ tiêu KPI doanh thu (₫)</label>${Tien.o('kpiTarget', st.kpiTarget||0)}</div>
-      <div class="f"><label>Lượt về sớm mỗi tuần</label>
-        <input type="number" name="veSomTuan" min="0" max="7" step="1" value="${st.veSomTuan == null ? '' : st.veSomTuan}" placeholder="để trống = không giới hạn">
-        <div class="combo-hint">Người làm cả Thứ Bảy và Chủ nhật được bù mấy buổi về sớm trong tuần thì điền số đó.
-          Để trống nghĩa là không đếm.</div></div>
+      <div class="f"><label>Lượt về sớm mỗi tuần <span class="sub-line">(không bắt buộc)</span></label>
+        <input type="number" name="veSomTuan" min="0" max="7" step="1" value="${st.veSomTuan == null ? '' : st.veSomTuan}" placeholder="để trống — bình thường cứ để trống">
+        <div class="combo-hint"><b>Bình thường để trống.</b> Nhân viên tự đăng ký lượt về sớm của mình ở
+          <b>Nhân sự → Nghỉ phép</b>; quản lý chỉ xem và duyệt những đơn bị trùng.
+          Chỉ điền số ở đây khi muốn <b>giới hạn cứng</b> số lượt mỗi tuần của riêng người này.</div></div>
       <div class="f"><label>Tỷ lệ hoa hồng (%)</label>
         <input type="number" name="nhomHH" step="0.5" min="0" max="100" value="${QT.mucCua(st)}">
         <div class="combo-hint">
@@ -9973,18 +9974,32 @@ SCREENS.hr = () => {
     </div></div>
 
     ${(() => {
-      const ds = (db.staff || []).filter(s => s.active !== false && s.veSomTuan != null);
-      if (!ds.length) return `<div class="note-block">Chưa ai được đặt <b>hạn mức lượt về sớm mỗi tuần</b>.
-        Đặt ở <b>Nhân sự → hồ sơ nhân viên → Lượt về sớm mỗi tuần</b>: ai làm cả Thứ Bảy và Chủ nhật thì
-        điền số buổi được bù trong tuần. Để trống thì phần mềm không đếm lượt của người đó.</div>`;
-      return `<div class="card"><div class="card-h"><h2>Lượt về sớm tuần này</h2>
-        <span class="hint">${fmtD(Nghi.tuanCua(todayISO())[0])} – ${fmtD(Nghi.tuanCua(todayISO())[1])}</span></div>
-        <div class="tbl-wrap"><table style="min-width:420px">
-          <thead><tr><th>Nhân viên</th><th class="r">Đã dùng</th><th class="r">Hạn mức</th><th class="r">Còn</th></tr></thead>
-          <tbody>${ds.map(s => { const l = Nghi.conLuot(s.id, todayISO());
-            return `<tr><td>${h(s.name)}</td><td class="r num">${l.dung}</td><td class="r num">${l.han}</td>
-              <td class="r num" style="font-weight:700;color:${l.con ? 'var(--ok)' : 'var(--danger)'}">${l.con}</td></tr>`;
-          }).join('')}</tbody></table></div></div>`;
+      /* Bảng này để quản lý NHÌN, không phải để điền. Nhân viên tự đăng ký lượt của
+         mình; quản lý chỉ cần thấy tuần này ai về sớm ngày nào, có trùng giờ không. */
+      const [d1, d2] = Nghi.tuanCua(todayISO());
+      const ds = (db.staff || []).filter(s => s.active !== false);
+      const luot = {};
+      Nghi.ds().filter(x => Nghi.duyet(x) || x.trangThai === 'Chờ duyệt')
+        .filter(x => x.loai === 'Về sớm' && Nghi.ngayCua(x).some(n => n >= d1 && n <= d2))
+        .forEach(x => (luot[x.staffId] || (luot[x.staffId] = [])).push(x));
+      const ai = ds.filter(s => (luot[s.id] || []).length || s.veSomTuan != null);
+      if (!ai.length) return `<div class="note-block">Tuần này (${fmtD(d1)} – ${fmtD(d2)}) chưa ai đăng ký về sớm.
+        Nhân viên tự bấm <b>Xin nghỉ / về sớm</b> ở trên, chọn loại <b>Về sớm</b> — quản lý chỉ phải duyệt
+        những đơn bị trùng khung giờ hoặc làm phòng còn dưới ${NP_TOI_THIEU_TROTHU} trợ thủ.</div>`;
+      return `<div class="card"><div class="card-h"><h2>Về sớm tuần này</h2>
+        <span class="hint">${fmtD(d1)} – ${fmtD(d2)} · nhân viên tự đăng ký</span></div>
+        <div class="tbl-wrap"><table style="min-width:560px">
+          <thead><tr><th>Nhân viên</th><th>Ngày · giờ đã đăng ký</th><th class="r">Số lượt</th></tr></thead>
+          <tbody>${ai.map(s => { const l = (luot[s.id] || []).slice()
+              .sort((a, b) => (a.tuNgay < b.tuNgay ? -1 : 1));
+            const han = s.veSomTuan != null ? +s.veSomTuan : null;
+            return `<tr><td>${h(s.name)}</td>
+              <td>${l.map(x => `<span class="pill ${x.trangThai === 'Đã duyệt' ? 'ok' : 'warn'}">${fmtD(x.tuNgay)}${x.gio ? ' · ' + h(x.gio) : ''}</span>`).join(' ') || '<span class="sub-line">—</span>'}</td>
+              <td class="r num" style="font-weight:700${han !== null && l.length > han ? ';color:var(--danger)' : ''}">${l.length}${han !== null ? '/' + han : ''}</td></tr>`;
+          }).join('')}</tbody></table></div>
+        <div class="card-b"><div class="combo-hint">Ô vàng là đơn <b>đang chờ duyệt</b>, ô xanh là đã được ghi nhận.
+          Phần mềm chỉ bắt quản lý duyệt khi <b>trùng khung giờ với người khác</b>, khi phòng còn dưới
+          ${NP_TOI_THIEU_TROTHU} trợ thủ, hoặc khi báo gấp dưới ${NP_BAO_TRUOC} ngày.</div></div></div>`;
     })()}
 
     ${ql && cho.length ? `<div class="card"><div class="card-h"><h2>Chờ duyệt</h2>
@@ -10838,7 +10853,7 @@ const NP_LOAI = ['Cả ngày', 'Buổi sáng', 'Buổi chiều', 'Về sớm', '
    nghỉ phép là vắng cả buổi, về sớm và vào trễ thì vẫn đi làm, chỉ lệch giờ. */
 const NP_CHU_THICH = [
   ['Nghỉ phép', 'Cả ngày · Buổi sáng · Buổi chiều', 'Vắng mặt trọn buổi. Trừ công theo buổi vắng. Ngày nào có một trợ thủ nghỉ thì hai bạn còn lại ở đến hết ca.'],
-  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt về sớm cuối tuần lẫn bù giờ. Ai có hạn mức lượt mỗi tuần thì phần mềm đếm luôn.'],
+  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Nhân viên tự đăng ký ngày và giờ của mình. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt cuối tuần lẫn bù giờ; trùng thì chuyển quản lý duyệt.'],
   ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Không chiếm suất về sớm của ai.'],
 ];
 const NP_BAO_TRUOC = 3;      /* ngày */
