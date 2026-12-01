@@ -301,22 +301,29 @@ const CV = {
   },
 
   /* ---------- Màn hình ---------- */
-  man(){
+  /* trongNhanSu = đang vẽ bên trong trang Nhân sự (tab "Phân công việc"), nên bỏ
+     tiêu đề trang đi — một trang không nên có hai cái <h1>. */
+  /* Công việc nay nằm trong Nhân sự. Mọi nút "Mở" đi qua đây, để sau này có đổi chỗ
+     lần nữa thì chỉ sửa một hàm. */
+  moTab(){ App.state.hrTab = 'congviec'; App.go('hr'); },
+  man(trongNhanSu){
     const me = this.toi(), T = todayISO();
     const ql = this.laQL();
     const tab = App.state.cvTab || 'toi';
     const nut = (k, l) => `<button class="btn small ${tab === k ? 'primary' : ''}" onclick="App.state.cvTab='${k}';App.render()">${l}</button>`;
 
     return `
-    <div class="page-head"><h1>Công việc</h1>
-      <div class="sub">Phân công, theo dõi tiến độ và báo cáo cuối ngày</div></div>
+    ${trongNhanSu ? '' : `<div class="page-head"><h1>Công việc</h1>
+      <div class="sub">Phân công, theo dõi tiến độ và báo cáo cuối ngày</div></div>`}
     <div class="form-actions" style="justify-content:flex-start;margin-bottom:12px;flex-wrap:wrap">
       ${nut('toi', 'Việc của tôi')}
       ${ql ? nut('all', 'Cả phòng khám') + nut('bc', 'Báo cáo cuối ngày') : nut('bc', 'Báo cáo của tôi')}
+      ${nut('nv', 'Theo nhân viên')}
       ${Perm.can('giaoviec') ? `<button class="btn small primary" onclick="CV.form()">${IC.plus} Giao việc</button>` : ''}
       <button class="btn small" onclick="CV.formBaoCao()">Báo cáo cuối ngày</button>
     </div>
-    ${tab === 'toi' ? this.manToi(me, T) : tab === 'all' ? this.manAll(T) : this.manBaoCao(ql, me, T)}`;
+    ${tab === 'toi' ? this.manToi(me, T) : tab === 'all' ? this.manAll(T)
+      : tab === 'nv' ? this.manNhanSu() : this.manBaoCao(ql, me, T)}`;
   },
 
   dongViec(v, hienNguoi){
@@ -424,7 +431,7 @@ const CV = {
       const gui = ai.filter(s => this.cuaNgay(s.id, T)).length;
       const tre = this.quaHan().length;
       return `<div class="card mb"><div class="card-h"><h2>Công việc hôm nay</h2>
-        <button class="btn small" onclick="App.go('work')">Mở</button></div>
+        <button class="btn small" onclick="CV.moTab()">Mở</button></div>
         <div class="card-b">
           <div class="ky-dong"><span class="pill ${gui === ai.length ? 'ok' : 'warn'}">${gui}/${ai.length} người đã gửi báo cáo</span>
           ${tre ? `<span class="pill danger">${tre} việc quá hạn</span>` : '<span class="pill ok">Không có việc quá hạn</span>'}</div>
@@ -434,7 +441,7 @@ const CV = {
     const chua = this.cuaNguoi(me, T).filter(v => v.trangThai !== 'Xong').length;
     const bc = this.cuaNgay(me, T);
     return `<div class="card mb"><div class="card-h"><h2>Việc của tôi hôm nay</h2>
-      <button class="btn small" onclick="App.go('work')">Mở</button></div>
+      <button class="btn small" onclick="CV.moTab()">Mở</button></div>
       <div class="card-b"><div class="ky-dong">
         <span class="pill ${chua ? 'info' : 'ok'}">${chua ? chua + ' việc chưa xong' : 'Xong hết việc hôm nay'}</span>
         ${tre ? `<span class="pill warn">${tre} việc quá hạn</span>` : ''}
@@ -590,7 +597,7 @@ Object.assign(CV, {
     return `
       ${Perm.can('giaoviec') ? `<div class="form-actions" style="justify-content:flex-start;margin-bottom:12px">
         <button class="btn primary" onclick="CV.form()">${IC.plus} Giao việc mới</button>
-        <button class="btn" onclick="App.go('work')">Mở tab Công việc</button></div>` : ''}
+        <button class="btn" onclick="CV.moTab()">Mở Nhân sự → Phân công việc</button></div>` : ''}
       ${ai.map(s => {
         const ds = this.quaHan(s.id).concat(this.cuaNguoi(s.id, T))
           .filter((v, i, a) => a.findIndex(x => x.id === v.id) === i);
