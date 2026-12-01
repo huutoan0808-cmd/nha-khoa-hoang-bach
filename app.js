@@ -594,6 +594,8 @@ function migrate() {
      biết trước và lặp lại. Báo cáo lãi lỗ cộng cả hai. */
   if (!db.chi) db.chi = [];
   if (!db.chiVanHanh) db.chiVanHanh = [];
+  /* Nhật ký chăm sóc khách hàng — thay ba tab trong sổ Excel CSKH */
+  if (!db.cskh) db.cskh = [];
   /* Trước khi có vai trò Media, Kế toán, người làm hai việc này bị xếp vào Lễ tân —
      chuyển một lần theo chức danh; ai quản lý đã cố ý đặt khác thì để nguyên */
   if (!db.clinic) db.clinic = {};
@@ -795,6 +797,7 @@ const NAV = [
   {id:'work', label:'Công việc', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 7-7"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>'},
   {id:'hr', label:'Nhân sự', icon:IC.hr},
   {id:'lab', label:'Lab', icon:IC.lab},
+  {id:'cskh', label:'Chăm sóc KH', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.6a2 2 0 0 1-.5 2.1L8.1 9.6a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.8.3 1.7.6 2.6.7a2 2 0 0 1 1.7 2z"/></svg>'},
   {id:'thuchi', label:'Thu chi', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>'},
   {id:'reports', label:'Báo cáo', icon:IC.rep},
   {id:'settings', label:'Cài đặt', icon:IC.cog},
@@ -1177,10 +1180,10 @@ const ROLES = {
   media: {label:'Media'}, ketoan: {label:'Kế toán'},
 };
 const ROLE_TABS = {
-  quanly: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','thuchi','reports','settings'],
-  bacsi:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab'],
-  trothu: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab'],
-  letan:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab'],
+  quanly: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh','thuchi','reports','settings'],
+  bacsi:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh'],
+  trothu: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh'],
+  letan:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh'],
   media:  ['dashboard','customers','calendar','benhan','work','hr'],
   ketoan: ['dashboard','customers','calendar','treatment','work','inventory','hr','lab','thuchi','reports'],
 };
@@ -10469,6 +10472,209 @@ const Chi = {
       return {t, thu, cn, cv, chi: cn + cv, lai: thu - cn - cv};
     });
   },
+};
+
+/* ================= CHĂM SÓC KHÁCH HÀNG =================
+   Thay ba tab trong sổ Excel "BÁO CÁO CSKH": khách cũ, khách đang điều trị, em bé.
+
+   Khác sổ giấy ở chỗ quan trọng nhất: mã khách, tên, năm sinh, SĐT, dịch vụ đã làm,
+   ngày điều trị gần nhất — KHÔNG gõ lại. Chép tay mấy cột đó vừa mất thời gian vừa
+   sai, mà sai thì gọi nhầm người. Ở đây lấy thẳng từ hồ sơ.
+
+   Lễ tân chỉ còn phải ghi đúng những gì sổ giấy không suy ra được: nói gì với khách,
+   khách trả lời sao, có định tái khám không, và kết quả. */
+const CSKH_KETQUA = ['Hiệu quả', 'Chưa rõ', 'Không hiệu quả', 'Không liên lạc được'];
+const CSKH_NHOM = [
+  {id: 'cu',     ten: 'Khách cũ',        mo: 'lâu rồi chưa quay lại'},
+  {id: 'dangdt', ten: 'Đang điều trị',   mo: 'còn hạng mục làm dở'},
+  {id: 'embe',   ten: 'Em bé',           mo: 'dưới ' + 16 + ' tuổi, tới hạn khám lại'},
+];
+
+const CSKH = {
+  /* Bao lâu không quay lại thì vào danh sách cần gọi. Để sửa được chứ không viết cứng:
+     phòng khám đổi nhịp nhắc là đổi số ở đây, không phải sửa mã. */
+  thang(){ return +(App.state.cskhThang || 6); },
+  nhom(){ return App.state.cskhNhom || 'cu'; },
+  dat(k, v){ App.state[k] = v; App.render(); },
+
+  lanCuoi(c){
+    let d = '';
+    ((c.record && c.record.dienBien) || []).forEach(v => { if (v && v.date && v.date > d) d = v.date; });
+    (db.treatments || []).forEach(t => { if (t && t.customerId === c.id && t.date && t.date > d) d = t.date; });
+    return d;
+  },
+  dichVuDaLam(c){
+    const ds = [];
+    (db.treatments || []).forEach(t => {
+      if (!t || t.customerId !== c.id || t.status === 'Báo giá') return;
+      const n = (t.name || '').trim();
+      if (n && !ds.includes(n)) ds.push(n);
+    });
+    return ds;
+  },
+  dangLamDo(c){
+    return (db.treatments || []).some(t => t && t.customerId === c.id
+      && (t.status === 'Đang điều trị' || t.status === 'Chưa điều trị'));
+  },
+  henSapToi(c){
+    const T = todayISO();
+    return (db.appointments || []).find(a => a && a.customerId === c.id && a.date >= T) || null;
+  },
+  goiGanNhat(c){
+    return (db.cskh || []).filter(x => x && x.customerId === c.id)
+      .sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
+  },
+
+  /* Danh sách cần gọi của một nhóm. Đã có hẹn sắp tới thì BỎ RA — gọi nhắc người đã
+     đặt hẹn rồi là làm phiền khách và tốn công lễ tân. */
+  danhSach(){
+    const nh = this.nhom(), T = todayISO(), han = isoAdd(T, -this.thang() * 30);
+    return (db.customers || []).map(c => {
+      const cuoi = this.lanCuoi(c);
+      return {c, cuoi, hen: this.henSapToi(c), goi: this.goiGanNhat(c)};
+    }).filter(x => {
+      if (x.hen) return false;
+      const tuoi = Rep.tuoiLuc(x.c.dob, todayISO());
+      if (nh === 'embe') return tuoi !== null && tuoi < Rep.TUOI_BE && x.cuoi && x.cuoi < han;
+      if (nh === 'dangdt') return this.dangLamDo(x.c);
+      return !!x.cuoi && x.cuoi < han && !this.dangLamDo(x.c)
+             && !(tuoi !== null && tuoi < Rep.TUOI_BE);
+    }).sort((a, b) => (a.cuoi < b.cuoi ? -1 : a.cuoi > b.cuoi ? 1 : 0));
+  },
+
+  form(cid, id){
+    const c = custById(cid); if (!c) { App.toast('Không tìm thấy khách'); return; }
+    const x = id ? (db.cskh || []).find(y => y.id === id) : {};
+    const cuoi = this.lanCuoi(c), dv = this.dichVuDaLam(c);
+    const tuoi = Rep.tuoiLuc(c.dob, todayISO());
+    App.modal('Chăm sóc — ' + c.name, `
+    <form class="form-grid" onsubmit="CSKH.save(event,'${cid}','${id || ''}')">
+      <div class="note-block full">
+        <b>${h(c.name)}</b> · ${h(c.code || '')}${c.dob ? ' · ' + c.dob.slice(0, 4) + (tuoi !== null ? ' (' + tuoi + ' tuổi)' : '') : ''}
+        ${c.phone ? ' · <b class="num">' + h(c.phone) + '</b>' : ' · <span class="sub-line">chưa có số điện thoại</span>'}
+        <br><span class="sub-line">Điều trị gần nhất: <b>${cuoi ? fmtD(cuoi) : 'chưa có'}</b>
+        ${cuoi ? ' (' + DanhGia.cachNgay(todayISO(), cuoi) + ' ngày trước)' : ''}</span>
+        ${dv.length ? '<br><span class="sub-line">Đã làm: ' + h(dv.slice(0, 6).join(' · ')) + (dv.length > 6 ? ' …' : '') + '</span>' : ''}
+      </div>
+      <div class="f"><label>Ngày gọi</label>
+        <input type="date" name="date" value="${h(x.date || todayISO())}" required></div>
+      <div class="f"><label>Người gọi</label>
+        <select name="staffId">${(db.staff || []).filter(s => s.active !== false).map(s => {
+          const me = Att.myStaff();
+          return `<option value="${h(s.id)}"${(x.staffId || (me && me.id)) === s.id ? ' selected' : ''}>${h(s.name)}</option>`;
+        }).join('')}</select></div>
+      <div class="f full"><label>Lễ tân nói gì</label>
+        <textarea name="loiLeTan" rows="2" placeholder="Vd: Nhắc chị tới cạo vôi định kỳ, lần cuối tháng 3…">${h(x.loiLeTan || '')}</textarea></div>
+      <div class="f full"><label>Khách trả lời</label>
+        <textarea name="loiKhach" rows="2" placeholder="Ghi đúng lời khách, kể cả khi khách từ chối">${h(x.loiKhach || '')}</textarea></div>
+      <div class="f"><label>Khách có định tái khám</label>
+        <select name="duDinh">${['', 'Có', 'Chưa chắc', 'Không'].map(v =>
+          `<option value="${h(v)}"${x.duDinh === v ? ' selected' : ''}>${v || '— chưa rõ —'}</option>`).join('')}</select></div>
+      <div class="f"><label>Ngày dự kiến tái khám</label>
+        <input type="date" name="ngayDuKien" value="${h(x.ngayDuKien || '')}"></div>
+      <div class="f full"><label>Tình trạng / nhu cầu của khách</label>
+        <input name="nhuCau" value="${h(x.nhuCau || '')}" placeholder="Vd: răng 36 ê buốt, muốn làm sứ"></div>
+      <div class="f"><label>Kết quả chăm sóc</label>
+        <select name="ketQua"><option value="">— chưa đánh giá —</option>
+          ${CSKH_KETQUA.map(v => `<option${x.ketQua === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="f"><label>&nbsp;</label>
+        <div class="sub-line" style="padding-top:9px">Hẹn được giờ cụ thể thì đặt luôn ở <b>Lịch hẹn</b>,
+        khách đó sẽ tự rời khỏi danh sách cần gọi.</div></div>
+      <div class="form-actions full">
+        ${id ? `<button type="button" class="btn danger" onclick="CSKH.xoa('${id}')">Xóa</button><span class="spacer"></span>` : ''}
+        <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
+        <button class="btn primary">Lưu</button></div>
+    </form>`);
+  },
+  save(ev, cid, id){
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    if (!(d.loiLeTan || '').trim() && !(d.loiKhach || '').trim() && !d.ketQua) {
+      App.toast('Ghi ít nhất một trong ba: lễ tân nói gì, khách trả lời, hoặc kết quả'); return; }
+    if (d.date > todayISO()) { App.toast('Không ghi cuộc gọi cho ngày mai'); return; }
+    d.customerId = cid; d._up = Date.now();
+    if (id) Object.assign((db.cskh || []).find(y => y.id === id), d);
+    else db.cskh.push(Object.assign({id: uid()}, d));
+    save(); App.closeModal(); App.render(); App.toast('Đã ghi lần chăm sóc ✓');
+  },
+  xoa(id){
+    if (!confirm('Xóa lần chăm sóc này khỏi nhật ký?')) return;
+    db.cskh = (db.cskh || []).filter(y => y.id !== id);
+    save(); App.closeModal(); App.render(); App.toast('Đã xóa ✓');
+  },
+};
+
+SCREENS.cskh = () => {
+  const nh = CSKH.nhom(), th = CSKH.thang();
+  const ds = CSKH.danhSach();
+  const T = todayISO();
+  const nhanNhom = (CSKH_NHOM.find(x => x.id === nh) || {}).ten || '';
+
+  const rows = ds.map(x => {
+    const c = x.c, dv = CSKH.dichVuDaLam(c), g = x.goi;
+    const cach = x.cuoi ? DanhGia.cachNgay(T, x.cuoi) : null;
+    return `<tr>
+      <td><b>${h(c.name)}</b>${c.dob ? ' <span class="sub-line">' + c.dob.slice(0, 4) + '</span>' : ''}
+        <br><span class="sub-line num">${h(c.code || '')}${c.phone ? ' · ' + h(c.phone) : ' · chưa có SĐT'}</span></td>
+      <td><span class="sub-line">${h(dv.slice(0, 3).join(' · ') || '—')}${dv.length > 3 ? ' …' : ''}</span></td>
+      <td class="num">${x.cuoi ? fmtD(x.cuoi) : '—'}
+        ${cach !== null ? '<br><span class="sub-line">' + cach + ' ngày trước</span>' : ''}</td>
+      <td>${g ? `${fmtD(g.date)}${g.ketQua ? '<br><span class="pill ' + (g.ketQua === 'Hiệu quả' ? 'ok' : g.ketQua === 'Không hiệu quả' ? 'danger' : 'warn') + '">' + h(g.ketQua) + '</span>' : ''}`
+              : '<span class="sub-line">chưa gọi lần nào</span>'}</td>
+      <td style="white-space:nowrap">
+        <button class="btn small primary" onclick="CSKH.form('${c.id}')">Ghi cuộc gọi</button>
+        <button class="btn small" onclick="App.state.custSel='${c.id}';App.go('customers')">Hồ sơ</button></td></tr>`;
+  }).join('') || `<tr><td colspan="5" class="sub-line">Không có khách nào trong nhóm này — hoặc ai cũng đã có hẹn sắp tới.</td></tr>`;
+
+  /* Nhật ký: xem được việc đã làm, và sửa lại nếu ghi nhầm */
+  const nk = (db.cskh || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 60);
+  const tenNV = id => ((db.staff || []).find(s => s.id === id) || {}).name || '';
+  const nkRows = nk.map(x => {
+    const c = custById(x.customerId);
+    return `<tr>
+      <td class="num">${fmtD(x.date)}<br><span class="sub-line">${h(tenNV(x.staffId))}</span></td>
+      <td><b>${h(c ? c.name : '(khách đã xóa)')}</b>${c && c.phone ? '<br><span class="sub-line num">' + h(c.phone) + '</span>' : ''}</td>
+      <td>${x.loiLeTan ? h(x.loiLeTan) : '<span class="sub-line">—</span>'}
+        ${x.loiKhach ? '<br><span class="sub-line">Khách: ' + h(x.loiKhach) + '</span>' : ''}</td>
+      <td>${x.duDinh ? h(x.duDinh) : '<span class="sub-line">—</span>'}
+        ${x.ngayDuKien ? '<br><span class="sub-line num">dự kiến ' + fmtD(x.ngayDuKien) + '</span>' : ''}</td>
+      <td>${x.ketQua ? '<span class="pill ' + (x.ketQua === 'Hiệu quả' ? 'ok' : x.ketQua === 'Không hiệu quả' ? 'danger' : 'warn') + '">' + h(x.ketQua) + '</span>' : '<span class="sub-line">chưa đánh giá</span>'}</td>
+      <td><button class="btn small" onclick="CSKH.form('${h(x.customerId)}','${x.id}')">Sửa</button></td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="sub-line">Chưa ghi lần chăm sóc nào.</td></tr>';
+
+  const thang = (db.cskh || []).filter(x => monthOf(x.date) === monthOf(T));
+  const hq = thang.filter(x => x.ketQua === 'Hiệu quả').length;
+
+  return `
+  <div class="page-head"><h1>Chăm sóc khách hàng</h1><span class="spacer"></span>
+    <div class="sub">${ds.length} khách cần gọi · tháng này đã gọi ${thang.length} lần${hq ? ', ' + hq + ' hiệu quả' : ''}</div></div>
+
+  <div class="subtabs" style="margin-bottom:10px">
+    ${CSKH_NHOM.map(n => `<button type="button" class="subtab ${nh === n.id ? 'active' : ''}"
+      onclick="CSKH.dat('cskhNhom','${n.id}')">${h(n.ten)}</button>`).join('')}
+    <span class="spacer" style="flex:1"></span>
+    <label class="sub-line" style="display:flex;align-items:center;gap:6px">Chưa quay lại quá
+      <select onchange="CSKH.dat('cskhThang', this.value)" style="width:auto">
+        ${[3, 6, 9, 12, 24].map(v => `<option value="${v}"${th === v ? ' selected' : ''}>${v} tháng</option>`).join('')}
+      </select></label>
+  </div>
+
+  <div class="card"><div class="card-h"><h2>Cần gọi — ${h(nhanNhom)}</h2>
+    <span class="hint">${(CSKH_NHOM.find(x => x.id === nh) || {}).mo || ''} · xếp người lâu nhất lên đầu</span></div>
+    <div class="tbl-wrap"><table style="min-width:800px">
+      <thead><tr><th>Khách</th><th>Dịch vụ đã làm</th><th>Điều trị gần nhất</th><th>Lần gọi gần nhất</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="card-b"><div class="combo-hint">
+      Mã khách, tên, năm sinh, số điện thoại, dịch vụ đã làm và ngày điều trị gần nhất <b>lấy thẳng từ hồ sơ</b> —
+      không chép tay, nên không có chuyện gọi nhầm người vì chép sai số.<br>
+      Khách <b>đã có hẹn sắp tới thì không nằm trong danh sách</b>, khỏi gọi làm phiền người đã đặt lịch.
+      Đặt được hẹn cho khách là họ tự rời khỏi đây.</div></div></div>
+
+  <div class="card"><div class="card-h"><h2>Nhật ký chăm sóc</h2>
+    <span class="hint">${(db.cskh || []).length} lần · hiện ${nk.length} lần gần nhất</span></div>
+    <div class="tbl-wrap"><table style="min-width:860px">
+      <thead><tr><th>Ngày · người gọi</th><th>Khách</th><th>Nội dung trao đổi</th><th>Dự định</th><th>Kết quả</th><th></th></tr></thead>
+      <tbody>${nkRows}</tbody></table></div></div>`;
 };
 
 SCREENS.thuchi = () => {
