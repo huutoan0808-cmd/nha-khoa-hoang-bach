@@ -55,3 +55,13 @@ Kiểm: tổng lượt; khách mới tách **tự đến / giới thiệu** (có
 nguồn là "Người quen giới thiệu"); khách cũ tách **có hẹn / không hẹn** theo lịch hẹn
 đúng ngày đó; **em bé** = dưới 16 tuổi **tính tại ngày khám**, không phải tuổi hôm nay
 — và không có ngày sinh thì không đoán bừa; thống kê nguồn chỉ đếm khách mới.
+
+## thu-chi.js
+
+Sổ thu chi. **Thu không dựng lại** — lấy thẳng phiếu thu, nên bài kiểm bắt nó không
+đếm phiếu đã hủy và không lẫn tháng.
+
+Kiểm thêm: thành tiền tự nhân SL × đơn giá nhưng khoản không có đơn giá (tiền ship)
+vẫn ghi được; không có số tiền hoặc ghi cho ngày mai thì **không ghi**; khoản vận hành
+0 đồng không tạo dòng rác, sửa lại thì đổi số chứ không đẻ thêm dòng; "Chép từ tháng
+trước" **không đè** khoản tháng này đã có số.
