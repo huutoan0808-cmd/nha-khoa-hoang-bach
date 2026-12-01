@@ -794,7 +794,6 @@ const NAV = [
   {id:'calendar', label:'Lịch hẹn', icon:IC.cal},
   {id:'benhan', label:'Bệnh án điện tử', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/></svg>'},
   {id:'inventory', label:'Kho', icon:IC.inv},
-  {id:'work', label:'Công việc', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 7-7"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>'},
   {id:'hr', label:'Nhân sự', icon:IC.hr},
   {id:'lab', label:'Lab', icon:IC.lab},
   {id:'cskh', label:'Chăm sóc KH', icon:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.6a2 2 0 0 1-.5 2.1L8.1 9.6a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.8.3 1.7.6 2.6.7a2 2 0 0 1 1.7 2z"/></svg>'},
@@ -840,6 +839,9 @@ const App = {
     location.replace(u.toString());
   },
   go(id){
+    /* Công việc đã gộp vào Nhân sự (v228). Liên kết cũ còn trỏ 'work' thì đưa sang
+       đúng chỗ, đừng báo "không có quyền" làm người dùng tưởng bị mất quyền. */
+    if (id === 'work') { App.state.hrTab = 'congviec'; id = 'hr'; }
     if (!Perm.tabs().includes(id)) { App.toast('Bạn không có quyền vào mục này'); return; }
     /* Hủy lệnh giữ vị trí mà render() vừa đặt rồi mới kéo lên đầu — không hủy thì một
        khung hình sau nó kéo ngược về chỗ của màn CŨ. */
@@ -1180,12 +1182,12 @@ const ROLES = {
   media: {label:'Media'}, ketoan: {label:'Kế toán'},
 };
 const ROLE_TABS = {
-  quanly: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh','thuchi','reports','settings'],
-  bacsi:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh'],
-  trothu: ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh'],
-  letan:  ['dashboard','customers','calendar','treatment','benhan','work','inventory','hr','lab','cskh'],
-  media:  ['dashboard','customers','calendar','benhan','work','hr'],
-  ketoan: ['dashboard','customers','calendar','treatment','work','inventory','hr','lab','thuchi','reports'],
+  quanly: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','thuchi','reports','settings'],
+  bacsi:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
+  trothu: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
+  letan:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
+  media:  ['dashboard','customers','calendar','benhan','hr'],
+  ketoan: ['dashboard','customers','calendar','treatment','inventory','hr','lab','thuchi','reports'],
 };
 /* Đoán vai trò từ chức danh cũ nếu chưa đặt rõ */
 const guessRole = txt => {
@@ -9781,7 +9783,11 @@ SCREENS.hr = () => {
       Ai về trưa không quay lại thì chỉ được công buổi sáng.</div>`;
   }
 
-  if (tab === 'congviec') body = CV.manNhanSu();
+  /* Trước đây Công việc có tab riêng trên thanh bên, mà Nhân sự cũng có tab "Phân
+     công việc" — hai cửa vào cùng một thứ, người dùng không biết nên bấm cái nào và
+     mỗi cái thiếu một nửa chức năng. Gộp lại: giữ đủ mọi thứ của tab cũ, thêm cách
+     xem theo từng nhân viên vốn chỉ có bên Nhân sự. */
+  if (tab === 'congviec') body = CV.man(true);
 
   if (tab === 'commission') body = `
     <div class="page-head" style="margin-bottom:12px">
@@ -10347,7 +10353,6 @@ SCREENS.settings = () => {
     '</b> — chỉ quản lý mới sửa được các mục có khóa.</div>'}`;
 };
 
-SCREENS.work = () => CV.man();
 
 /* ================= SỔ THU CHI =================
    Phần THU đã có sẵn: phiếu thu. Ở đây chỉ làm phần CHI mà phần mềm chưa có, và

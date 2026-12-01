@@ -76,3 +76,14 @@ tách riêng; và **khách đã có hẹn sắp tới thì bị loại hẳn** �
 lịch là làm phiền khách. Đổi mốc "chưa quay lại quá N tháng" thì danh sách đổi theo.
 Kiểm cả việc thông tin khách lấy từ hồ sơ chứ không gõ tay, và nhật ký từ chối ghi
 cuộc gọi trống hoặc ghi cho ngày mai.
+
+## gop-cong-viec.js
+
+Công việc gộp vào Nhân sự (v228) — trước đó có hai cửa vào cùng một thứ: mục **Công
+việc** trên thanh bên và tab **Nhân sự → Phân công việc**, mỗi cái thiếu một nửa
+chức năng.
+
+Kiểm: thanh bên không còn mục riêng nhưng **không quyền nào mất đường vào**; liên kết
+cũ `App.go('work')` được đưa sang đúng tab chứ không báo "không có quyền"; màn hình
+gộp còn đủ mọi nút của tab cũ, thêm cách xem "Theo nhân viên", và **không lồng hai
+thẻ `<h1>`** trong một trang.
