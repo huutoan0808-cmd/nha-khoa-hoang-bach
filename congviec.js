@@ -446,6 +446,7 @@ const CV = {
         <button class="btn small" onclick="CV.moTab()">Mở</button></div>
         <div class="card-b">
           <div class="ky-dong"><span class="pill ${gui === ai.length ? 'ok' : 'warn'}">${gui}/${ai.length} người đã gửi báo cáo</span>
+          <button class="btn small primary" onclick="DTN.xem(todayISO())">Báo cáo cuối ngày</button>
           ${tre ? `<span class="pill danger">${tre} việc quá hạn</span>` : '<span class="pill ok">Không có việc quá hạn</span>'}</div>
         </div></div>`;
     }
@@ -772,17 +773,59 @@ const DTN = {
   cong(ngay, n){ const d = new Date(ngay + 'T00:00'); d.setDate(d.getDate() + n);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
   in(ngay){ App.print(this.baoCaoHTML(ngay), 'A4N', 'Báo cáo cuối ngày ' + fmtD(ngay)); },
+  /* Xuất .xlsx thật (có khung, màu, định dạng số) gồm đủ 5 phần như trên màn hình */
   excel(ngay){
-    const k = this.tinh(ngay), q = s => '"' + String(s).replace(/"/g, '""') + '"';
-    let csv = '﻿DOANH THU HÀNG NGÀY ' + this.ngayNgan(ngay) + '\nSTT,Tên khách hàng,Nội dung dịch vụ,Tiền mặt,Chuyển khoản,'
-      + (k.coThe ? 'Quẹt thẻ,' : '') + 'Tổng thu\n';
-    k.dong.forEach((x, i) => { csv += [i + 1, q(x.ten), q(x.noiDung.join(', ')), x.tm || '', x.ck || '']
-      .concat(k.coThe ? [x.the || ''] : []).concat([x.tm + x.ck + x.the]).join(',') + '\n'; });
-    csv += [',', 'TỔNG THU:', k.tong.tm, k.tong.ck].concat(k.coThe ? [k.tong.the] : []).concat([k.tong.tat]).join(',') + '\n';
+    const t = this.tongHop(ngay), k = t.dt, the = k.coThe;
+    const N = the ? 7 : 6, cuoi = XL.cot(N - 1);
+    const dong = [], gop = [];
+    const o = (v, s) => ({v, s});
+    const trong = n => Array.from({length: n}, () => o('', 3));
+    const tieuDe = (chu, kieu) => { dong.push([o(chu, kieu)].concat(Array(N - 1).fill(o('', kieu)))); gop.push(`A${dong.length}:${cuoi}${dong.length}`); };
+    /* bảng con: cột đầu là chữ, các cột tiếp theo ghép cho đủ N cột (cột chữ dài gộp ô) */
+    const bang = (dau, hang, rong) => {
+      const n = dau.length, rongCot = N - n + 1;   // cột đầu chiếm phần dư
+      const day = cs => { const r = [cs[0]].concat(Array(rongCot - 1).fill(o('', cs[0].s))).concat(cs.slice(1));
+        dong.push(r); if (rongCot > 1) gop.push(`A${dong.length}:${XL.cot(rongCot - 1)}${dong.length}`); };
+      day(dau.map(x => o(x, 2)));
+      if (!hang.length) { dong.push([o(rong, 3)].concat(trong(N - 1))); gop.push(`A${dong.length}:${cuoi}${dong.length}`); }
+      hang.forEach(day);
+    };
+    const so = n => o(+n || 0, 4);
+    tieuDe('BÁO CÁO CUỐI NGÀY ' + fmtD(ngay), 1);
+    dong.push([]);
+    tieuDe('1. Doanh thu', 7);
+    dong.push(['STT', 'Tên khách hàng', 'Nội dung dịch vụ', 'Tiền mặt', 'Chuyển khoản'].concat(the ? ['Quẹt thẻ'] : []).concat(['Tổng thu']).map(x => o(x, 2)));
+    k.dong.forEach((x, i) => dong.push([o(i + 1, 4), o(x.ten, 3), o(x.noiDung.join(', '), 3), so(x.tm), so(x.ck)]
+      .concat(the ? [so(x.the)] : []).concat([so(x.tm + x.ck + x.the)])));
+    if (!k.dong.length) { dong.push([o('Chưa có phiếu thu nào trong ngày.', 3)].concat(trong(N - 1))); gop.push(`A${dong.length}:${cuoi}${dong.length}`); }
+    dong.push([o('', 5), o('TỔNG THU:', 5), o('', 5), o(k.tong.tm, 6), o(k.tong.ck, 6)].concat(the ? [o(k.tong.the, 6)] : []).concat([o(k.tong.tat, 6)]));
+    dong.push([]);
+    tieuDe('2. Khách hàng', 7);
+    bang(['Tổng khách đến', 'Khách mới', 'Khách cũ', 'Lịch hẹn hôm nay', 'Có hẹn và đã đến'],
+      [[so(t.khach.tong), so(t.khach.moi), so(t.khach.cu), so(t.khach.hen), so(t.khach.henDen)]], '');
+    if (t.khach.dsMoi.length) { dong.push([o('Khách mới: ' + t.khach.dsMoi.join(', '), 3)].concat(trong(N - 1))); gop.push(`A${dong.length}:${cuoi}${dong.length}`); }
+    dong.push([]);
+    tieuDe('3. Thu chi', 7);
+    bang(['Khoản', 'Tiền mặt', 'Chuyển khoản / thẻ', 'Cộng'], [
+      [o('Thu', 3), so(k.tong.tm), so(k.tong.ck + k.tong.the), so(k.tong.tat)],
+      [o('Chi', 3), so(t.chiTM), so(t.tongChi - t.chiTM), so(t.tongChi)],
+      [o('Tiền mặt còn lại trong két', 5), o(t.conTM, 6), o('', 5), o('', 5)]], '');
+    dong.push([]);
+    bang(['Nội dung chi', 'Hình thức', 'Số tiền'], t.chi.map(x => [o(x.noiDung || '', 3), o(x.method || 'Tiền mặt', 3), so(x.amount)]), 'Không có khoản chi nào.');
+    dong.push([]);
+    tieuDe('4. Hàng hoá bán', 7);
+    bang(['Hàng', 'Số lượng', 'Đơn vị', 'Khách', 'Tiền'], t.hang.map(x => [o(x.ten, 3), so(x.sl), o(x.dv, 3), o(x.khach, 3), so(x.tien)]), 'Không bán hàng nào.');
+    dong.push([]);
+    tieuDe('5. Chăm sóc khách hàng', 7);
+    bang(['Khách', 'Người gọi', 'Nhu cầu', 'Dự định quay lại', 'Kết quả'], t.cs.map(x => [o(x.khach, 3), o(x.ai, 3), o(x.nhuCau, 3),
+      o(x.duDinh + (x.ngayDuKien ? ' · ' + fmtD(x.ngayDuKien) : ''), 3), o(x.ketQua, 3)]), 'Chưa gọi chăm sóc khách nào.');
+    const blob = XL.tao([{ten: 'Bao cao ' + ngay.slice(8, 10) + '-' + ngay.slice(5, 7),
+      rong: the ? [7, 26, 34, 14, 14, 14, 15] : [7, 26, 34, 14, 15, 15], dong, gop}]);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
-    a.download = 'doanh-thu-' + ngay + '.csv'; a.click(); URL.revokeObjectURL(a.href);
-    App.toast('Đã xuất file — mở bằng Excel ✓');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'bao-cao-cuoi-ngay-' + ngay + '.xlsx'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    App.toast('Đã xuất file Excel ✓');
   },
   /* Con số chốt lúc lễ tân gửi báo cáo — quản lý xem lại sau vẫn thấy đúng số lúc đó,
      kể cả khi phiếu thu bị sửa về sau (lệch nhau là dấu hiệu phải hỏi lại) */
@@ -797,5 +840,84 @@ const DTN = {
       + (d.chi != null ? ` · Chi <b>${money(d.chi)}</b> · Tiền mặt còn <b>${money(d.conTM)}</b>` : '')
       + (d.hang ? ` · Bán ${d.hang} món hàng (${money(d.tienHang)})` : '')
       + (d.cskh != null ? ` · CSKH <b>${d.cskh}</b> cuộc` : '');
+  },
+};
+
+
+/* ---------- XL: tự dựng tệp .xlsx (không cần thư viện ngoài) ----------
+   Tệp xlsx là một gói zip chứa vài tệp XML. Zip ở đây dùng kiểu "lưu nguyên" (không nén)
+   nên chỉ cần tính CRC32. Kiểu ô (s): 0 thường · 1 tiêu đề lớn · 2 đầu cột · 3 chữ có khung ·
+   4 số có khung · 5 chữ đậm nền vàng · 6 số đậm nền vàng · 7 đề mục phần */
+const XL = {
+  cot(i){ let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; },
+  x(v){ return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ''); },
+  sheet(sh){
+    const hang = sh.dong.map((r, i) => `<row r="${i + 1}">` + (r || []).map((c, j) => {
+      const ref = this.cot(j) + (i + 1), s = c.s || 0;
+      if (typeof c.v === 'number' && isFinite(c.v)) return `<c r="${ref}" s="${s}"><v>${c.v}</v></c>`;
+      if (c.v === '' || c.v == null) return `<c r="${ref}" s="${s}"/>`;
+      return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${this.x(c.v)}</t></is></c>`;
+    }).join('') + '</row>').join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`
+      + `<cols>${(sh.rong || []).map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+      + `<sheetData>${hang}</sheetData>`
+      + (sh.gop && sh.gop.length ? `<mergeCells count="${sh.gop.length}">${sh.gop.map(g => `<mergeCell ref="${g}"/>`).join('')}</mergeCells>` : '')
+      + `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  },
+  STYLES: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FFC00000"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDBE5F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF9AA5B1"/></left><right style="thin"><color rgb="FF9AA5B1"/></right><top style="thin"><color rgb="FF9AA5B1"/></top><bottom style="thin"><color rgb="FF9AA5B1"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="3" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+  tao(sheets){
+    const tep = {
+      '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
+      '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${this.x(s.ten.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+      'xl/styles.xml': this.STYLES,
+    };
+    sheets.forEach((s, i) => { tep[`xl/worksheets/sheet${i + 1}.xml`] = this.sheet(s); });
+    return new Blob([this.zip(tep)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  },
+  crc(b){
+    if (!this._t) { this._t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; this._t[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = this._t[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0;
+  },
+  zip(tep){
+    const en = new TextEncoder(), phan = [], muc = []; let vt = 0;
+    for (const [ten, noiDung] of Object.entries(tep)) {
+      const tb = en.encode(ten), d = en.encode(noiDung), crc = this.crc(d);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, d.length, true);
+      h.setUint32(22, d.length, true); h.setUint16(26, tb.length, true); h.setUint16(28, 0, true);
+      phan.push(new Uint8Array(h.buffer), tb, d);
+      muc.push({tb, crc, n: d.length, vt}); vt += 30 + tb.length + d.length;
+    }
+    let lon = 0;
+    for (const m of muc) {
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, m.crc, true);
+      c.setUint32(20, m.n, true); c.setUint32(24, m.n, true); c.setUint16(28, m.tb.length, true);
+      c.setUint32(42, m.vt, true);
+      phan.push(new Uint8Array(c.buffer), m.tb); lon += 46 + m.tb.length;
+    }
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, muc.length, true); e.setUint16(10, muc.length, true);
+    e.setUint32(12, lon, true); e.setUint32(16, vt, true);
+    phan.push(new Uint8Array(e.buffer));
+    return new Blob(phan);
   },
 };
