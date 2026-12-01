@@ -1609,7 +1609,7 @@ const Cust = {
     App.modal(id ? 'Sửa hồ sơ khách hàng' : 'Thêm khách hàng (theo mẫu BA-18)', `
     <form id="custForm" class="form-grid" onsubmit="Cust.save(event,'${id||''}')">
       <div class="f"><label>Mã khách hàng</label>
-        <input name="code" value="${h(c.code || Cust.maTiepTheo())}" placeholder="${h(Cust.tienTo())}-1"
+        <input name="code" value="${h(c.code || Cust.maTiepTheo())}" placeholder="${h(Cust.ghepMa(1))}"
           style="text-transform:uppercase" autocomplete="off">
         <div class="combo-hint">${id ? 'Đổi mã thì mọi hồ sơ của khách này vẫn giữ nguyên.'
           : 'Đã điền sẵn mã kế tiếp — sửa được nếu phòng khám đánh số theo cách riêng.'}</div></div>
@@ -1787,7 +1787,57 @@ const Cust = {
   /* Tiền tố mã khách. Mỗi cơ sở một tiền tố riêng để nhìn mã là biết hồ sơ của đâu —
      Rạch Giá (Thời Đại) là RG. Đổi được trong Cài đặt → Thông tin phòng khám. */
   tienTo(){ const m = CFG('maKH', 'KH');
+    /* Phòng khám chọn mã chỉ có số (Cài đặt → Bỏ chữ trước mã khách): không tiền tố.
+       Vẫn giữ maKH vì chỗ khác đọc nó để biết đây là chi nhánh nào. */
+    if ((db.clinic || {}).maChiSo) return '';
     return (((db.clinic || {}).maKH || m) + '').trim().toUpperCase() || m; },
+  /* Ghép mã từ số thứ tự — MỌI chỗ cấp mã khách phải đi qua đây, để mã chỉ có số
+     thì ra "0606" chứ không ra "-0606" */
+  ghepMa(so){ const t = this.tienTo(); return t ? t + '-' + so : String(so); },
+  /* ---------- Bỏ chữ trước mã khách, chỉ giữ số ----------
+     KH-0123 → 0123, GQ-0042 → 0042. Giữ nguyên số 0 đứng đầu để thứ tự sắp xếp và
+     độ rộng không đổi. Hai khách mà bỏ chữ ra trùng số thì KHÔNG đổi ai cả — dừng
+     lại và liệt kê, vì ghép nhầm mã là gán nhầm bệnh án. */
+  keHoachChiSo(){
+    const doi = [], giu = [];
+    (db.customers || []).forEach(c => {
+      const m = String(c.code || '').trim().match(/^[A-Za-z]+\s*-?\s*(\d+)$/);
+      if (m) doi.push({c, moi: m[1]}); else giu.push(c);
+    });
+    const dem = {};
+    doi.forEach(x => { dem[x.moi] = (dem[x.moi] || 0) + 1; });
+    giu.forEach(c => { const k = String(c.code || '').trim(); if (k) dem[k] = (dem[k] || 0) + 1; });
+    const trung = doi.filter(x => dem[x.moi] > 1);
+    return {doi, giu, trung};
+  },
+  boChuMaForm(){
+    const k = this.keHoachChiSo();
+    const vd = k.doi.slice(0, 4).map(x => `${h(x.c.code)} → <b>${h(x.moi)}</b>`).join(' · ');
+    App.modal('Bỏ chữ trước mã khách', k.trung.length ? `
+      <div class="note-block warn-block">Không đổi được: bỏ chữ đi thì <b>${k.trung.length} khách</b> bị trùng số với người khác.
+        Đổi tay mã của những người này trước (hoặc dùng <b>Dọn trùng lặp</b>), rồi làm lại.</div>
+      <div class="card mb"><div class="card-b">${k.trung.slice(0, 40).map(x => `<div class="alert-line"><span class="alert-ico warn">!</span>
+        <div>${h(x.c.code)} → ${h(x.moi)} · ${h(x.c.name || '')}</div></div>`).join('')}</div></div>
+      <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>` : `
+      <div class="note-block">Sẽ đổi mã của <b>${k.doi.length} khách</b>, chỉ giữ lại phần số: ${vd}${k.doi.length > 4 ? ' …' : ''}<br>
+        Khách mới từ nay cũng chỉ có số. Hồ sơ, điều trị, phiếu thu đều gắn theo khách chứ không theo mã nên không mất liên kết.
+        ${k.giu.length ? `<br>${k.giu.length} khách có mã không theo dạng chữ-số (đã là số, hoặc mã tự đặt) — giữ nguyên.` : ''}</div>
+      <div class="note-block warn-block">Trước khi bấm: mọi máy ở phòng khám phải bấm <b>Ctrl+F5</b> (hoặc <b>Tải lại bản mới nhất</b>)
+        để lên bản mới. Máy còn bản cũ sẽ cấp mã khách mới có chữ.</div>
+      <div class="form-actions"><button class="btn" onclick="App.closeModal()">Hủy</button>
+        <button class="btn primary" onclick="Cust.boChuMa()">Đổi ${k.doi.length} mã</button></div>`);
+  },
+  boChuMa(){
+    const k = this.keHoachChiSo();
+    if (k.trung.length) { this.boChuMaForm(); return; }
+    const luc = Date.now();
+    k.doi.forEach(x => { x.c.code = x.moi; x.c._up = luc; });
+    db.clinic = db.clinic || {};
+    db.clinic.maChiSo = true;
+    if (typeof Vet !== 'undefined') Vet.ghi('sua', 'Bỏ chữ trước mã khách: đổi ' + k.doi.length + ' mã sang chỉ có số');
+    save(); App.closeModal(); App.render();
+    App.toast('Đã đổi ' + k.doi.length + ' mã khách sang chỉ có số ✓');
+  },
   maTiepTheo(){
     const co = new Set(db.customers.map(x => Combo.norm(x.code || '')));
     /* Đi tiếp theo số LỚN NHẤT đang có, và giữ đúng bề rộng chữ số của hồ sơ cũ.
@@ -1802,7 +1852,7 @@ const Cust = {
     });
     const dem = n => (rong > 1 ? String(n).padStart(rong, '0') : String(n));
     let n = Math.max(max + 1, (db.seq && db.seq.cust) || 1), ma;
-    do { ma = this.tienTo() + '-' + dem(n); n++; } while (co.has(Combo.norm(ma)) && n < 1e6);
+    do { ma = this.ghepMa(dem(n)); n++; } while (co.has(Combo.norm(ma)) && n < 1e6);
     return ma;
   },
 
@@ -1905,7 +1955,7 @@ const Cust = {
     else {
       /* Bộ đếm vẫn chạy để lần sau gợi ý đúng, kể cả khi lễ tân tự đặt mã */
       db.seq.cust++;
-      const c = Object.assign({id:uid(), code: d.code || (Cust.tienTo()+'-'+db.seq.cust), createdAt: d.createdAt || todayISO(),
+      const c = Object.assign({id:uid(), code: d.code || Cust.ghepMa(db.seq.cust), createdAt: d.createdAt || todayISO(),
         teeth:{}, record:{dienBien:[], vanDe:[]}}, d);
       db.customers.unshift(c); App.chonKhach(c.id); App.toast('Đã thêm khách hàng ✓');
       /* Khung hồ sơ nằm DƯỚI bảng danh sách. Phòng khám có hơn 500 hồ sơ nên sau khi
@@ -8281,9 +8331,10 @@ create policy p_rec   on records    for all to authenticated using (true) with c
         và người về rồi quay lại đều ra cùng số giờ — không ai phải chấm công bốn lần một ngày.
         Ai về trưa rồi nghỉ luôn thì phần mềm chỉ tính công buổi sáng.</div>
       <div class="f"><label>Tiền tố mã khách hàng</label>
-        <input name="maKH" value="${h(Cust.tienTo())}" maxlength="6" style="text-transform:uppercase" placeholder="RG">
-        <div class="combo-hint">Mã khách mới sẽ là <b>${h(Cust.tienTo())}-1</b>, <b>${h(Cust.tienTo())}-2</b>…
-          Mã đã cấp rồi thì giữ nguyên, không đổi theo.</div></div>
+        <input name="maKH" value="${h(Cust.tienTo())}" maxlength="6" style="text-transform:uppercase" placeholder="${db.clinic.maChiSo ? 'bỏ trống = chỉ có số' : 'RG'}">
+        <div class="combo-hint">Mã khách mới sẽ là <b>${h(Cust.ghepMa(1))}</b>, <b>${h(Cust.ghepMa(2))}</b>…
+          ${db.clinic.maChiSo ? 'Gõ chữ vào ô này thì khách MỚI có lại chữ phía trước; mã cũ giữ nguyên.'
+            : 'Mã đã cấp rồi thì giữ nguyên, không đổi theo. <button type="button" class="link-btn" onclick="Cust.boChuMaForm()">Bỏ chữ, chỉ giữ số…</button>'}</div></div>
       ${/* Sáu ô dưới đây trước nay KHÔNG có chỗ nào sửa trong giao diện — in sai trên
             giấy tờ thì phải sửa mã nguồn. Mở thêm cơ sở thứ hai là càng cần. */''}
       <div class="f full"><label>Tên phòng khám</label>
@@ -8341,7 +8392,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
     /* Bỏ dấu gạch và khoảng trắng, vì phần mềm tự nối "-" vào sau tiền tố —
        để lọt vào thì ra mã kiểu "RG--12". Gõ bậy thì giữ nguyên tiền tố cũ. */
     const tt = (d.maKH || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (tt) db.clinic.maKH = tt;
+    if (tt) { db.clinic.maKH = tt; db.clinic.maChiSo = false; }
     db.clinic.phone = (d.phone||'').trim();
     db.clinic.phone2 = (d.phone2||'').trim();
     db.clinic.wifiIp = (d.wifiIp||'').trim();
@@ -9546,7 +9597,7 @@ const DatHen = {
     const sdt = (x.sdt || '').replace(/\D/g, '');
     let c = db.customers.find(y => (y.phone || '').replace(/\D/g, '') === sdt && sdt);
     if (!c) {
-      c = {id: uid(), code: Cust.tienTo() + '-' + (db.seq.cust++), name: (x.ten || '').toUpperCase().trim(),
+      c = {id: uid(), code: Cust.ghepMa(db.seq.cust++), name: (x.ten || '').toUpperCase().trim(),
            phone: x.sdt, createdAt: todayISO(), teeth: {}, record: {dienBien: []}, source: 'Đặt hẹn online'};
       db.customers.unshift(c);
     }

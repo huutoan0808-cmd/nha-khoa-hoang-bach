@@ -472,7 +472,7 @@ const Sync = {
       arr.forEach(c => { (nhom[this.khoaNguoi(c)] || (nhom[this.khoaNguoi(c)] = [])).push(c); });
       Object.values(nhom).slice(1).forEach(ds => {
         let ma;
-        do { ma = Cust.tienTo() + '-' + (db.seq.cust = (db.seq.cust || 1) + 1); }
+        do { ma = Cust.ghepMa(db.seq.cust = (db.seq.cust || 1) + 1); }
         while (co.has(Combo.norm(ma)));
         co.add(Combo.norm(ma));
         ds.forEach(c => { c.code = ma; c._up = Date.now(); });

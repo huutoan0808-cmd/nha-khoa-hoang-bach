@@ -144,7 +144,8 @@ const Importer = {
       /* Cùng một tiền tố với custCode() ở trên — hai chỗ lệch nhau là bảng con không
          ghép được vào khách. */
       code: (() => { const t = (typeof Cust !== 'undefined' && Cust.tienTo) ? Cust.tienTo() : 'KH';
-                     return code ? t + '-' + String(code).padStart(4,'0') : t + '-' + seq; })(),
+                     const so = code ? String(code).padStart(4,'0') : String(seq);
+                     return t ? t + '-' + so : so; })(),
       name: name.toUpperCase(),
       dob: this.toISO(g('dob')),
       gender: /nữ|nu/i.test(g('gender')) ? 'Nữ' : (/nam/i.test(g('gender')) ? 'Nam' : ''),
@@ -190,7 +191,7 @@ const Importer = {
     const n = parseInt(String(v).replace(/[^\d]/g, ''), 10);
     if (isNaN(n)) return '';
     const tt = (typeof Cust !== 'undefined' && Cust.tienTo) ? Cust.tienTo() : 'KH';
-    return tt + '-' + String(n).padStart(4, '0');
+    return tt ? tt + '-' + String(n).padStart(4, '0') : String(n).padStart(4, '0');
   },
   /* Ngày AppSheet: 24/06/2022 hoặc 2022-06-24 hoặc 2022-06-24 00:00:00 */
   anyDate(v){
