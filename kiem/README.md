@@ -87,3 +87,14 @@ Kiểm: thanh bên không còn mục riêng nhưng **không quyền nào mất �
 cũ `App.go('work')` được đưa sang đúng tab chứ không báo "không có quyền"; màn hình
 gộp còn đủ mọi nút của tab cũ, thêm cách xem "Theo nhân viên", và **không lồng hai
 thẻ `<h1>`** trong một trang.
+
+## nghi-phep.js
+
+Nghỉ phép · về sớm · đi trễ, theo thông báo lịch cuối tuần 05/12/2026.
+
+Kiểm: báo trước 3 ngày thì ghi nhận luôn và **không làm phiền quản lý**; xin gấp dưới
+3 ngày thì chuyển chờ duyệt và **đẩy thông báo cho quản lý**; cùng một khung giờ chỉ
+một người được về sớm (khung giờ khác thì không vướng, **vào trễ không chiếm suất về
+sớm**); trong phòng phải còn ít nhất 2 trợ thủ và **quản lý nghỉ không tính vào số
+trợ thủ**; nhân viên thường không tự duyệt được đơn của mình; duyệt/từ chối đều báo
+lại cho người xin.

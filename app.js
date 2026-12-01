@@ -596,6 +596,8 @@ function migrate() {
   if (!db.chiVanHanh) db.chiVanHanh = [];
   /* Nhật ký chăm sóc khách hàng — thay ba tab trong sổ Excel CSKH */
   if (!db.cskh) db.cskh = [];
+  /* Đơn xin nghỉ / về sớm / vào trễ */
+  if (!db.nghiPhep) db.nghiPhep = [];
   /* Trước khi có vai trò Media, Kế toán, người làm hai việc này bị xếp vào Lễ tân —
      chuyển một lần theo chức danh; ai quản lý đã cố ý đặt khác thì để nguyên */
   if (!db.clinic) db.clinic = {};
@@ -9719,8 +9721,8 @@ SCREENS.hr = () => {
   const M = monthOf(todayISO());
   /* Không phải quản lý thì chỉ thấy Chấm công — không xem được lương, hoa hồng của người khác */
   const HRTABS = Perm.can('luong')
-    ? [['payroll','Bảng lương'],['tonghop','Tổng hợp tháng'],['minhchung','Hồ sơ minh chứng'],['attendance','Chấm công'],['congviec','Phân công việc'],['commission','Hoa hồng'],['kpi','KPI · Thưởng · Phạt'],['danhgia','Đánh giá tháng'],['cuatoi','Phiếu lương của tôi']]
-    : [['attendance','Chấm công'],['congviec','Phân công việc'],['cuatoi','Phiếu lương của tôi']];
+    ? [['payroll','Bảng lương'],['tonghop','Tổng hợp tháng'],['minhchung','Hồ sơ minh chứng'],['attendance','Chấm công'],['nghiphep','Nghỉ phép'],['congviec','Phân công việc'],['commission','Hoa hồng'],['kpi','KPI · Thưởng · Phạt'],['danhgia','Đánh giá tháng'],['cuatoi','Phiếu lương của tôi']]
+    : [['attendance','Chấm công'],['nghiphep','Nghỉ phép'],['congviec','Phân công việc'],['cuatoi','Phiếu lương của tôi']];
   if (!HRTABS.some(t => t[0] === App.state.hrTab)) App.state.hrTab = HRTABS[0][0];
   const tab = App.state.hrTab;
 
@@ -9787,6 +9789,53 @@ SCREENS.hr = () => {
      công việc" — hai cửa vào cùng một thứ, người dùng không biết nên bấm cái nào và
      mỗi cái thiếu một nửa chức năng. Gộp lại: giữ đủ mọi thứ của tab cũ, thêm cách
      xem theo từng nhân viên vốn chỉ có bên Nhân sự. */
+  if (tab === 'nghiphep') {
+    const ql = Nghi.laQL(), me = Nghi.toi();
+    const tatCa = Nghi.ds().slice().sort((a, b) => (a.tuNgay < b.tuNgay ? 1 : -1));
+    const cho = tatCa.filter(x => x.trangThai === 'Chờ duyệt');
+    const cua = ql ? tatCa : tatCa.filter(x => x.staffId === me);
+    const pill = x => `<span class="pill ${x.trangThai === 'Đã duyệt' ? 'ok' : x.trangThai === 'Từ chối' ? 'danger' : 'warn'}">${h(x.trangThai)}</span>`;
+    const dong = x => `<tr>
+      <td><b>${h(Nghi.ten(x.staffId))}</b>${x.gap ? ' <span class="pill danger">báo gấp</span>' : ''}</td>
+      <td>${h(x.loai)}${x.gio ? ' <b class="num">' + h(x.gio) + '</b>' : ''}</td>
+      <td class="num">${fmtD(x.tuNgay)}${x.denNgay && x.denNgay !== x.tuNgay ? ' – ' + fmtD(x.denNgay) : ''}</td>
+      <td>${h(x.lyDo || '')}${(x.vuong || []).length ? '<br><span class="sub-line" style="color:var(--danger)">' + h(x.vuong.join(' ')) + '</span>' : ''}</td>
+      <td>${pill(x)}${x.duyetBoi ? '<br><span class="sub-line">' + h(Nghi.ten(x.duyetBoi)) + '</span>' : ''}</td>
+      <td style="white-space:nowrap">
+        ${ql && x.trangThai === 'Chờ duyệt' ? `<button class="btn small primary" onclick="Nghi.quyet('${x.id}',true)">Duyệt</button>
+          <button class="btn small danger" onclick="Nghi.quyet('${x.id}',false)">Từ chối</button>` : ''}
+        ${(ql || x.staffId === me) ? `<button class="btn small" onclick="Nghi.form('${x.id}')">Sửa</button>` : ''}</td></tr>`;
+
+    body = `
+    <div class="form-actions" style="justify-content:flex-start;margin-bottom:12px">
+      <button class="btn primary" onclick="Nghi.form()">${IC.plus} Xin nghỉ / về sớm</button>
+      ${ql && cho.length ? `<span class="pill warn">${cho.length} đơn chờ duyệt</span>` : ''}
+    </div>
+
+    <div class="card mb"><div class="card-b" style="font-size:13px">
+      ${NP_CHU_THICH.map(([ten, loai, mo]) => `<div style="margin-bottom:6px">
+        <b>${h(ten)}</b> <span class="sub-line">(chọn loại: ${h(loai)})</span><br>
+        <span class="sub-line">${h(mo)}</span></div>`).join('')}
+      <div class="sub-line" style="border-top:1px solid var(--line);padding-top:8px;margin-top:4px">
+        <b>Báo trước ${NP_BAO_TRUOC} ngày</b> thì đơn được ghi nhận luôn.
+        <b>Xin gấp dưới ${NP_BAO_TRUOC} ngày</b> thì app đẩy thông báo cho quản lý duyệt.
+        Đơn vướng quy định cũng chuyển sang chờ duyệt — phần mềm <b>không tự từ chối</b>,
+        để quản lý quyết, vì ngày có việc thật sự gấp thì vẫn phải xin được.</div>
+    </div></div>
+
+    ${ql && cho.length ? `<div class="card"><div class="card-h"><h2>Chờ duyệt</h2>
+      <span class="hint">${cho.length} đơn</span></div>
+      <div class="tbl-wrap"><table style="min-width:820px">
+        <thead><tr><th>Ai</th><th>Loại</th><th>Ngày</th><th>Lý do</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>${cho.map(dong).join('')}</tbody></table></div></div>` : ''}
+
+    <div class="card"><div class="card-h"><h2>${ql ? 'Tất cả đơn nghỉ' : 'Đơn của tôi'}</h2>
+      <span class="hint">${cua.length} đơn</span></div>
+      <div class="tbl-wrap"><table style="min-width:820px">
+        <thead><tr><th>Ai</th><th>Loại</th><th>Ngày</th><th>Lý do</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>${cua.map(dong).join('') || '<tr><td colspan="6" class="sub-line">Chưa có đơn nào.</td></tr>'}</tbody></table></div></div>`;
+  }
+
   if (tab === 'congviec') body = CV.man(true);
 
   if (tab === 'commission') body = `
@@ -10607,6 +10656,192 @@ const CSKH = {
     db.cskh = (db.cskh || []).filter(y => y.id !== id);
     save(); App.closeModal(); App.render(); App.toast('Đã xóa ✓');
   },
+};
+
+/* ================= NGHỈ PHÉP · VỀ SỚM =================
+   Theo thông báo lịch cuối tuần của phòng khám (05/12/2026):
+   - Báo trước ít nhất 3 ngày thì ghi nhận luôn.
+   - Xin gấp dưới 3 ngày thì app đẩy thông báo cho quản lý duyệt.
+   - Mỗi ngày, cùng một khung giờ chỉ MỘT người được về sớm (tính cả về sớm cuối tuần
+     lẫn bù giờ).
+   - Trong phòng luôn phải còn ít nhất HAI trợ thủ.
+
+   Hai luật sau phần mềm KHÔNG tự từ chối — nó chuyển đơn sang "chờ duyệt" và nói rõ
+   vướng ai, vướng cái gì, để quản lý quyết. Máy chặn cứng thì ngày thật sự có việc
+   gấp sẽ không ai xin được, rồi lại nhắn ngoài app và sổ sách mất dấu. */
+const NP_LOAI = ['Cả ngày', 'Buổi sáng', 'Buổi chiều', 'Về sớm', 'Vào trễ'];
+/* Ba thứ hay bị gọi lẫn nhau, nên nói rõ ngay trong app chứ không bắt nhớ:
+   nghỉ phép là vắng cả buổi, về sớm và vào trễ thì vẫn đi làm, chỉ lệch giờ. */
+const NP_CHU_THICH = [
+  ['Nghỉ phép', 'Cả ngày · Buổi sáng · Buổi chiều', 'Vắng mặt trọn buổi. Trừ công theo buổi vắng. Ngày nào có một trợ thủ nghỉ thì hai bạn còn lại ở đến hết ca.'],
+  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt về sớm cuối tuần lẫn bù giờ.'],
+  ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Không chiếm suất về sớm của ai.'],
+];
+const NP_BAO_TRUOC = 3;      /* ngày */
+const NP_TOI_THIEU_TROTHU = 2;
+
+const Nghi = {
+  ds(){ return db.nghiPhep || (db.nghiPhep = []); },
+  toi(){ const s = Att.myStaff(); return s ? s.id : ''; },
+  laQL(){ return Perm.can('baocaoall'); },
+  ten(id){ const s = staffById(id); return s ? s.name : '—'; },
+  duyet(x){ return x && x.trangThai === 'Đã duyệt'; },
+  /* Đơn phủ lên ngày nào */
+  phu(x, ngay){ return x.tuNgay <= ngay && (x.denNgay || x.tuNgay) >= ngay; },
+  ngayCua(x){
+    const ra = []; let d = x.tuNgay, het = x.denNgay || x.tuNgay;
+    for (let i = 0; i < 60 && d <= het; i++) { ra.push(d); d = isoAdd(d, 1); }
+    return ra;
+  },
+  nghiCaNgay(x){ return x.loai === 'Cả ngày'; },
+
+  /* ---------- Soát điều kiện ----------
+     Trả về danh sách vướng mắc bằng lời người đọc hiểu, không phải mã lỗi. */
+  soat(don){
+    const v = [];
+    const cu = this.ds().filter(x => x.id !== don.id && this.duyet(x));
+
+    /* 1. Cùng ngày, cùng khung giờ chỉ một người về sớm */
+    if (don.loai === 'Về sớm' && don.gio) {
+      this.ngayCua(don).forEach(ngay => {
+        cu.filter(x => x.loai === 'Về sớm' && x.gio === don.gio
+                    && x.staffId !== don.staffId && this.phu(x, ngay))
+          .forEach(x => v.push('Ngày ' + fmtD(ngay) + ' lúc ' + don.gio + ' đã duyệt cho '
+                               + this.ten(x.staffId) + ' về sớm — mỗi khung giờ chỉ một người.'));
+      });
+    }
+
+    /* 2. Trong phòng phải còn ít nhất 2 trợ thủ */
+    const tt = (db.staff || []).filter(s => s.active !== false && Perm.roleOf(s) === 'trothu');
+    const laTroThu = tt.some(s => s.id === don.staffId);
+    if (laTroThu && (this.nghiCaNgay(don) || don.loai === 'Buổi sáng' || don.loai === 'Buổi chiều')) {
+      this.ngayCua(don).forEach(ngay => {
+        const nghiRoi = cu.filter(x => this.phu(x, ngay) && tt.some(s => s.id === x.staffId)
+          && (this.nghiCaNgay(x) || x.loai === don.loai)).map(x => x.staffId);
+        const conLai = tt.length - new Set(nghiRoi.concat([don.staffId])).size;
+        if (conLai < NP_TOI_THIEU_TROTHU)
+          v.push('Ngày ' + fmtD(ngay) + ' chỉ còn ' + conLai + ' trợ thủ trong phòng'
+                 + (nghiRoi.length ? ' (' + nghiRoi.map(i => this.ten(i)).join(', ') + ' đã nghỉ)' : '')
+                 + ' — quy định phải còn ít nhất ' + NP_TOI_THIEU_TROTHU + '.');
+      });
+    }
+    return v;
+  },
+  gap(tuNgay){ return DanhGia.cachNgay(tuNgay, todayISO()) < NP_BAO_TRUOC; },
+
+  form(id){
+    const x = id ? this.ds().find(y => y.id === id) : {};
+    const me = this.toi();
+    const ql = this.laQL();
+    App.modal(id ? 'Sửa đơn nghỉ' : 'Xin nghỉ / về sớm', `
+    <form class="form-grid" onsubmit="Nghi.save(event,'${id || ''}')">
+      <div class="f"><label>Người nghỉ</label>
+        <select name="staffId"${ql ? '' : ' disabled'}>
+          ${(db.staff || []).filter(s => s.active !== false).map(s =>
+            `<option value="${h(s.id)}"${(x.staffId || me) === s.id ? ' selected' : ''}>${h(s.name)}${s.role ? ' · ' + h(s.role) : ''}</option>`).join('')}
+        </select>${ql ? '' : `<input type="hidden" name="staffId" value="${h(me)}">`}</div>
+      <div class="f"><label>Loại</label>
+        <select name="loai" onchange="Nghi.hienGio(this.value)">
+          ${NP_LOAI.map(l => `<option${x.loai === l ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="f"><label>Từ ngày</label>
+        <input type="date" name="tuNgay" value="${h(x.tuNgay || todayISO())}" required onchange="Nghi.xemTruoc()"></div>
+      <div class="f"><label>Đến ngày <span class="sub-line">(nghỉ một ngày thì để trống)</span></label>
+        <input type="date" name="denNgay" value="${h(x.denNgay || '')}" onchange="Nghi.xemTruoc()"></div>
+      <div class="f full" id="oGio"${(x.loai === 'Về sớm' || x.loai === 'Vào trễ') ? '' : ' style="display:none"'}>
+        <label>Giờ</label><input type="time" name="gio" value="${h(x.gio || '17:00')}" onchange="Nghi.xemTruoc()">
+        <div class="combo-hint">Về sớm lúc mấy giờ, hoặc vào trễ từ mấy giờ.</div></div>
+      <div class="f full"><label>Lý do</label>
+        <input name="lyDo" value="${h(x.lyDo || '')}" required placeholder="Vd: đưa con đi khám, có việc gia đình"></div>
+      <div class="note-block full" style="font-size:12.5px">
+        ${NP_CHU_THICH.map(([ten, loai, mo]) =>
+          `<b>${h(ten)}</b> <span class="sub-line">(${h(loai)})</span> — ${h(mo)}`).join('<br>')}
+        <br><b>Báo trước ${NP_BAO_TRUOC} ngày</b> thì đơn được ghi nhận luôn; xin gấp dưới ${NP_BAO_TRUOC} ngày
+        thì app đẩy thông báo cho quản lý duyệt.</div>
+      <div class="note-block full" id="npTruoc"></div>
+      <div class="form-actions full">
+        ${id ? `<button type="button" class="btn danger" onclick="Nghi.xoa('${id}')">Xóa đơn</button><span class="spacer"></span>` : ''}
+        <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
+        <button class="btn primary">Gửi đơn</button></div>
+    </form>`);
+    this.xemTruoc();
+  },
+  hienGio(v){
+    const o = document.getElementById('oGio');
+    if (o) o.style.display = (v === 'Về sớm' || v === 'Vào trễ') ? '' : 'none';
+    this.xemTruoc();
+  },
+  /* Nói trước cho người xin biết đơn sẽ được ghi nhận luôn hay phải chờ duyệt, và
+     vướng cái gì — biết trước thì còn đổi ngày, chứ gửi xong mới biết thì muộn. */
+  xemTruoc(){
+    const box = document.getElementById('npTruoc'); if (!box) return;
+    const f = document.querySelector('#modalBody form'); if (!f) return;
+    const g = n => (f.querySelector('[name="' + n + '"]') || {}).value || '';
+    const don = {id: '', staffId: g('staffId') || this.toi(), loai: g('loai'),
+                 tuNgay: g('tuNgay'), denNgay: g('denNgay'), gio: g('gio')};
+    if (!don.tuNgay) { box.innerHTML = 'Chọn ngày nghỉ.'; return; }
+    const gap = this.gap(don.tuNgay);
+    const v = this.soat(don);
+    const cach = DanhGia.cachNgay(don.tuNgay, todayISO());
+    box.innerHTML = (gap
+      ? `<b>Xin gấp</b> — còn ${cach} ngày, dưới ${NP_BAO_TRUOC} ngày theo quy định.
+         Đơn sẽ chuyển <b>chờ quản lý duyệt</b> và app báo cho quản lý ngay.`
+      : `Báo trước ${cach} ngày — đủ hạn ${NP_BAO_TRUOC} ngày, đơn được <b>ghi nhận luôn</b>.`)
+      + (v.length ? '<br><br><b>Vướng quy định:</b><br>• ' + v.map(h).join('<br>• ')
+                    + '<br><i>Đơn vẫn gửi được, nhưng phải chờ quản lý duyệt.</i>' : '');
+  },
+  save(ev, id){
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    if (!d.staffId) { App.toast('Chưa chọn người nghỉ'); return; }
+    if (d.denNgay && d.denNgay < d.tuNgay) { App.toast('Đến ngày phải sau Từ ngày'); return; }
+    if (d.loai !== 'Về sớm' && d.loai !== 'Vào trễ') d.gio = '';
+    const vuong = this.soat(Object.assign({id: id || ''}, d));
+    const gap = this.gap(d.tuNgay);
+    const canDuyet = gap || vuong.length;
+    const x = Object.assign({}, d, {
+      trangThai: canDuyet ? 'Chờ duyệt' : 'Đã duyệt',
+      gap: !!gap, vuong, _up: Date.now(),
+    });
+    if (id) {
+      const cu = this.ds().find(y => y.id === id);
+      Object.assign(cu, x);
+    } else {
+      x.id = uid(); x.taoLuc = new Date().toISOString(); x.taoBoi = this.toi();
+      this.ds().push(x);
+    }
+    if (canDuyet && typeof CV !== 'undefined') {
+      CV.baoQuanLy('nghi', this.ten(d.staffId) + ' xin ' + d.loai.toLowerCase()
+        + ' ngày ' + fmtD(d.tuNgay) + (d.denNgay && d.denNgay !== d.tuNgay ? ' – ' + fmtD(d.denNgay) : '')
+        + (d.gio ? ' lúc ' + d.gio : '') + (gap ? ' (báo gấp)' : '')
+        + (vuong.length ? ' — vướng: ' + vuong[0] : '') + '. Cần duyệt.');
+    }
+    save(); App.closeModal(); App.render();
+    App.toast(canDuyet ? 'Đã gửi, chờ quản lý duyệt — app đã báo cho quản lý ✓' : 'Đã ghi nhận lịch nghỉ ✓');
+  },
+  quyet(id, ok){
+    if (!this.laQL()) { App.toast('Chỉ quản lý mới duyệt được'); return; }
+    const x = this.ds().find(y => y.id === id); if (!x) return;
+    if (ok) {
+      const v = this.soat(x);
+      if (v.length && !confirm('Đơn này vướng quy định:\n\n• ' + v.join('\n• ')
+        + '\n\nVẫn duyệt?')) return;
+    } else if (!confirm('Từ chối đơn của ' + this.ten(x.staffId) + '?')) return;
+    x.trangThai = ok ? 'Đã duyệt' : 'Từ chối';
+    x.duyetBoi = this.toi(); x.duyetLuc = new Date().toISOString(); x._up = Date.now();
+    if (typeof CV !== 'undefined') CV.bao(x.staffId, 'nghi',
+      'Đơn xin ' + String(x.loai).toLowerCase() + ' ngày ' + fmtD(x.tuNgay)
+      + (ok ? ' đã được DUYỆT.' : ' bị TỪ CHỐI.'));
+    save(); App.render(); App.toast(ok ? 'Đã duyệt ✓' : 'Đã từ chối');
+  },
+  xoa(id){
+    const x = this.ds().find(y => y.id === id); if (!x) return;
+    if (!this.laQL() && x.staffId !== this.toi()) { App.toast('Chỉ xóa được đơn của mình'); return; }
+    if (!confirm('Xóa đơn nghỉ ngày ' + fmtD(x.tuNgay) + '?')) return;
+    db.nghiPhep = this.ds().filter(y => y.id !== id);
+    save(); App.closeModal(); App.render(); App.toast('Đã xóa ✓');
+  },
+  /* Ai đang nghỉ trong ngày — dùng cho bảng chấm công và soát điều kiện */
+  trongNgay(ngay){ return this.ds().filter(x => this.duyet(x) && this.phu(x, ngay)); },
 };
 
 SCREENS.cskh = () => {
