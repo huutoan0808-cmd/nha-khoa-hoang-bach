@@ -157,5 +157,19 @@ vm.runInContext("db.staff.push({id:'z',name:'Khong Duoc',role:'Phụ tá',email:
 gui('z@vi-du.test',{staffId:'z',loai:'Về sớm',tuNgay:'2026-12-09',gio:'16:00',lyDo:'x'});
 kiem('han muc 0 khac voi de trong -> cho duyet', don()[0].trangThai==='Chờ duyệt', don()[0].trangThai);
 
+
+console.log('\n--- 12. Nhan vien tu dang ky, khong can quan ly dat han muc truoc ---');
+nen();
+/* Khong ai duoc dat veSomTuan — dung canh phong kham binh thuong */
+gui('t1@vi-du.test',{staffId:'t1',loai:'Về sớm',tuNgay:'2026-12-09',gio:'17:00',lyDo:'bu gio'});
+kiem('ghi nhan luon, khong doi quan ly', don()[0].trangThai==='Đã duyệt', don()[0].trangThai);
+kiem('khong lam phien quan ly', tb().length===0, tb().length+' thong bao');
+gui('t2@vi-du.test',{staffId:'t2',loai:'Về sớm',tuNgay:'2026-12-09',gio:'17:00',lyDo:'cung gio'});
+kiem('CHI khi trung khung gio moi bao duyet', don()[1].trangThai==='Chờ duyệt', don()[1].trangThai);
+kiem('va day thong bao cho quan ly', tb().length===1 && tb()[0].choAi==='q');
+gui('t3@vi-du.test',{staffId:'t3',loai:'Về sớm',tuNgay:'2026-12-09',gio:'15:00',lyDo:'gio khac'});
+kiem('gio khac trong cung ngay van ghi nhan luon', don()[2].trangThai==='Đã duyệt', don()[2].trangThai);
+kiem('van chi mot thong bao', tb().length===1, tb().length+'');
+
 console.log('\n' + bai.filter(Boolean).length + '/' + bai.length + ' dat');
 process.exit(bai.every(Boolean) ? 0 : 1);
