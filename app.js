@@ -7358,15 +7358,57 @@ const Att = {
      db.clinic.caTuan['0'..'6'] (0 = Chủ nhật) ghi giờ riêng; ngày nào không có thì
      lấy cặp giờ chung caSangVao/caSangRa/caChieuVao/caChieuRa. */
   THU: ['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'],
-  gioCua(ngay){
+  /* ---------- Giờ làm có NGÀY HIỆU LỰC ----------
+     Giờ công tính sống từ cấu hình, không lưu cứng. Nên nếu đổi giờ làm mà đè thẳng
+     lên cấu hình cũ thì MỌI NGÀY ĐÃ QUA cũng bị tính lại theo giờ mới — đổi T7/CN từ
+     17:00 thành 19:00 là mấy ngày cuối tuần tháng trước ai cũng thành thiếu 2 tiếng,
+     lương tháng đó lệch theo mà không ai biết vì sao.
+
+     Nên mỗi lần đổi giờ là ghi thêm một bản vào db.clinic.caLS kèm ngày áp dụng, chứ
+     không đè. Tra giờ của ngày nào thì lấy bản mới nhất có ngày áp dụng <= ngày đó.
+     Bản đầu tiên để tu = '' nghĩa là "từ đầu tới giờ", để dữ liệu cũ không đổi gì. */
+  banCa(ngay){
     const c = db.clinic || {};
-    const chung = {sangVao: c.caSangVao || '07:00', sangRa: c.caSangRa || '12:00',
-                   chieuVao: c.caChieuVao || '13:00', chieuRa: c.caChieuRa || '17:00'};
+    const nay = {chung: {sangVao: c.caSangVao || '07:00', sangRa: c.caSangRa || '12:00',
+                         chieuVao: c.caChieuVao || '13:00', chieuRa: c.caChieuRa || '17:00'},
+                 tuan: c.caTuan || {}};
+    const ls = Array.isArray(c.caLS) ? c.caLS.filter(x => x && x.chung) : [];
+    if (!ls.length || !ngay) return nay;
+    const d = String(ngay).slice(0, 10);
+    const hop = ls.filter(x => !x.tu || x.tu <= d).sort((a, b) => ((a.tu || '') < (b.tu || '') ? -1 : 1));
+    /* Ngày nằm trước mọi bản ghi lịch sử: dùng bản xưa nhất, vì đó là giờ hồi đó */
+    return hop.length ? hop[hop.length - 1] : ls[0];
+  },
+  gioCua(ngay){
+    const b = this.banCa(ngay);
+    const chung = b.chung;
     if (!ngay) return chung;
     const d = new Date(String(ngay).slice(0,10) + 'T00:00');
     if (isNaN(d)) return chung;
-    const r = ((c.caTuan || {})[String(d.getDay())]) || null;
+    const r = ((b.tuan || {})[String(d.getDay())]) || null;
     return r ? Object.assign({}, chung, r) : chung;
+  },
+  /* Ghi một mốc đổi giờ. Cùng ngày áp dụng thì thay bản cũ, không chồng hai bản. */
+  datGio(tuNgay, chung, tuan){
+    const c = db.clinic || (db.clinic = {});
+    if (!Array.isArray(c.caLS)) c.caLS = [];
+    /* Lần đầu: cất giờ đang dùng lại làm bản "từ đầu", kẻo ngày cũ bị tính theo giờ mới */
+    if (!c.caLS.length) c.caLS.push({tu: '', chung: {sangVao: c.caSangVao, sangRa: c.caSangRa,
+      chieuVao: c.caChieuVao, chieuRa: c.caChieuRa}, tuan: JSON.parse(JSON.stringify(c.caTuan || {}))});
+    const tu = tuNgay || todayISO();
+    c.caLS = c.caLS.filter(x => (x.tu || '') !== tu);
+    c.caLS.push({tu, chung, tuan});
+    c.caLS.sort((a, b) => ((a.tu || '') < (b.tu || '') ? -1 : 1));
+    /* Cấu hình "hiện hành" vẫn giữ để giao diện đọc; nó là bản mới nhất */
+    const cuoi = c.caLS[c.caLS.length - 1];
+    Object.assign(c, {caSangVao: cuoi.chung.sangVao, caSangRa: cuoi.chung.sangRa,
+                      caChieuVao: cuoi.chung.chieuVao, caChieuRa: cuoi.chung.chieuRa,
+                      caTuan: cuoi.tuan});
+  },
+  moTaLS(){
+    const ls = ((db.clinic || {}).caLS || []).filter(x => x && x.tu);
+    if (!ls.length) return '';
+    return ls.map(x => 'từ ' + fmtD(x.tu)).join(' · ');
   },
   ca(ngay){
     const g = this.gioCua(ngay);
@@ -8178,6 +8220,12 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       <div class="f"><label>Ca chiều — vào</label><input type="time" name="caChieuVao" value="${h(db.clinic.caChieuVao||'13:00')}"></div>
       <div class="f"><label>Ca chiều — ra</label><input type="time" name="caChieuRa" value="${h(db.clinic.caChieuRa||'17:00')}"></div>
       <div class="f"><label>Cho phép trễ (phút)</label><input type="number" name="treCho" min="0" max="60" value="${h(String(db.clinic.treCho ?? 5))}"></div>
+      <div class="f"><label>Giờ mới áp dụng từ ngày</label>
+        <input type="date" name="caTuNgay" value="${h(todayISO())}"></div>
+      <div class="note-block full">Giờ công tính sống từ bảng này, nên <b>đổi giờ mà đè lên cấu hình cũ
+        thì mọi ngày đã qua cũng bị tính lại theo giờ mới</b> — lương tháng trước lệch theo mà không ai biết vì sao.
+        Phần mềm ghi mỗi lần đổi thành một mốc riêng: ngày trước mốc giữ giờ cũ, từ mốc trở đi dùng giờ mới.
+        ${Att.moTaLS() ? 'Đã có mốc: <b>' + h(Att.moTaLS()) + '</b>.' : 'Chưa đổi giờ lần nào.'}</div>
       <div class="f full"><label>Giờ riêng theo từng ngày trong tuần</label>
         <div class="tbl-wrap"><table class="tbl"><thead><tr>
           <th>Ngày</th><th>Sáng vào</th><th>Sáng ra</th><th>Chiều vào</th><th>Chiều ra</th></tr></thead>
@@ -8232,7 +8280,8 @@ create policy p_rec   on records    for all to authenticated using (true) with c
     const g = ['caSangVao','caSangRa','caChieuVao','caChieuRa'].map(k => hm2m(d[k]));
     if (g.some(x => x == null)) { App.toast('Chưa nhập đủ bốn mốc giờ của hai ca'); return; }
     if (g[1] <= g[0] || g[3] <= g[2] || g[2] < g[1]) { App.toast('Giờ ca chưa hợp lý — ca chiều phải bắt đầu sau khi ca sáng kết thúc'); return; }
-    ['caSangVao','caSangRa','caChieuVao','caChieuRa'].forEach(k => db.clinic[k] = d[k]);
+    /* KHÔNG đè thẳng vào db.clinic nữa — ghi thành một mốc có ngày áp dụng ở dưới,
+       để ngày đã qua giữ nguyên giờ cũ. Xem Att.banCa(). */
     /* Bảng giờ từng ngày: kiểm từng dòng rồi mới ghi, một dòng sai thì bỏ cả bảng
        chứ không ghi nửa vời — giờ nửa vời tính công còn tệ hơn giờ chung. */
     const tuan = {};
@@ -8246,7 +8295,9 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       }
       tuan[String(i)] = o;
     }
-    db.clinic.caTuan = tuan;
+    const tuGio = d.caTuNgay || todayISO();
+    Att.datGio(tuGio, {sangVao: d.caSangVao, sangRa: d.caSangRa,
+                       chieuVao: d.caChieuVao, chieuRa: d.caChieuRa}, tuan);
     db.clinic.treCho = Math.max(0, +d.treCho || 0);
     /* Bỏ dấu gạch và khoảng trắng, vì phần mềm tự nối "-" vào sau tiền tố —
        để lọt vào thì ra mã kiểu "RG--12". Gõ bậy thì giữ nguyên tiền tố cũ. */

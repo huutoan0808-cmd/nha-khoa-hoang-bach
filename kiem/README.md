@@ -98,3 +98,16 @@ một người được về sớm (khung giờ khác thì không vướng, **v�
 sớm**); trong phòng phải còn ít nhất 2 trợ thủ và **quản lý nghỉ không tính vào số
 trợ thủ**; nhân viên thường không tự duyệt được đơn của mình; duyệt/từ chối đều báo
 lại cho người xin.
+
+## gio-lam-hieu-luc.js
+
+Đổi giờ làm **không được làm sai giờ công của những ngày đã qua**.
+
+Giờ công tính sống từ cấu hình chứ không lưu cứng, nên đè thẳng lên cấu hình cũ là mọi
+ngày đã qua cũng bị tính lại theo giờ mới — đổi T7/CN từ 17:00 thành 19:00 thì mấy
+ngày cuối tuần tháng trước ai cũng thành thiếu 2 tiếng, lương tháng đó lệch mà không
+ai biết vì sao.
+
+Kiểm: sau khi đổi giờ áp dụng từ 05/12, T7 ngày 28/11 **vẫn 17:00 và giờ chuẩn không
+đổi**; đổi lại cùng một ngày áp dụng thì thay bản cũ chứ không chồng hai bản; nhiều
+mốc thì mỗi ngày lấy đúng mốc gần nhất trước nó.
