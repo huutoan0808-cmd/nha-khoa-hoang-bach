@@ -225,11 +225,9 @@ const CV = {
             ${h(v.tieuDe)}${v.uuTien === 'Gấp' ? ' ⚡' : ''}${
               v.han && v.han < T && v.trangThai !== 'Xong' ? ' (quá hạn ' + fmtD(v.han) + ')' : ''}</label>`).join('')}</div></div>`
         : '<div class="f full"><div class="note-block">Hôm nay không có việc nào được giao riêng.</div></div>'}
-        ${CV.thuTien() ? (() => { const k = DTN.tinh(T); return `<div class="f full"><label>Doanh thu hôm nay</label>
-          <div class="tooth-info" style="margin-top:0">${k.dong.length} khách · Tiền mặt <b>${money(k.tong.tm)}</b> ·
-            Chuyển khoản <b>${money(k.tong.ck)}</b>${k.coThe ? ' · Quẹt thẻ <b>' + money(k.tong.the) + '</b>' : ''} ·
-            Tổng thu <b>${money(k.tong.tat)}</b>
-            <button type="button" class="link-btn" onclick="DTN.xem('${T}')">Xem bảng · In</button></div>
+        ${CV.thuTien() ? (() => { return `<div class="f full"><label>Số liệu hôm nay</label>
+          <div class="tooth-info" style="margin-top:0">${DTN.tomTat(DTN.chot(T))}
+            <br><button type="button" class="link-btn" onclick="DTN.xem('${T}')">Xem đủ báo cáo (doanh thu · khách · thu chi · hàng bán · CSKH) · In</button></div>
           <div class="combo-hint">Gửi báo cáo là chốt luôn con số này cho quản lý. Đếm lại tiền mặt trong két cho khớp trước khi gửi.</div></div>`; })() : ''}
         <div class="f full"><label>Hôm nay đã làm những gì</label>
           <textarea name="daLam" rows="3" required placeholder="Vd: phụ 3 ca trám, dọn và hấp dụng cụ, gọi nhắc 5 khách tái khám">${h(cu ? cu.daLam : '')}</textarea></div>
@@ -286,11 +284,10 @@ const CV = {
           ((b.xong || []).includes(v.id) ? '✓ ' : '○ ') + h(v.tieuDe)).join('<br>')}</div>`
         : '<div class="sub-line">Không có việc nào được giao riêng</div>'}</div>
       ${b.doanhThu ? (() => { const n = DTN.chot(b.ngay), d = b.doanhThu, lech = n.tong !== d.tong;
-        return `<div class="f full"><label>Doanh thu đã chốt</label><div class="tooth-info" style="margin-top:0">
-          ${d.khach} khách · Tiền mặt <b>${money(d.tm)}</b> · Chuyển khoản <b>${money(d.ck)}</b>${d.the ? ' · Quẹt thẻ <b>' + money(d.the) + '</b>' : ''}
-          · Tổng <b>${money(d.tong)}</b>
+        return `<div class="f full"><label>Số liệu đã chốt</label><div class="tooth-info" style="margin-top:0">
+          ${DTN.tomTat(d)}
           ${lech ? `<br><span class="pill warn">Phiếu thu đã đổi sau khi chốt — nay là ${money(n.tong)}</span>` : ''}
-          <button type="button" class="link-btn" onclick="DTN.xem('${b.ngay}')">Xem bảng</button></div></div>`; })() : ''}
+          <br><button type="button" class="link-btn" onclick="DTN.xem('${b.ngay}')">Xem đủ báo cáo</button></div></div>`; })() : ''}
       <div class="f full"><label>Đã làm</label><div class="tooth-info" style="margin-top:0">${h(b.daLam || '—').replace(/\n/g, '<br>')}</div></div>
       <div class="f full"><label>Còn vướng</label><div class="tooth-info" style="margin-top:0">${h(b.conVuong || '—').replace(/\n/g, '<br>')}</div></div>
       <div class="f full"><label>Đề xuất</label><div class="tooth-info" style="margin-top:0">${h(b.deXuat || '—').replace(/\n/g, '<br>')}</div></div>
@@ -668,6 +665,61 @@ const DTN = {
     tong.tat = tong.tm + tong.ck + tong.the;
     return {ngay, dong, tong, coThe: tong.the > 0, soPhieu: ds.length};
   },
+  /* Bốn phần còn lại của báo cáo cuối ngày, đọc thẳng từ sổ của từng mảng */
+  tongHop(ngay){
+    const dt = this.tinh(ngay);
+    /* Khách: dùng đúng cách đếm của trang Báo cáo (có phiếu thu, có điều trị hoặc có
+       diễn biến trong ngày; bỏ dòng sổ sách) để hai nơi không ra hai con số */
+    const kn = (typeof Rep !== 'undefined' && Rep.khachTheoNgay) ? Rep.khachTheoNgay(ngay, ngay) : [];
+    const ds = kn.length ? kn[0][1].ds : [];
+    const khach = {tong: ds.length, moi: ds.filter(x => x.moi).length,
+      dsMoi: ds.filter(x => x.moi).map(x => x.c ? x.c.name : '').filter(Boolean)};
+    khach.cu = khach.tong - khach.moi;
+    const hen = (db.appointments || []).filter(a => a.date === ngay && a.status !== 'Hủy');
+    khach.hen = hen.length;
+    khach.henDen = hen.filter(a => ds.some(x => x.cid === a.customerId)).length;
+    const chi = (db.chi || []).filter(x => x && x.date === ngay);
+    const tongChi = chi.reduce((t, x) => t + (+x.amount || 0), 0);
+    const chiTM = chi.filter(x => (x.method || 'Tiền mặt') === 'Tiền mặt').reduce((t, x) => t + (+x.amount || 0), 0);
+    const hang = (db.invLog || []).filter(x => x && x.date === ngay && x.reason === BAN_CHO_KHACH)
+      .map(x => ({ten: x.name, sl: +x.qty || 0, dv: x.unit || '', tien: +x.tien || 0,
+                  khach: x.customerId && custById(x.customerId) ? custById(x.customerId).name : ''}));
+    const cs = (db.cskh || []).filter(x => x && x.date === ngay).map(x => ({
+      khach: custById(x.customerId) ? custById(x.customerId).name : '(khách đã xoá)',
+      ai: (staffById(x.staffId) || {}).name || '', nhuCau: x.nhuCau || '', duDinh: x.duDinh || '',
+      ketQua: x.ketQua || '', ngayDuKien: x.ngayDuKien || ''}));
+    return {dt, khach, chi, tongChi, chiTM, conTM: dt.tong.tm - chiTM, hang, cs};
+  },
+  /* Cả tờ báo cáo: doanh thu (đúng mẫu Excel) + khách + thu chi + hàng bán + CSKH */
+  baoCaoHTML(ngay){
+    const k = this.tongHop(ngay), vien = 'border:1px solid #9aa5b1;padding:5px 8px';
+    const so = 'text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap';
+    const dau = `${vien};background:#dbe5f1;font-weight:700;text-align:center`;
+    const tde = t => `<h3 style="margin:18px 0 6px;font-size:16px;color:#111">${t}</h3>`;
+    const bang = (cot, dong, rong) => `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px;color:#111;background:#fff">
+      <tr>${cot.map(c => `<th style="${dau}">${c}</th>`).join('')}</tr>
+      ${dong.length ? dong.join('') : `<tr><td colspan="${cot.length}" style="${vien};text-align:center;color:#667">${rong}</td></tr>`}</table></div>`;
+    const o = (v, phai) => `<td style="${vien}${phai ? ';' + so : ''}">${v}</td>`;
+    const tien = n => this.so(n) || '0';
+    return this.bang(k.dt)
+      + tde('2. Khách hàng')
+      + bang(['Tổng khách đến', 'Khách mới', 'Khách cũ', 'Lịch hẹn hôm nay', 'Có hẹn và đã đến'],
+          [`<tr>${o('<b>' + k.khach.tong + '</b>', 1)}${o(k.khach.moi, 1)}${o(k.khach.cu, 1)}${o(k.khach.hen, 1)}${o(k.khach.henDen, 1)}</tr>`], '')
+      + (k.khach.dsMoi.length ? `<div style="font-size:13px;margin-top:4px">Khách mới: ${h(k.khach.dsMoi.join(', '))}</div>` : '')
+      + tde('3. Thu chi')
+      + bang(['Khoản', 'Tiền mặt', 'Chuyển khoản / thẻ', 'Cộng'], [
+          `<tr>${o('Thu')}${o(tien(k.dt.tong.tm), 1)}${o(tien(k.dt.tong.ck + k.dt.tong.the), 1)}${o('<b>' + tien(k.dt.tong.tat) + '</b>', 1)}</tr>`,
+          `<tr>${o('Chi')}${o(tien(k.chiTM), 1)}${o(tien(k.tongChi - k.chiTM), 1)}${o('<b>' + tien(k.tongChi) + '</b>', 1)}</tr>`,
+          `<tr style="background:#fff7d6">${o('<b>Tiền mặt còn lại trong két</b>')}${o('<b>' + tien(k.conTM) + '</b>', 1)}${o('')}${o('')}</tr>`], '')
+      + (k.chi.length ? bang(['Nội dung chi', 'Hình thức', 'Số tiền'], k.chi.map(x =>
+          `<tr>${o(h(x.noiDung || ''))}${o(h(x.method || 'Tiền mặt'))}${o(tien(x.amount), 1)}</tr>`), '') : '<div style="font-size:13px;margin-top:4px">Không có khoản chi nào.</div>')
+      + tde('4. Hàng hoá bán')
+      + bang(['Hàng', 'Số lượng', 'Khách', 'Tiền'], k.hang.map(x =>
+          `<tr>${o(h(x.ten))}${o(x.sl + ' ' + h(x.dv), 1)}${o(h(x.khach))}${o(tien(x.tien), 1)}</tr>`), 'Không bán hàng nào.')
+      + tde('5. Chăm sóc khách hàng')
+      + bang(['Khách', 'Người gọi', 'Nhu cầu', 'Dự định quay lại', 'Kết quả'], k.cs.map(x =>
+          `<tr>${o(h(x.khach))}${o(h(x.ai))}${o(h(x.nhuCau))}${o(h(x.duDinh) + (x.ngayDuKien ? ' · ' + fmtD(x.ngayDuKien) : ''))}${o(h(x.ketQua))}</tr>`), 'Chưa gọi chăm sóc khách nào.');
+  },
   ngayNgan(iso){ const [y, m, d] = String(iso).split('-'); return d + '/' + m + '/' + String(y).slice(2); },
   so(n){ return n ? Number(n).toLocaleString('vi-VN') : ''; },
   /* Bảng dùng chung cho màn hình và bản in — để hai chỗ không bao giờ lệch nhau */
@@ -703,14 +755,14 @@ const DTN = {
     ngay = ngay || todayISO();
     if (!this.duocDoiNgay()) ngay = todayISO();
     const k = this.tinh(ngay);
-    App.modal('Doanh thu hàng ngày', `
+    App.modal('Báo cáo cuối ngày', `
       ${this.duocDoiNgay() ? `<div class="date-nav mb">
         <button class="btn small" onclick="DTN.xem(DTN.cong('${ngay}',-1))">◀</button>
         <input type="date" value="${h(ngay)}" onchange="DTN.xem(this.value)">
         <button class="btn small" onclick="DTN.xem(DTN.cong('${ngay}',1))">▶</button></div>` : ''}
-      ${this.bang(k)}
-      <div class="combo-hint" style="margin-top:8px">${k.soPhieu} phiếu thu · ${k.dong.length} khách. Lấy từ phiếu thu trong ngày;
-        thiếu hay sai dòng nào thì sửa ở phiếu thu của khách đó, bảng tự cập nhật.</div>
+      ${this.baoCaoHTML(ngay)}
+      <div class="combo-hint" style="margin-top:8px">${k.soPhieu} phiếu thu. Mọi số lấy thẳng từ phiếu thu, phiếu chi, kho và sổ CSKH trong ngày;
+        sai dòng nào thì sửa ở chỗ gốc, báo cáo tự cập nhật.</div>
       <div class="form-actions">
         <button class="btn" onclick="DTN.excel('${ngay}')">Xuất Excel</button>
         <span class="spacer"></span>
@@ -719,7 +771,7 @@ const DTN = {
   },
   cong(ngay, n){ const d = new Date(ngay + 'T00:00'); d.setDate(d.getDate() + n);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); },
-  in(ngay){ App.print(this.bang(this.tinh(ngay)), 'A4N', 'Doanh thu hàng ngày ' + fmtD(ngay)); },
+  in(ngay){ App.print(this.baoCaoHTML(ngay), 'A4N', 'Báo cáo cuối ngày ' + fmtD(ngay)); },
   excel(ngay){
     const k = this.tinh(ngay), q = s => '"' + String(s).replace(/"/g, '""') + '"';
     let csv = '﻿DOANH THU HÀNG NGÀY ' + this.ngayNgan(ngay) + '\nSTT,Tên khách hàng,Nội dung dịch vụ,Tiền mặt,Chuyển khoản,'
@@ -734,5 +786,16 @@ const DTN = {
   },
   /* Con số chốt lúc lễ tân gửi báo cáo — quản lý xem lại sau vẫn thấy đúng số lúc đó,
      kể cả khi phiếu thu bị sửa về sau (lệch nhau là dấu hiệu phải hỏi lại) */
-  chot(ngay){ const k = this.tinh(ngay); return {tm: k.tong.tm, ck: k.tong.ck, the: k.tong.the, tong: k.tong.tat, khach: k.dong.length, phieu: k.soPhieu}; },
+  chot(ngay){ const t = this.tongHop(ngay), k = t.dt;
+    return {tm: k.tong.tm, ck: k.tong.ck, the: k.tong.the, tong: k.tong.tat, khach: k.dong.length, phieu: k.soPhieu,
+      khachDen: t.khach.tong, khachMoi: t.khach.moi, chi: t.tongChi, conTM: t.conTM,
+      hang: t.hang.reduce((s, x) => s + x.sl, 0), tienHang: t.hang.reduce((s, x) => s + x.tien, 0), cskh: t.cs.length}; },
+  /* Một dòng tóm tắt, dùng trong form gửi báo cáo và khi quản lý xem lại */
+  tomTat(d){
+    return `Thu <b>${money(d.tong)}</b> (TM ${money(d.tm)} · CK ${money(d.ck + (d.the || 0))})`
+      + (d.khachDen != null ? ` · <b>${d.khachDen}</b> khách${d.khachMoi ? ' (' + d.khachMoi + ' mới)' : ''}` : '')
+      + (d.chi != null ? ` · Chi <b>${money(d.chi)}</b> · Tiền mặt còn <b>${money(d.conTM)}</b>` : '')
+      + (d.hang ? ` · Bán ${d.hang} món hàng (${money(d.tienHang)})` : '')
+      + (d.cskh != null ? ` · CSKH <b>${d.cskh}</b> cuộc` : '');
+  },
 };
