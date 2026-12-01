@@ -117,5 +117,45 @@ kiem('co "Nghi phep"', ct.some(x=>x[0]==='Nghỉ phép'));
 kiem('co "Ve som"',    ct.some(x=>x[0]==='Về sớm'));
 kiem('co "Di tre"',    ct.some(x=>x[0]==='Đi trễ'));
 
-console.log('\n'+bai.filter(Boolean).length+'/'+bai.length+' dat');
-process.exit(bai.every(Boolean)?0:1);
+
+console.log('\n--- 8. Han muc luot ve som moi tuan ---');
+nen();
+/* Bs Mai lam ca T7 va CN -> duoc bu 2 buoi ve som trong tuan */
+vm.runInContext("db.staff.push({id:'m',name:'Bs Mai',role:'Bác sĩ điều trị',email:'m@vi-du.test',perm:'bacsi',active:true,veSomTuan:2});",ctx);
+/* Thu Hai 07/12/2026 la dau tuan chua 05/12? Khong — dung tuan co dinh de kiem */
+const T2='2026-12-07', T3='2026-12-08', T4b='2026-12-09', CN='2026-12-13', T2SAU='2026-12-14';
+kiem('tuan cua 09/12 la 07/12 - 13/12', JSON.stringify(Nghi.tuanCua(T4b))===JSON.stringify([T2,CN]),
+     JSON.stringify(Nghi.tuanCua(T4b)));
+kiem('chua dung luot nao', Nghi.conLuot('m',T4b).con===2, JSON.stringify(Nghi.conLuot('m',T4b)));
+gui('m@vi-du.test',{staffId:'m',loai:'Về sớm',tuNgay:T2,gio:'16:00',lyDo:'bu T7'});
+gui('m@vi-du.test',{staffId:'m',loai:'Về sớm',tuNgay:T3,gio:'16:00',lyDo:'bu CN'});
+kiem('hai luot dau duoc ghi nhan', don()[0].trangThai==='Đã duyệt' && don()[1].trangThai==='Đã duyệt',
+     don().map(x=>x.trangThai).join(','));
+kiem('da dung het 2/2', Nghi.conLuot('m',T4b).con===0, JSON.stringify(Nghi.conLuot('m',T4b)));
+gui('m@vi-du.test',{staffId:'m',loai:'Về sớm',tuNgay:T4b,gio:'16:00',lyDo:'xin them'});
+kiem('luot thu ba -> cho duyet', don()[2].trangThai==='Chờ duyệt', don()[2].trangThai);
+kiem('noi ro da dung bao nhieu', /đã dùng 2\/2 lượt về sớm/.test((don()[2].vuong||[]).join(' ')),
+     (don()[2].vuong||[]).join(' '));
+
+console.log('\n--- 9. Sang TUAN SAU thi luot dat lai ---');
+gui('m@vi-du.test',{staffId:'m',loai:'Về sớm',tuNgay:T2SAU,gio:'16:00',lyDo:'tuan sau'});
+kiem('tuan sau duoc ghi nhan luon', don()[3].trangThai==='Đã duyệt', don()[3].trangThai);
+kiem('tuan truoc van 0 luot con', Nghi.conLuot('m',T4b).con===0);
+kiem('tuan sau con 1 luot', Nghi.conLuot('m',T2SAU).con===1, JSON.stringify(Nghi.conLuot('m',T2SAU)));
+
+console.log('\n--- 10. De trong han muc = khong dem ---');
+nen();
+vm.runInContext("db.staff.push({id:'k',name:'Khong Han',role:'Phụ tá',email:'k@vi-du.test',perm:'trothu',active:true});",ctx);
+kiem('conLuot tra ve null khi chua dat han muc', Nghi.conLuot('k','2026-12-09')===null);
+for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:'2026-12-0'+(7+i),gio:'1'+(3+i)+':00',lyDo:'x'});
+kiem('xin 4 luot deu duoc ghi nhan', don().filter(x=>x.trangThai==='Đã duyệt').length===4,
+     don().map(x=>x.trangThai).join(','));
+
+console.log('\n--- 11. Han muc 0 = khong duoc ve som buoi nao ---');
+nen();
+vm.runInContext("db.staff.push({id:'z',name:'Khong Duoc',role:'Phụ tá',email:'z@vi-du.test',perm:'trothu',active:true,veSomTuan:0});",ctx);
+gui('z@vi-du.test',{staffId:'z',loai:'Về sớm',tuNgay:'2026-12-09',gio:'16:00',lyDo:'x'});
+kiem('han muc 0 khac voi de trong -> cho duyet', don()[0].trangThai==='Chờ duyệt', don()[0].trangThai);
+
+console.log('\n' + bai.filter(Boolean).length + '/' + bai.length + ' dat');
+process.exit(bai.every(Boolean) ? 0 : 1);

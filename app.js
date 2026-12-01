@@ -9752,6 +9752,10 @@ const HR = {
       </select></div>
       <div class="f"><label>Lương cứng (₫)</label>${Tien.o('base', st.base||0)}</div>
       <div class="f"><label>Chỉ tiêu KPI doanh thu (₫)</label>${Tien.o('kpiTarget', st.kpiTarget||0)}</div>
+      <div class="f"><label>Lượt về sớm mỗi tuần</label>
+        <input type="number" name="veSomTuan" min="0" max="7" step="1" value="${st.veSomTuan == null ? '' : st.veSomTuan}" placeholder="để trống = không giới hạn">
+        <div class="combo-hint">Người làm cả Thứ Bảy và Chủ nhật được bù mấy buổi về sớm trong tuần thì điền số đó.
+          Để trống nghĩa là không đếm.</div></div>
       <div class="f"><label>Tỷ lệ hoa hồng (%)</label>
         <input type="number" name="nhomHH" step="0.5" min="0" max="100" value="${QT.mucCua(st)}">
         <div class="combo-hint">
@@ -9771,6 +9775,8 @@ const HR = {
     ev.preventDefault();
     const d = Object.fromEntries(new FormData(ev.target).entries());
     d.base = num(d.base); d.kpiTarget = num(d.kpiTarget); d.email = (d.email||'').trim();
+    /* Để trống = không giới hạn, khác hẳn với 0 = không được về sớm buổi nào */
+    d.veSomTuan = String(d.veSomTuan || '').trim() === '' ? null : Math.max(0, +d.veSomTuan || 0);
     d.active = d.active !== '0';
     d.nhomHH = num(d.nhomHH) || 10;
     if (id) Object.assign(staffById(id), d);
@@ -9886,7 +9892,9 @@ SCREENS.hr = () => {
     const cua = ql ? tatCa : tatCa.filter(x => x.staffId === me);
     const pill = x => `<span class="pill ${x.trangThai === 'Đã duyệt' ? 'ok' : x.trangThai === 'Từ chối' ? 'danger' : 'warn'}">${h(x.trangThai)}</span>`;
     const dong = x => `<tr>
-      <td><b>${h(Nghi.ten(x.staffId))}</b>${x.gap ? ' <span class="pill danger">báo gấp</span>' : ''}</td>
+      <td><b>${h(Nghi.ten(x.staffId))}</b>${x.gap ? ' <span class="pill danger">báo gấp</span>' : ''}
+        ${(() => { const l = x.loai === 'Về sớm' ? Nghi.conLuot(x.staffId, x.tuNgay) : null;
+          return l ? `<br><span class="sub-line">lượt về sớm tuần đó: ${l.dung}/${l.han}</span>` : ''; })()}</td>
       <td>${h(x.loai)}${x.gio ? ' <b class="num">' + h(x.gio) + '</b>' : ''}</td>
       <td class="num">${fmtD(x.tuNgay)}${x.denNgay && x.denNgay !== x.tuNgay ? ' – ' + fmtD(x.denNgay) : ''}</td>
       <td>${h(x.lyDo || '')}${(x.vuong || []).length ? '<br><span class="sub-line" style="color:var(--danger)">' + h(x.vuong.join(' ')) + '</span>' : ''}</td>
@@ -9912,6 +9920,21 @@ SCREENS.hr = () => {
         Đơn vướng quy định cũng chuyển sang chờ duyệt — phần mềm <b>không tự từ chối</b>,
         để quản lý quyết, vì ngày có việc thật sự gấp thì vẫn phải xin được.</div>
     </div></div>
+
+    ${(() => {
+      const ds = (db.staff || []).filter(s => s.active !== false && s.veSomTuan != null);
+      if (!ds.length) return `<div class="note-block">Chưa ai được đặt <b>hạn mức lượt về sớm mỗi tuần</b>.
+        Đặt ở <b>Nhân sự → hồ sơ nhân viên → Lượt về sớm mỗi tuần</b>: ai làm cả Thứ Bảy và Chủ nhật thì
+        điền số buổi được bù trong tuần. Để trống thì phần mềm không đếm lượt của người đó.</div>`;
+      return `<div class="card"><div class="card-h"><h2>Lượt về sớm tuần này</h2>
+        <span class="hint">${fmtD(Nghi.tuanCua(todayISO())[0])} – ${fmtD(Nghi.tuanCua(todayISO())[1])}</span></div>
+        <div class="tbl-wrap"><table style="min-width:420px">
+          <thead><tr><th>Nhân viên</th><th class="r">Đã dùng</th><th class="r">Hạn mức</th><th class="r">Còn</th></tr></thead>
+          <tbody>${ds.map(s => { const l = Nghi.conLuot(s.id, todayISO());
+            return `<tr><td>${h(s.name)}</td><td class="r num">${l.dung}</td><td class="r num">${l.han}</td>
+              <td class="r num" style="font-weight:700;color:${l.con ? 'var(--ok)' : 'var(--danger)'}">${l.con}</td></tr>`;
+          }).join('')}</tbody></table></div></div>`;
+    })()}
 
     ${ql && cho.length ? `<div class="card"><div class="card-h"><h2>Chờ duyệt</h2>
       <span class="hint">${cho.length} đơn</span></div>
@@ -10764,7 +10787,7 @@ const NP_LOAI = ['Cả ngày', 'Buổi sáng', 'Buổi chiều', 'Về sớm', '
    nghỉ phép là vắng cả buổi, về sớm và vào trễ thì vẫn đi làm, chỉ lệch giờ. */
 const NP_CHU_THICH = [
   ['Nghỉ phép', 'Cả ngày · Buổi sáng · Buổi chiều', 'Vắng mặt trọn buổi. Trừ công theo buổi vắng. Ngày nào có một trợ thủ nghỉ thì hai bạn còn lại ở đến hết ca.'],
-  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt về sớm cuối tuần lẫn bù giờ.'],
+  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt về sớm cuối tuần lẫn bù giờ. Ai có hạn mức lượt mỗi tuần thì phần mềm đếm luôn.'],
   ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Không chiếm suất về sớm của ai.'],
 ];
 const NP_BAO_TRUOC = 3;      /* ngày */
@@ -10815,7 +10838,42 @@ const Nghi = {
                  + ' — quy định phải còn ít nhất ' + NP_TOI_THIEU_TROTHU + '.');
       });
     }
+    /* 3. Hạn mức lượt về sớm mỗi tuần của từng người.
+       Thông báo của phòng khám: ai làm cả Thứ Bảy và Chủ nhật thì được bù mấy buổi về
+       sớm trong tuần, "lượt về sớm còn lại được xếp vào một ngày khác trong tuần".
+       Để trống hạn mức nghĩa là không đếm — đừng bịa ra giới hạn cho người chưa khai. */
+    const st = staffById(don.staffId);
+    const han = st && st.veSomTuan != null ? +st.veSomTuan : null;
+    if (han !== null && don.loai === 'Về sớm') {
+      const daTinh = {};
+      this.ngayCua(don).forEach(ngay => {
+        const [d1, d2] = this.tuanCua(ngay);
+        if (daTinh[d1]) return; daTinh[d1] = 1;
+        const dung = cu.filter(x => x.staffId === don.staffId && x.loai === 'Về sớm'
+          && this.ngayCua(x).some(n => n >= d1 && n <= d2)).length;
+        const them = this.ngayCua(don).filter(n => n >= d1 && n <= d2).length;
+        if (dung + them > han)
+          v.push('Tuần ' + fmtD(d1) + ' – ' + fmtD(d2) + ': ' + this.ten(don.staffId)
+                 + ' đã dùng ' + dung + '/' + han + ' lượt về sớm, đơn này thêm ' + them + ' lượt nữa.');
+      });
+    }
     return v;
+  },
+  /* Tuần tính từ Thứ Hai tới Chủ nhật — đúng cách phòng khám xếp lịch */
+  tuanCua(ngay){
+    const d = new Date(String(ngay).slice(0, 10) + 'T00:00');
+    const lui = (d.getDay() + 6) % 7;
+    const d1 = isoAdd(isoOf(d), -lui);
+    return [d1, isoAdd(d1, 6)];
+  },
+  /* Còn mấy lượt về sớm trong tuần chứa ngày này */
+  conLuot(staffId, ngay){
+    const st = staffById(staffId);
+    if (!st || st.veSomTuan == null) return null;
+    const [d1, d2] = this.tuanCua(ngay);
+    const dung = this.ds().filter(x => this.duyet(x) && x.staffId === staffId && x.loai === 'Về sớm'
+      && this.ngayCua(x).some(n => n >= d1 && n <= d2)).length;
+    return {han: +st.veSomTuan, dung, con: Math.max(0, +st.veSomTuan - dung), tu: d1, den: d2};
   },
   gap(tuNgay){ return DanhGia.cachNgay(tuNgay, todayISO()) < NP_BAO_TRUOC; },
 
@@ -10872,7 +10930,9 @@ const Nghi = {
     const gap = this.gap(don.tuNgay);
     const v = this.soat(don);
     const cach = DanhGia.cachNgay(don.tuNgay, todayISO());
-    box.innerHTML = (gap
+    const lu = (don.loai === 'Về sớm') ? this.conLuot(don.staffId, don.tuNgay) : null;
+    box.innerHTML = (lu ? `Tuần ${fmtD(lu.tu)} – ${fmtD(lu.den)}: đã dùng <b>${lu.dung}/${lu.han}</b> lượt về sớm,
+      còn <b>${lu.con}</b>.<br>` : '') + (gap
       ? `<b>Xin gấp</b> — còn ${cach} ngày, dưới ${NP_BAO_TRUOC} ngày theo quy định.
          Đơn sẽ chuyển <b>chờ quản lý duyệt</b> và app báo cho quản lý ngay.`
       : `Báo trước ${cach} ngày — đủ hạn ${NP_BAO_TRUOC} ngày, đơn được <b>ghi nhận luôn</b>.`)

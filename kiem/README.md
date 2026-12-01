@@ -99,6 +99,11 @@ sớm**); trong phòng phải còn ít nhất 2 trợ thủ và **quản lý ngh
 trợ thủ**; nhân viên thường không tự duyệt được đơn của mình; duyệt/từ chối đều báo
 lại cho người xin.
 
+Thêm **hạn mức lượt về sớm mỗi tuần** của từng người (Bs. Mai làm cả T7 và CN thì
+được bù 2 buổi): dùng hết hạn mức thì đơn tiếp theo chuyển chờ duyệt kèm câu "đã dùng
+2/2 lượt"; sang tuần sau lượt đặt lại; **để trống hạn mức = không đếm**, khác hẳn
+**hạn mức 0 = không được về sớm buổi nào**. Tuần tính từ Thứ Hai tới Chủ nhật.
+
 ## gio-lam-hieu-luc.js
 
 Đổi giờ làm **không được làm sai giờ công của những ngày đã qua**.
