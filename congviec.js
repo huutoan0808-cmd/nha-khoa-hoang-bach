@@ -28,6 +28,9 @@ const CV = {
   toi(){ const s = Att.myStaff(); return s ? s.id : ''; },
   ten(id){ const s = staffById(id); return s ? s.name : '—'; },
   laQL(){ return Perm.can('baocaoall'); },
+  /* Xem báo cáo cuối ngày của CẢ phòng khám. Rộng hơn laQL() một chút: lễ tân cần
+     thấy để đối chiếu sổ tiền cuối ca, nhưng vẫn không được giao việc hay duyệt nghỉ. */
+  xemBCNgay(){ return Perm.can('baocaoall') || Perm.can('baocaongay'); },
 
   gio(iso){
     const d = new Date(iso); if (isNaN(d)) return '';
@@ -329,13 +332,14 @@ const CV = {
       <div class="sub">Phân công, theo dõi tiến độ và báo cáo cuối ngày</div></div>`}
     <div class="form-actions" style="justify-content:flex-start;margin-bottom:12px;flex-wrap:wrap">
       ${nut('toi', 'Việc của tôi')}
-      ${ql ? nut('all', 'Cả phòng khám') + nut('bc', 'Báo cáo cuối ngày') : nut('bc', 'Báo cáo của tôi')}
+      ${ql ? nut('all', 'Cả phòng khám') : ''}
+      ${this.xemBCNgay() ? nut('bc', 'Báo cáo cuối ngày') : nut('bc', 'Báo cáo của tôi')}
       ${nut('nv', 'Theo nhân viên')}
       ${Perm.can('giaoviec') ? `<button class="btn small primary" onclick="CV.form()">${IC.plus} Giao việc</button>` : ''}
       <button class="btn small" onclick="CV.formBaoCao()">Báo cáo cuối ngày</button>
     </div>
     ${tab === 'toi' ? this.manToi(me, T) : tab === 'all' ? this.manAll(T)
-      : tab === 'nv' ? this.manNhanSu() : this.manBaoCao(ql, me, T)}`;
+      : tab === 'nv' ? this.manNhanSu() : this.manBaoCao(this.xemBCNgay(), me, T)}`;
   },
 
   dongViec(v, hienNguoi){
@@ -438,7 +442,7 @@ const CV = {
   theTongQuan(){
     const me = this.toi(); if (!me) return '';
     const T = todayISO();
-    if (this.laQL()) {
+    if (this.xemBCNgay()) {
       const ai = db.staff.filter(s => s.active !== false);
       const gui = ai.filter(s => this.cuaNgay(s.id, T)).length;
       const tre = this.quaHan().length;

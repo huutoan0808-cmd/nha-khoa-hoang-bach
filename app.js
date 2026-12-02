@@ -1203,19 +1203,22 @@ const QUYEN = [
   ['luong',     'Xem và tính lương, hoa hồng'],
   ['giaoviec',  'Giao việc cho người khác'],
   ['baocaoall', 'Xem việc và báo cáo cuối ngày của cả phòng khám'],
+  /* Tách riêng khỏi 'baocaoall': lễ tân cần xem báo cáo cuối ngày và trang Báo cáo để
+     đối chiếu sổ tiền cuối ca, nhưng KHÔNG được duyệt đơn nghỉ hay xem bảng lương. */
+  ['baocaongay', 'Xem báo cáo cuối ngày và trang Báo cáo (không gồm lương)'],
 ];
 /* Không cho bỏ hai quyền này của quản lý — bỏ là tự khóa mình ra ngoài, không ai
    vào đặt lại được nữa. */
 const QUYEN_GIU = ['taikhoan', 'caidat'];
 const ROLE_MAC_DINH = {
-  quanly: ['xem','suahoso','ky','mokhoa','thu','xoa','khoiphuc','ketxuat','nhatkyall','saoluu','taikhoan','caidat','luong','giaoviec','baocaoall'],
+  quanly: ['xem','suahoso','ky','mokhoa','thu','xoa','khoiphuc','ketxuat','nhatkyall','saoluu','taikhoan','caidat','luong','giaoviec','baocaoall','baocaongay'],
   bacsi:  ['xem','suahoso','ky','mokhoa','thu','ketxuat','giaoviec'],
   trothu: ['xem'],
-  letan:  ['xem','thu'],
+  letan:  ['xem','thu','baocaongay'],
   /* Media xem được hồ sơ để làm nội dung trước – sau, nhưng không thu tiền */
   media:  ['xem'],
   /* Kế toán thu tiền, xem và in bảng lương; không lập hay sửa bệnh án */
-  ketoan: ['xem','thu','luong'],
+  ketoan: ['xem','thu','luong','baocaongay'],
 };
 const ROLES = {
   quanly: {label:'Quản lý'}, bacsi: {label:'Bác sĩ'},
@@ -1226,7 +1229,7 @@ const ROLE_TABS = {
   quanly: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','thuchi','reports','settings'],
   bacsi:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
   trothu: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
-  letan:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
+  letan:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','reports'],
   media:  ['dashboard','customers','calendar','benhan','hr'],
   ketoan: ['dashboard','customers','calendar','treatment','inventory','hr','lab','thuchi','reports'],
 };
@@ -11450,7 +11453,10 @@ SCREENS.reports = () => {
   const soNgayKy = Math.max(1, Math.round((new Date(to+'T00:00') - new Date(from+'T00:00')) / 864e5) + 1);
   const months = type==='month'?1:type==='quarter'?3:type==='year'?12:(soNgayKy/30.44);
   const M = monthOf(todayISO());
-  const payroll = db.staff.reduce((s,st)=>s + st.base + HR.commissionOf(st,M) + HR.bonusOf(st.id,M) - HR.penaltyOf(st.id,M),0);
+  /* Chỉ tính khi người xem có quyền xem lương — lễ tân mở trang này thì khỏi phải
+     chạy cả vòng tính hoa hồng cho con số không bao giờ được hiện. */
+  const payroll = Perm.can('luong')
+    ? db.staff.reduce((s,st)=>s + st.base + HR.commissionOf(st,M) + HR.bonusOf(st.id,M) - HR.penaltyOf(st.id,M),0) : 0;
 
   const mm = Array.from({length:12},(_,i)=>i+1);
   const motNgay = type === 'day';
@@ -11524,15 +11530,15 @@ SCREENS.reports = () => {
       <div class="card"><div class="card-h"><h2>Theo hình thức thanh toán</h2></div>
       <div class="tbl-wrap"><table><thead><tr><th>Hình thức</th><th class="r">Số tiền</th></tr></thead>
       <tbody>${Object.entries(byMethod).map(([k,v])=>`<tr><td>${h(k)}</td><td class="r num">${money(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="sub-line">Không có dữ liệu.</td></tr>'}</tbody></table></div></div>
-      <div class="card"><div class="card-h"><h2>Chi phí nhân sự (ước tính kỳ)</h2></div>
+      ${!Perm.can('luong') ? '' : `<div class="card"><div class="card-h"><h2>Chi phí nhân sự (ước tính kỳ)</h2></div>
       <div class="card-b">
         <div class="hbar"><div class="hb-top"><b>Quỹ lương ${
           type==='day'||type==='range' ? soNgayKy + ' ngày' : months + ' tháng'} (theo tháng hiện tại)</b><span class="num">${money(payroll*months)}</span></div></div>
         <div class="sub-line" style="margin-top:6px">Gồm lương cứng + hoa hồng + thưởng − phạt. BHXH doanh nghiệp đóng thêm ${money(db.staff.reduce((s,st)=>s+st.base*0.215,0)*months)}.</div>
-      </div></div>
+      </div></div>`}
       <div class="card"><div class="card-h"><h2>Tỷ suất nhanh</h2></div>
       <div class="card-b hbars">
-        <div class="hbar"><div class="hb-top"><b>Chi phí nhân sự / doanh thu</b><span class="num">${total?Math.round(payroll*months/total*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${total?Math.min(100,Math.round(payroll*months/total*100)):0}%"></div></div></div>
+        ${!Perm.can('luong') ? '' : `<div class="hbar"><div class="hb-top"><b>Chi phí nhân sự / doanh thu</b><span class="num">${total?Math.round(payroll*months/total*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${total?Math.min(100,Math.round(payroll*months/total*100)):0}%"></div></div></div>`}
         <div class="hbar"><div class="hb-top"><b>Phiếu thu đã có HĐĐT</b><span class="num">${recsCo.length?Math.round(invCount/recsCo.length*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${recsCo.length?Math.round(invCount/recsCo.length*100):0}%"></div></div></div>
       </div></div>
     </div>
