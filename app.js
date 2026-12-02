@@ -7754,7 +7754,7 @@ const Att = {
         <div id="scanMsg" class="note-block" style="margin-top:10px">Đang mở camera…</div>
       </div>
       <div class="f" style="margin-top:12px"><label>Hoặc nhập mã nhân viên bằng tay</label>
-        <select id="scanManual">${db.staff.map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
+        <select id="scanManual">${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
       <div class="form-actions">
         <button type="button" class="btn" onclick="Att.stopScan();App.closeModal()">Đóng</button>
         <button type="button" class="btn primary" onclick="Att.record(document.getElementById('scanManual').value,false)">Chấm công thủ công</button>
@@ -9881,7 +9881,10 @@ SCREENS.hr = () => {
     const T = todayISO();
     const netPill = n => n==='clinic' ? '<span class="pill ok">Tại phòng khám</span>'
       : n==='outside' ? '<span class="pill danger">Ngoài mạng phòng khám</span>' : '<span class="pill mutedp">Chưa rõ mạng</span>';
-    const today = db.staff.map(st => {
+    /* Người đã nghỉ việc thì không bao giờ chấm công hôm nay được nữa (đăng nhập đã
+       bị khóa), để trong bảng chỉ tổ dài thêm mấy dòng "chưa chấm công" vô nghĩa. */
+    const dangLam = db.staff.filter(st => st.active !== false);
+    const today = dangLam.map(st => {
       const l = Att.logOf(st.id, T), t = Att.tinh(l);
       const nhan = !l || !l.inAt ? '' : [
         t.tre    ? `<span class="pill warn">trễ ${gioPhut(t.tre)}</span>` : '',
@@ -9898,9 +9901,13 @@ SCREENS.hr = () => {
           <button class="btn small" onclick="Att.showCard('${st.id}')">Mã QR</button>
           <button class="btn small" onclick="Att.editForm('${st.id}','${T}')">Sửa</button></td></tr>`;
     }).join('');
-    const sum = db.staff.map(st => {
-      const s = Att.summary(st.id, M);
-      return `<tr><td><b>${h(st.name)}</b></td>
+    /* Bảng tổng tháng thì KHÔNG bỏ hẳn người đã nghỉ: ai nghỉ giữa tháng vẫn có công
+       thật trong tháng đó, bỏ đi là bảng lương thiếu người. Chỉ giấu người đã nghỉ mà
+       tháng này không đi ngày nào, và đánh dấu rõ ai đã nghỉ. */
+    const sum = db.staff.map(st => ({st, s: Att.summary(st.id, M)}))
+      .filter(x => x.st.active !== false || x.s.days)
+      .map(({st, s}) => {
+      return `<tr><td><b>${h(st.name)}</b>${st.active === false ? ' <span class="pill mutedp">đã nghỉ</span>' : ''}</td>
         <td class="r num" style="font-weight:700">${s.cong ? s.cong.toFixed(2).replace(/\.?0+$/,'') : '0'}</td>
         <td class="r num">${gioPhut(s.phut)}</td>
         <td class="r num">${s.days}</td>
