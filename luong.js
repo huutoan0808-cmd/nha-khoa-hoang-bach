@@ -288,7 +288,10 @@ const Luong = {
 
     /* Lương chức danh */
     const base = +(pl.luong != null && pl.luong !== '' ? pl.luong : st.base) || 0;
-    if (nhom === 'btg') {
+    if (pl.khoanThang) {
+      /* Lương khoán cố định theo tháng (vd. kỹ thuật viên X-quang làm ngoài giờ): trả đủ, không chia ngày công */
+      d.luong = base; cc.luong = [`Lương cố định ${money(base)}/tháng, không tính theo ngày công`];
+    } else if (nhom === 'btg') {
       const dg = +pl.donGia || 250000;
       d.luong = dg * cg.cong; cc.luong = [`Đơn giá ${money(dg)}/ngày công × ${cg.cong} công chấm được`];
     } else {
@@ -422,7 +425,7 @@ const Luong = {
     d.khauTru = -tru.reduce((s, b) => s + b.amount, 0);
     cc.khauTru = tru.length ? tru.map(b => `${fmtD(b.date)} ${h(b.reason || '')}: ${money(-b.amount)}`) : ['Không có'];
 
-    const dongBH = nhom !== 'btg' && !pl.khongBHXH && cg.cong >= 14;
+    const dongBH = nhom !== 'btg' && !pl.khongBHXH && (pl.khoanThang || cg.cong >= 14);
     d.bhxh = dongBH ? Math.round(base * 0.105) : 0;
     cc.bhxh = [dongBH ? `10,5% × ${money(base)} lương chức danh` : (nhom === 'btg' || pl.khongBHXH ? 'Không đóng BHXH tại Công ty' : 'Làm dưới 14 ngày công trong tháng: không đóng')];
     d.thue = +nhap.thue || 0; cc.thue = ['Nhập tay theo tờ khai'];
@@ -680,6 +683,7 @@ const Luong = {
       <div class="f"><label>Nhóm tính lương</label><select name="nhom">
         ${Object.entries(this.NHOM).map(([k, x]) => `<option value="${k}"${nhom === k ? ' selected' : ''}>${h(x.ten)}</option>`).join('')}</select></div>
       <div class="f"><label>Lương chức danh (₫/tháng)</label>${Tien.o('luong', pl.luong ?? st.base ?? '')}</div>
+      <div class="f full"><label><input type="checkbox" name="khoanThang" ${pl.khoanThang ? 'checked' : ''}> Lương cố định theo tháng — trả đủ lương trên, không chia theo ngày công chấm được</label></div>
       <div class="f"><label>Đơn giá ngày công (người làm không trọn thời gian)</label>${Tien.o('donGia', pl.donGia || '')}</div>
       <div class="f"><label>Khoảng cách nơi ở → cơ sở (km, 1 chiều)</label><input type="number" step="0.1" min="0" name="km" value="${h(pl.km ?? '')}">
         <div class="combo-hint">Theo Bản tự khai nơi ở. Dưới 15 km 30.000 · 15–dưới 30 km 50.000 · 30–50 km 70.000 · trên 50 km 100.000 đồng/ngày.</div></div>
@@ -692,7 +696,7 @@ const Luong = {
     if (!this.quanLy()) return;
     const st = staffById(stId), f = ev.target;
     const moi = {nhom: f.nhom.value, luong: f.luong.value === '' ? '' : num(f.luong.value), donGia: num(f.donGia.value) || '',
-                 km: f.km.value === '' ? '' : Number(f.km.value), khongBHXH: f.khongBHXH.checked};
+                 km: f.km.value === '' ? '' : Number(f.km.value), khongBHXH: f.khongBHXH.checked, khoanThang: f.khoanThang.checked};
     const cu = st.pl || {}, doi = Object.keys(moi).filter(k => String(moi[k] ?? '') !== String(cu[k] ?? ''));
     st.pl = moi; st._up = Date.now();
     if (doi.length) {
