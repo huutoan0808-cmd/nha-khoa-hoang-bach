@@ -184,3 +184,16 @@ công nào** thì tự tạo dòng (người đang ở chi nhánh kia không có
 là bỏ, và **chỉ hỏi xác nhận khi bỏ** chứ đánh dấu thì không hỏi; sau khi đánh dấu thì
 hết báo đỏ "ngoài mạng phòng khám" nhưng **vẫn tính là ngày có mặt và vẫn tính công**;
 tên chi nhánh đổi theo app đang chạy (Thời Đại ↔ Gò Quao).
+
+## quyen-le-tan.js
+
+Lễ tân xem được **trang Báo cáo** (doanh thu, công nợ, khách đang nợ) và **báo cáo
+cuối ngày của cả phòng khám** như quản lý — nhưng **không thấy lương** và **không
+duyệt được đơn nghỉ**.
+
+Làm bằng quyền mới `baocaongay`, tách khỏi `baocaoall`: gộp chung thì mở báo cáo cho
+lễ tân là mở luôn quyền duyệt đơn nghỉ và quản lý việc cả phòng khám.
+
+Kiểm cả hai chiều: lễ tân thấy đúng những gì được thấy; **không** thấy quỹ lương và tỷ
+lệ chi phí nhân sự; không giao việc, không duyệt nghỉ, không vào Cài đặt hay Thu chi.
+Và quản lý vẫn đầy đủ như cũ.
