@@ -127,3 +127,14 @@ mốc thì mỗi ngày lấy đúng mốc gần nhất trước nó.
 Lương cố định theo tháng (tick "Lương cố định theo tháng" trong Cài đặt lương). Lê Hoàng Ân
 (KTV X-quang Thời Đại) nhận 3,5 triệu/tháng, làm ngoài giờ nên gần như không chấm công —
 trước v238 bảng lương chia 3,5 triệu ÷ 26 × công chấm được, ra 0.
+
+## lab-goi-y.js
+
+Ô **Loại răng / phục hình** ở phiếu lab. Combo dán đúng phần `t` vào ô, `s` chỉ là ghi
+chú bên phải — mà `BangLab.goiY()` từng đặt ngược: `t` gồm cả giá, nên chọn xong ô
+thành *"Răng sứ Zirconia — 1.200.000 ₫/đơn vị"*. Tên phục hình dính giá thì in phiếu
+lab ra cũng mang theo, và `BangLab.mon()` dò lại bảng giá **không khớp tên nữa**.
+
+Kiểm: tên trong gợi ý không chứa giá, giá nằm ở cột ghi chú, và chọn xong vẫn dò ra
+đúng món trong bảng giá. Lưu ý khi sửa bài kiểm này: **"Hàm khung titan 1" là tên thật
+có chữ số**, và **"đúc" có chữ "đ"** — đừng bắt mọi chữ số hay mọi chữ "đ" là giá tiền.

@@ -229,9 +229,14 @@ const BangLab = {
   co(lab){ return this.cua(lab).length > 0; },
   /* Gợi ý cho ô "Loại răng / phục hình": chọn lab nào thì chỉ hiện danh mục lab đó.
      Chưa chọn lab thì gom tất cả lại, kèm tên lab cho khỏi lẫn. */
+  /* Combo dán đúng phần `t` vào ô, còn `s` chỉ là ghi chú bên phải. Trước đây hai
+     trường này bị đặt ngược: `t` gồm cả giá nên chọn xong ô "Loại răng" thành
+     "Răng sứ Zirconia — 1.200.000 đ/đơn vị" — tên phục hình dính luôn cái giá, in
+     phiếu lab ra cũng mang theo, mà sau đó dò lại bảng giá cũng không khớp tên nữa.
+     Nay `t` là tên trần, giá để bên phải cho dễ chọn. */
   goiY(lab){
-    if (lab && this.co(lab)) return this.cua(lab).map(x => ({t: x.n + ' — ' + money(x.p) + '/' + x.d, s: x.n}));
-    return this.ten().flatMap(l => this.cua(l).map(x => ({t: x.n + ' — ' + money(x.p) + '/' + x.d + ' · ' + l, s: x.n})));
+    if (lab && this.co(lab)) return this.cua(lab).map(x => ({t: x.n, s: money(x.p) + '/' + x.d}));
+    return this.ten().flatMap(l => this.cua(l).map(x => ({t: x.n, s: money(x.p) + '/' + x.d + ' · ' + l})));
   },
   /* Tìm một món trong bảng của lab. So tên đã bỏ dấu để gõ thiếu dấu vẫn ra. */
   mon(lab, ten){
