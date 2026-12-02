@@ -121,3 +121,9 @@ ai biết vì sao.
 Kiểm: sau khi đổi giờ áp dụng từ 05/12, T7 ngày 28/11 **vẫn 17:00 và giờ chuẩn không
 đổi**; đổi lại cùng một ngày áp dụng thì thay bản cũ chứ không chồng hai bản; nhiều
 mốc thì mỗi ngày lấy đúng mốc gần nhất trước nó.
+
+## luong-khoan-thang.js
+
+Lương cố định theo tháng (tick "Lương cố định theo tháng" trong Cài đặt lương). Lê Hoàng Ân
+(KTV X-quang Thời Đại) nhận 3,5 triệu/tháng, làm ngoài giờ nên gần như không chấm công —
+trước v238 bảng lương chia 3,5 triệu ÷ 26 × công chấm được, ra 0.
