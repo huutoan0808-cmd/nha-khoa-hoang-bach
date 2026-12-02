@@ -21,6 +21,7 @@ const Luong = {
     letan:  {ten: 'Lễ tân',                      anCa: 50000,  dienThoai: 200000, chuyenCan: 300000, hq: [[90, 600000], [75, 400000], [60, 200000]], heSo: 1},
     media:  {ten: 'Media – Marketing',           anCa: 50000,  dienThoai: 200000, chuyenCan: 300000, hq: [[90, 600000], [75, 400000], [60, 200000]], heSo: 1},
     btg:    {ten: 'Điều dưỡng không trọn thời gian', anCa: 50000, dienThoai: 0,   chuyenCan: 0,      hq: [],                                         heSo: 1},
+    ktv:    {ten: 'Kỹ thuật viên (lương cố định tháng, không phụ cấp)', anCa: 0, dienThoai: 0, chuyenCan: 0, hq: [],                        heSo: 1},
     khac:   {ten: 'Khác (quản lý, kế toán)',     anCa: 0,      dienThoai: 0,      chuyenCan: 0,      hq: [],                                         heSo: 1},
   },
   XANG: [[15, 30000], [30, 50000], [50.0001, 70000], [Infinity, 100000]],   /* km một chiều: dưới 15 / 15–<30 / 30–50 / trên 50 */
@@ -31,7 +32,7 @@ const Luong = {
   HIEU_LUC: '2026-11',
   /* Quỹ Điều 10, 11 và thưởng Điều 20 chỉ tính trên phần doanh thu thuần vượt mức này */
   NGUONG_DT: 300000000,
-  XANG_CU: {bs: 50000, trothu: 30000, letan: 30000, media: 30000, btg: 30000, khac: 0},
+  XANG_CU: {bs: 50000, trothu: 30000, letan: 30000, media: 30000, btg: 30000, ktv: 0, khac: 0},
   quyCheMoi(M){ return M >= this.HIEU_LUC; },
 
   /* Các khoản trên phiếu lương, theo thứ tự in. loai: thu (cộng) / tru (trừ) */
@@ -110,6 +111,7 @@ const Luong = {
     if (pl.nhom && this.NHOM[pl.nhom]) return pl.nhom;
     const t = this.norm(st.role);
     if (/bac si/.test(t)) return 'bs';
+    if (/ky thuat vien|ktv|x.?quang|hinh anh/.test(t)) return 'ktv';
     if (/khong tron|ban thoi gian/.test(t)) return 'btg';
     if (/phu ta|tro thu|dieu duong/.test(t)) return 'trothu';
     if (/le tan|tiep tan/.test(t)) return 'letan';
@@ -288,7 +290,7 @@ const Luong = {
 
     /* Lương chức danh */
     const base = +(pl.luong != null && pl.luong !== '' ? pl.luong : st.base) || 0;
-    if (pl.khoanThang) {
+    if (pl.khoanThang || nhom === 'ktv') {
       /* Lương khoán cố định theo tháng (vd. kỹ thuật viên X-quang làm ngoài giờ): trả đủ, không chia ngày công */
       d.luong = base; cc.luong = [`Lương cố định ${money(base)}/tháng, không tính theo ngày công`];
     } else if (nhom === 'btg') {
@@ -302,7 +304,9 @@ const Luong = {
     /* Hỗ trợ */
     d.anCa = N.anCa * cg.ngay; cc.anCa = [`${money(N.anCa)} × ${cg.ngay} ngày có mặt`];
     const km = +pl.km || 0;
-    if (this.quyCheMoi(M)) {
+    if (nhom === 'ktv') {
+      d.xangXe = 0; cc.xangXe = ['Kỹ thuật viên: không hưởng phụ cấp'];
+    } else if (this.quyCheMoi(M)) {
       const mucXang = km ? this.XANG.find(([toi]) => km < toi)[1] : 0;
       d.xangXe = mucXang * cg.ngay;
       cc.xangXe = [km ? `Nơi ở cách ${km} km → ${money(mucXang)}/ngày × ${cg.ngay} ngày` : 'Chưa khai khoảng cách nơi ở — vào "Cài đặt lương" của người này để điền'];

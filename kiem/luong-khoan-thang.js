@@ -44,4 +44,12 @@ const r2=L.tinh(tuan,'2026-12');
 kiem('Người KHÔNG tick khoán tháng vẫn chia theo công (0 công → 0)', r2.v.luong===0, 'luong='+r2.v.luong);
 an.pl.khongBHXH=false;
 kiem('Khoán tháng + có đóng BHXH: trừ 10,5% dù không chấm công', L.tinh(an,'2026-12').v.bhxh===367500);
+/* Nhóm Kỹ thuật viên: tự nhận theo chức danh, lương cố định, cắt mọi phụ cấp (Toàn 02/12/2026) */
+const ktv={id:'s_k',name:'Lê Hoàng Ân',role:'Kỹ thuật viên X-quang',base:3500000,active:true,pl:{km:20}};
+ctx.datDb({clinic:{},staff:[ktv],customers:[],receipts:[],treatments:[],appointments:[],attLog:[],bangLuong:[],bonuses:[]});
+kiem('Chức danh "Kỹ thuật viên X-quang" tự vào nhóm ktv', L.nhomCua(ktv)==='ktv');
+const k=L.tinh(ktv,'2026-12');
+kiem('KTV không tick khoán tháng vẫn nhận đủ 3.500.000', k.v.luong===3500000, 'luong='+k.v.luong);
+kiem('KTV: ăn ca, xăng xe (dù khai 20 km), điện thoại, chuyên cần đều 0',
+  ['anCa','xangXe','dienThoai','chuyenCan'].every(x=>k.v[x]===0), JSON.stringify({a:k.v.anCa,x:k.v.xangXe,d:k.v.dienThoai,c:k.v.chuyenCan}));
 console.log(bai.every(Boolean)?'\nTAT CA DAT':'\nCO BAI HONG'); process.exit(bai.every(Boolean)?0:1);
