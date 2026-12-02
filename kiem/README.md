@@ -150,3 +150,13 @@ Hai điều phải đúng tuyệt đối, và đều có phép thử riêng: **m
 Kiểm cả việc bắt theo chữ trong nội dung phiếu, vì phiếu nhập từ sổ cũ hầu hết nằm
 trong nhóm "Khác": Thời Đại nhóm Implant chỉ 8 phiếu / 90 tr, dò thêm chữ ra 17 phiếu
 / 123,87 tr. Và kiểm không bắt nhầm "nhổ răng khôn", "phục hình sứ", "cắt phanh môi".
+
+## cham-cong-da-nghi.js
+
+Bảng chấm công không liệt kê người đã nghỉ việc — **nhưng không được giấu công thật
+của người nghỉ giữa tháng**, vì bảng lương tháng đó cần họ.
+
+Kiểm: bảng *Hôm nay* bỏ hẳn người đã nghỉ (họ bị khóa đăng nhập nên không bao giờ
+chấm công được nữa, để lại chỉ là mấy dòng "chưa chấm công" vô nghĩa); bảng *Tổng hợp
+tháng* **giữ** người đã nghỉ mà tháng đó còn đi làm, có nhãn "đã nghỉ", và bỏ người đã
+nghỉ không đi ngày nào; ô chọn người chấm công tay chỉ liệt kê người đang làm.
