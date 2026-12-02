@@ -10449,6 +10449,58 @@ const Rep = {
     return Object.entries(m).sort((a, b) => b[1] - a[1]);
   },
 
+  /* ---------- Tách riêng mấy khoản tiền lớn ----------
+     Chụp phim, niềng răng, implant không giống mấy dịch vụ thường: phim phần lớn là
+     tiền trả cho chỗ chụp, còn niềng và implant thu theo đợt kéo dài cả năm. Dồn
+     chung vào một con số doanh thu thì tháng nào có một ca implant là cả tháng trông
+     như bùng nổ, tháng sau tụt, nhìn không ra phòng khám đang chạy thế nào.
+
+     Bắt theo HAI đường, vì nhóm dịch vụ một mình không đủ: phiếu nhập từ sổ cũ hầu
+     hết nằm trong nhóm "Khác" (Thời Đại nhóm Implant chỉ 8 phiếu, dò chữ ra 17).
+     Nên vừa xét nhóm, vừa dò chữ trong nội dung phiếu. */
+  LOC: [
+    {id: 'implant', ten: 'Implant', nhom: ['Implant'],
+     tu: /implant|cay ghep|abutment|healing/},
+    {id: 'nieng',   ten: 'Niềng răng', nhom: ['Chỉnh nha'],
+     tu: /nieng|mac cai|chinh nha|invisalign|khay trong/},
+    {id: 'phim',    ten: 'Chụp phim', nhom: ['Chẩn đoán hình ảnh'],
+     tu: /phim|x ?quang|xquang|cbct|cone ?beam|panorama|cephalo/},
+  ],
+  /* Một phiếu chỉ được đếm MỘT lần, theo thứ tự trên: ca implant có chụp phim kèm thì
+     tính vào implant, không tính hai nơi rồi cộng ra nhiều hơn tổng thật. */
+  locDoanhThu(recs){
+    const ra = {conLai: []};
+    this.LOC.forEach(x => ra[x.id] = []);
+    (recs || []).forEach(r => {
+      const g = r.group || '', d = Combo.norm(r.desc || '');
+      const hit = this.LOC.find(x => x.nhom.includes(g) || x.tu.test(d));
+      (hit ? ra[hit.id] : ra.conLai).push(r);
+    });
+    return ra;
+  },
+  tongTien(rs){ return (rs || []).reduce((a, r) => a + (+r.amount || 0), 0); },
+  /* Mở danh sách phiếu đã bắt vào một khoản, để quản lý tự kiểm — dò theo chữ thì
+     luôn có thể bắt nhầm, giấu đi mới là nguy hiểm. */
+  xemLoc(id, from, to){
+    const x = this.LOC.find(y => y.id === id); if (!x) return;
+    const recs = (db.receipts || []).filter(r => ptSong(r) && r.date >= from && r.date <= to);
+    const rs = this.locDoanhThu(recs)[id] || [];
+    const rows = rs.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map(r => {
+      const c = custById(r.customerId);
+      const doNhom = x.nhom.includes(r.group || '');
+      return `<tr><td class="num">${fmtD(r.date)}<br><span class="sub-line num">${h(r.no || '')}</span></td>
+        <td><b>${h(c ? c.name : '(khách đã xóa)')}</b></td>
+        <td>${h(r.desc || '')}<br><span class="sub-line">${doNhom ? 'khớp nhóm "' + h(r.group) + '"' : 'khớp chữ trong nội dung · nhóm ' + h(r.group || '—')}</span></td>
+        <td class="r num" style="font-weight:700">${money(r.amount)}</td></tr>`;
+    }).join('');
+    App.modal(x.ten + ' — ' + fmtD(from) + ' đến ' + fmtD(to), `
+      <div class="note-block">${rs.length} phiếu · <b>${money(this.tongTien(rs))}</b></div>
+      <div class="tbl-wrap"><table style="min-width:680px">
+        <thead><tr><th>Ngày · số phiếu</th><th>Khách</th><th>Nội dung · vì sao được tính vào đây</th><th class="r">Số tiền</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" class="sub-line">Không có phiếu nào.</td></tr>'}</tbody></table></div>
+      <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
+  },
+
   csv(){
     const [from, to, label] = this.range();
     const recs = db.receipts.filter(r=>r.date>=from && r.date<=to).sort((a,b)=>a.date<b.date?-1:1);
@@ -11340,6 +11392,39 @@ SCREENS.reports = () => {
         <td class="num" style="font-weight:700">${newCust}</td><td class="num" style="font-weight:700">${recsCo.length}</td>
         <td class="r num" style="font-weight:700">${money(total)}</td>
         <td class="r num">${tienCu?money(tienCu):''}</td></tr></tbody></table></div></div>` : ''}
+  ${(() => {
+    const L = Rep.locDoanhThu(recsCo);
+    const con = Rep.tongTien(L.conLai);
+    const pct = n => total ? Math.round(n / total * 100) : 0;
+    const o = (ten, rs, id) => { const t = Rep.tongTien(rs); return `<tr>
+      <td><b>${h(ten)}</b></td>
+      <td class="r num">${rs.length}</td>
+      <td class="r num" style="font-weight:700">${money(t)}</td>
+      <td class="r num">${pct(t)}%</td>
+      <td>${rs.length ? `<button class="btn small" onclick="Rep.xemLoc('${id}','${from}','${to}')">Xem phiếu</button>` : ''}</td></tr>`; };
+    return `
+  <div class="card"><div class="card-h"><h2>Tách riêng chụp phim · niềng · implant</h2>
+    <span class="hint">${label} · doanh thu còn lại ${money(con)}</span></div>
+    <div class="tbl-wrap"><table style="min-width:560px">
+      <thead><tr><th>Khoản</th><th class="r">Số phiếu</th><th class="r">Số tiền</th><th class="r">Tỷ lệ</th><th></th></tr></thead>
+      <tbody>
+        ${Rep.LOC.map(x => o(x.ten, L[x.id], x.id)).join('')}
+        <tr style="border-top:2px solid var(--line)">
+          <td><b>Doanh thu còn lại</b><br><span class="sub-line">đã trừ ba khoản trên</span></td>
+          <td class="r num">${L.conLai.length}</td>
+          <td class="r num" style="font-weight:700;color:var(--ok)">${money(con)}</td>
+          <td class="r num">${pct(con)}%</td><td></td></tr>
+        <tr><td>Tổng thu trong kỳ</td><td class="r num">${recsCo.length}</td>
+          <td class="r num" style="font-weight:700">${money(total)}</td><td class="r num">100%</td><td></td></tr>
+      </tbody></table></div>
+    <div class="card-b"><div class="combo-hint">
+      Bắt theo <b>nhóm dịch vụ</b> của phiếu, <b>và</b> theo chữ trong nội dung phiếu —
+      vì phiếu nhập từ sổ cũ hầu hết nằm trong nhóm "Khác" nên chỉ xét nhóm là sót rất nhiều.
+      Một phiếu chỉ đếm <b>một lần</b>, ưu tiên Implant → Niềng → Chụp phim; ca implant có chụp phim kèm
+      tính vào implant.<br>
+      Dò theo chữ thì không thể chính xác tuyệt đối với phiếu sổ cũ — bấm <b>Xem phiếu</b> để kiểm lại
+      từng dòng trước khi đem con số đi báo cáo.</div></div></div>`;
+  })()}
   ${(() => {
     const bc = Rep.baoCaoKhach(from, to);
     if (!bc.length) return '';

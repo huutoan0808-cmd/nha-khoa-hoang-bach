@@ -138,3 +138,15 @@ lab ra cũng mang theo, và `BangLab.mon()` dò lại bảng giá **không khớ
 Kiểm: tên trong gợi ý không chứa giá, giá nằm ở cột ghi chú, và chọn xong vẫn dò ra
 đúng món trong bảng giá. Lưu ý khi sửa bài kiểm này: **"Hàm khung titan 1" là tên thật
 có chữ số**, và **"đúc" có chữ "đ"** — đừng bắt mọi chữ số hay mọi chữ "đ" là giá tiền.
+
+## loc-doanh-thu.js
+
+Thẻ **Tách riêng chụp phim · niềng · implant** trong trang Báo cáo.
+
+Hai điều phải đúng tuyệt đối, và đều có phép thử riêng: **một phiếu chỉ đếm một lần**
+(ca implant có chụp phim kèm không được tính hai nơi), và **bốn phần cộng lại bằng
+đúng tổng thu** — sai chỗ này là báo cáo nói dối mà không ai thấy.
+
+Kiểm cả việc bắt theo chữ trong nội dung phiếu, vì phiếu nhập từ sổ cũ hầu hết nằm
+trong nhóm "Khác": Thời Đại nhóm Implant chỉ 8 phiếu / 90 tr, dò thêm chữ ra 17 phiếu
+/ 123,87 tr. Và kiểm không bắt nhầm "nhổ răng khôn", "phục hình sứ", "cắt phanh môi".
