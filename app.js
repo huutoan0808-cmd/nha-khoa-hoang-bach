@@ -7568,7 +7568,7 @@ const Att = {
     if (!log) {
       log = {id:uid(), staffId, date, inAt:t, outAt:'', net, viaQR:!!viaQR};
       db.attLog.push(log);
-      App.toast(st.name + ' — vào ca ' + t + (net==='outside' ? ' ⚠ ngoài mạng phòng khám' : ''));
+      App.toast(st.name + ' — vào ca ' + t);
     } else if (!log.outAt) {
       log.outAt = t; log.netOut = net;
       App.toast(st.name + ' — ra ca ' + t);
@@ -7576,6 +7576,11 @@ const Att = {
       log.outAt = t;
       App.toast(st.name + ' — cập nhật giờ ra ' + t);
     }
+    /* Chấm công từ mạng lạ: VẪN GHI LẠI, nhưng nói thẳng là không hợp lệ và báo cho
+       quản lý. Chặn không cho chấm thì hôm mạng phòng khám trục trặc là cả phòng
+       không ai chấm được, rồi lại ghi tay — mất dấu còn tệ hơn. Ghi rồi báo thì vẫn
+       có bằng chứng và quản lý biết mà hỏi. */
+    if (net === 'outside' && !log.coSoKia) this.baoNgoaiMang(st, log, t);
     save(); App.render();
     if (Cloud.configured() && Cloud.loggedIn()) {
       try { await Cloud.pushAtt([log]); } catch(e){ App.toast('Đã lưu trên máy, chưa gửi lên đám mây được'); }
@@ -7723,6 +7728,32 @@ const Att = {
       try { await Cloud.pushAtt([l]); } catch(e){ App.toast('Đã lưu trên máy, chưa gửi lên được: ' + e.message); }
     }
     App.render();
+  },
+
+  /* Báo một lần cho mỗi người mỗi ngày — quét vào rồi quét ra là hai lần, bắn hai
+     thông báo giống nhau thì quản lý đọc vài hôm là bỏ qua hết. */
+  baoNgoaiMang(st, log, gio){
+    const kia = typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia';
+    /* Hiện hẳn một hộp, không dùng toast: toast trôi mất sau vài giây, người vừa quét
+       không kịp đọc rồi tưởng chấm công bình thường. */
+    App.modal('⚠ Chấm công không hợp lệ', `
+      <div class="note-block" style="border-color:var(--danger)">
+        <b>${h(st.name)}</b> vừa chấm công lúc <b>${h(gio)}</b> nhưng
+        <b>không phải từ mạng của phòng khám</b>.<br><br>
+        Giờ vẫn được ghi lại và đánh dấu <b>ngoài mạng phòng khám</b>, quản lý đã nhận thông báo.
+      </div>
+      <div class="combo-hint">Nếu hôm nay bạn làm ở <b>${h(kia)}</b> thì nhờ lễ tân vào
+        <b>Nhân sự → Chấm công</b> bấm nút <b>${h(kia)}</b> ở dòng của bạn — ngày đó sẽ hết báo lỗi.<br>
+        Nếu bạn đang ở phòng khám mà vẫn báo thế này thì mạng phòng khám vừa đổi địa chỉ:
+        quản lý vào <b>Cài đặt → Địa chỉ mạng phòng khám</b> đặt lại.</div>
+      <div class="form-actions"><button class="btn primary" onclick="App.closeModal()">Đã hiểu</button></div>`);
+    if (log.daBaoNgoai) return;
+    log.daBaoNgoai = 1;
+    if (typeof CV !== 'undefined' && CV.baoQuanLy) {
+      CV.baoQuanLy('chamcong', st.name + ' chấm công lúc ' + gio + ' ngày ' + fmtD(log.date)
+        + ' KHÔNG phải từ mạng phòng khám. Nếu hôm nay bạn ấy công tác ở ' + kia
+        + ' thì vào Nhân sự → Chấm công bấm nút "' + kia + '" cho dòng của bạn ấy.');
+    }
   },
 
   /* Không đọc được tên wifi từ trình duyệt — đối chiếu địa chỉ mạng công cộng thay thế */

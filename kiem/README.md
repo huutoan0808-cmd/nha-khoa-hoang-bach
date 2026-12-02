@@ -197,3 +197,17 @@ lễ tân là mở luôn quyền duyệt đơn nghỉ và quản lý việc cả
 Kiểm cả hai chiều: lễ tân thấy đúng những gì được thấy; **không** thấy quỹ lương và tỷ
 lệ chi phí nhân sự; không giao việc, không duyệt nghỉ, không vào Cài đặt hay Thu chi.
 Và quản lý vẫn đầy đủ như cũ.
+
+## cham-cong-ngoai-mang.js
+
+Báo **"Chấm công không hợp lệ"** khi nhân viên chấm công không phải từ mạng phòng khám.
+
+Cố ý **vẫn ghi lại giờ** chứ không chặn: chặn thì hôm mạng phòng khám trục trặc là cả
+phòng không ai chấm được, rồi lại ghi tay — mất dấu còn tệ hơn. Ghi rồi báo thì vẫn có
+bằng chứng và quản lý biết mà hỏi.
+
+Kiểm: đúng mạng thì im lặng; mạng lạ thì **vẫn ghi giờ**, hiện hộp cảnh báo cho người
+vừa quét (hộp chứ không phải toast — toast trôi mất, người quét tưởng bình thường) và
+đẩy thông báo cho quản lý; quét lần hai (ra ca) **không báo lại lần nữa**; ngày đã đánh
+dấu công tác chi nhánh kia thì không báo; và **chưa đặt địa chỉ mạng phòng khám thì
+không kết tội ai** — `net` là `unknown`, im lặng.
