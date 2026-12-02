@@ -1458,7 +1458,7 @@ SCREENS.dashboard = () => {
     ${Perm.can('thu') ? `<div class="card kpi"><div class="k-label">Doanh thu hôm nay</div><div class="k-value num">${money(revToday)}</div><div class="k-note">${db.receipts.filter(r=>r.date===T && ptSong(r)).length} phiếu thu</div></div>` : ''}
     <div class="card kpi"><div class="k-label">Lịch hẹn hôm nay</div><div class="k-value num">${apptToday.length}</div><div class="k-note">${unconfirmed?`<span class="down">${unconfirmed} chưa xác nhận</span>`:'<span class="up">Đã xác nhận đủ</span>'}</div></div>
     <div class="card kpi"><div class="k-label">Khách mới tháng này</div><div class="k-value num">${newCust}</div><div class="k-note">tổng ${db.customers.length} hồ sơ</div></div>
-    ${Perm.can('thu') ? `<div class="card kpi"><div class="k-label">Công nợ phải thu</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">${debtCount} khách còn nợ</div></div>` : ''}
+    ${Perm.can('thu') ? `<div class="card kpi" style="cursor:pointer" onclick="CongNo.xem()" title="Bấm để xem ai đang nợ"><div class="k-label">Công nợ phải thu</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">${debtCount} khách còn nợ · <u>xem danh sách</u></div></div>` : ''}
   </div>
   <div class="grid-2">
     <div class="col">
@@ -10336,6 +10336,105 @@ SCREENS.lab = () => {
 };
 
 /* ---------- Báo cáo ---------- */
+/* ================= KHÁCH ĐANG NỢ =================
+   v243 (02/12/2026). Báo cáo chỉ có một con số "Công nợ hiện tại" — không biết AI đang
+   nợ. Và có khách đã trả rồi mà sổ vẫn ghi nợ (trả ngoài sổ, phiếu nhập từ sổ cũ không
+   trừ nợ…), lễ tân không có cách nào gỡ. Danh sách này mở được từ Tổng quan (lễ tân
+   không vào được trang Báo cáo) và từ Báo cáo. Nút "Trả đủ" có hai đường:
+   - khách đang trả tiền → mở form Thu tiền như thường, tiền vào doanh thu;
+   - khách đã trả trước đây mà sổ ghi sót → thêm một dòng "Điều chỉnh công nợ" ÂM đúng
+     bằng số còn nợ. Đó KHÔNG phải phiếu thu nên không cộng doanh thu lần thứ hai, không
+     vào hoa hồng. Bắt buộc ghi lý do; Nhật ký lưu vết tự ghi ai làm, lúc nào. */
+const CongNo = {
+  ds(){
+    const dv = {}, tra = {}, cuoi = {};
+    (db.treatments || []).forEach(t => {
+      if (!t || !t.customerId || t.status === 'Báo giá') return;
+      dv[t.customerId] = (dv[t.customerId] || 0) + (+t.price || 0);
+    });
+    (db.receipts || []).forEach(r => {
+      if (!r || !r.customerId || !ptSong(r)) return;
+      if (!r.old) tra[r.customerId] = (tra[r.customerId] || 0) + (+r.amount || 0);
+      if (r.date && (!cuoi[r.customerId] || r.date > cuoi[r.customerId])) cuoi[r.customerId] = r.date;
+    });
+    return (db.customers || []).map(c => ({c, no: custDebt(c), dv: dv[c.id] || 0, tra: tra[c.id] || 0, cuoi: cuoi[c.id] || ''}))
+      .filter(x => x.no > 0).sort((a, b) => b.no - a.no);
+  },
+  tong(){ return this.ds().reduce((s, x) => s + x.no, 0); },
+  /* Bảng dùng chung cho hộp thoại (Tổng quan) và thẻ trong trang Báo cáo */
+  bang(){
+    const ds = this.ds();
+    if (!ds.length) return '<div class="sub-line" style="padding:10px 4px">Không còn khách nào nợ. 🎉</div>';
+    const duocThu = Perm.can('thu');
+    /* Nút để CỘT ĐẦU: máy quầy màn hẹp, để cuối bảng thì phải kéo ngang mới thấy */
+    const nw = 'white-space:nowrap';
+    const dong = ds.map(x => `<tr data-tim="${h((x.c.code || '') + ' ' + (x.c.name || '') + ' ' + (x.c.phone || '')).toLowerCase()}">
+      <td style="${nw}">${duocThu ? `<button class="btn small primary" onclick="CongNo.traDu('${x.c.id}')">Trả đủ</button> ` : ''}<button class="btn small" onclick="CongNo.moHoSo('${x.c.id}')">Hồ sơ</button></td>
+      <td><b>${h(x.c.name || '')}</b><br><span class="sub-line num">${h(x.c.code || '')}${x.c.phone ? ' · ' + h(x.c.phone) : ''}</span></td>
+      <td class="r num" style="${nw};font-weight:700;color:var(--danger)">${money(x.no)}</td>
+      <td class="r num" style="${nw}">${money(x.tra)}</td>
+      <td class="r num" style="${nw}">${money(x.dv)}</td>
+      <td class="num" style="${nw}">${x.cuoi ? fmtD(x.cuoi) : '—'}</td></tr>`).join('');
+    return `<div style="margin:0 0 10px"><input type="search" placeholder="Tìm theo tên, mã khách, số điện thoại…"
+        oninput="CongNo.loc(this)" style="width:100%;max-width:360px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink)"></div>
+      <div class="tbl-wrap"><table style="min-width:620px"><thead><tr><th></th><th>Khách hàng</th>
+        <th class="r">Còn nợ</th><th class="r">Đã trả</th><th class="r">Tổng dịch vụ</th><th>Lần trả gần nhất</th></tr></thead>
+      <tbody>${dong}
+        <tr data-tong="1"><td></td><td style="font-weight:700">Tổng · ${ds.length} khách</td>
+          <td class="r num" style="${nw};font-weight:700">${money(ds.reduce((s, x) => s + x.no, 0))}</td><td colspan="3"></td></tr></tbody></table></div>`;
+  },
+  loc(inp){
+    const q = (inp.value || '').trim().toLowerCase();
+    const tb = inp.closest('div').parentNode.querySelector('tbody'); if (!tb) return;
+    tb.querySelectorAll('tr[data-tim]').forEach(tr => { tr.style.display = !q || tr.dataset.tim.includes(q) ? '' : 'none'; });
+  },
+  xem(){
+    App.modal('Khách đang nợ', `<div class="combo-hint" style="margin-bottom:10px">Khách đã trả rồi mà vẫn nằm ở đây thì bấm
+      <b>Trả đủ</b>. Số nợ = tổng dịch vụ đã chốt − tiền đã thu.</div>${this.bang()}`);
+  },
+  moHoSo(cid){ App.chonKhach(cid); App.closeModal(); App.go('treatment'); },
+  traDu(cid){
+    if (!Perm.can('thu')) { App.toast('Bạn không có quyền thu tiền'); return; }
+    const c = custById(cid), no = custDebt(c);
+    if (!c || !no) { App.toast('Khách này không còn nợ'); App.render(); return; }
+    App.modal('Trả đủ — ' + c.name, `
+      <div class="note-block" style="margin-bottom:12px">Sổ đang ghi <b>${h(c.name)}</b> còn nợ
+        <b style="color:var(--danger)">${money(no)}</b>. Khách trả theo cách nào?</div>
+      <div class="card" style="margin-bottom:12px"><div class="card-b">
+        <b>1. Khách đang trả tiền bây giờ</b>
+        <div class="sub-line" style="margin:4px 0 8px">Lập phiếu thu như thường — tiền vào doanh thu hôm nay, in phiếu cho khách.</div>
+        <button class="btn primary" onclick="CongNo.thuNgay('${c.id}')">Lập phiếu thu ${money(no)}</button></div></div>
+      <div class="card"><div class="card-b">
+        <b>2. Khách đã trả trước đây, sổ ghi sót</b>
+        <div class="sub-line" style="margin:4px 0 8px">Không lập phiếu thu (tiền đã thu rồi, lập nữa là doanh thu đếm hai lần).
+          Phần mềm ghi một dòng <b>Điều chỉnh công nợ</b> −${money(no)} để xoá nợ, có lưu vết người làm.</div>
+        <form class="form-grid" onsubmit="CongNo.luu(event,'${c.id}')">
+          <div class="f"><label>Khách đã trả ngày</label><input type="date" name="date" value="${todayISO()}" max="${todayISO()}" required></div>
+          <div class="f full"><label>Lý do / trả cho ai, bằng gì</label>
+            <input name="lyDo" required minlength="5" placeholder="Vd: Trả đủ tiền mặt 15/11 cho BS Mến, sổ chưa nhập"></div>
+          <div class="form-actions full"><button type="button" class="btn" onclick="CongNo.xem()">Quay lại</button>
+            <button class="btn primary">Xác nhận đã trả đủ</button></div>
+        </form></div></div>`);
+  },
+  thuNgay(cid){ App.chonKhach(cid); App.closeModal(); Treat.payForm(); },
+  luu(ev, cid){
+    ev.preventDefault();
+    if (!Perm.can('thu')) { App.toast('Bạn không có quyền thu tiền'); return; }
+    const c = custById(cid), no = custDebt(c);
+    if (!c || !no) { App.closeModal(); App.toast('Khách này không còn nợ'); return; }
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    const lyDo = String(d.lyDo || '').trim();
+    if (lyDo.length < 5) { App.toast('Ghi rõ lý do — khách trả khi nào, cho ai'); return; }
+    let ngay = d.date || todayISO(); if (ngay > todayISO()) ngay = todayISO();
+    const me = Att.myStaff();
+    db.treatments.push({id: 'dcno-' + uid(), customerId: c.id, serviceId: '', name: 'Điều chỉnh công nợ — khách đã trả đủ',
+      group: 'Khác', tooth: '', doctorId: '', price: -no, status: 'Hoàn tất', date: ngay,
+      ghiChu: lyDo, lapBoi: me ? me.id : '', lapLuc: new Date().toISOString()});
+    save(); App.toast('Đã xoá nợ ' + money(no) + ' của ' + c.name + ' ✓');
+    App.render(); this.xem();
+  },
+};
+
 const Rep = {
   /* type và ba ô ngày là CHUỖI, mấy ô còn lại là số — num() một cái ngày thì ra NaN
      và cả màn báo cáo trắng bệch. */
@@ -11362,8 +11461,11 @@ SCREENS.reports = () => {
     <div class="card kpi"><div class="k-label">Tổng doanh thu (${label})</div><div class="k-value num">${money(total)}</div><div class="k-note">${recsCo.length} phiếu thu${soHuy ? " · <span class=\"down\">" + soHuy + " phiếu đã hủy, không tính</span>" : ""}</div></div>
     <div class="card kpi"><div class="k-label">HĐĐT đã phát hành</div><div class="k-value num">${invCount}/${recsCo.length}</div><div class="k-note">${recsCo.length-invCount} phiếu chưa xuất hóa đơn</div></div>
     <div class="card kpi"><div class="k-label">Khách đến (${label})</div><div class="k-value num">${khKy.size}</div><div class="k-note">${luotKhach} lượt · <b>${newCust}</b> khách mới</div></div>
-    <div class="card kpi"><div class="k-label">Công nợ hiện tại</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">giá trị kho: ${money(invValue)}</div></div>
+    <div class="card kpi" style="cursor:pointer" onclick="document.getElementById('theCongNo').scrollIntoView({behavior:'smooth'})" title="Xem ai đang nợ"><div class="k-label">Công nợ hiện tại</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">${CongNo.ds().length} khách · <u>xem danh sách</u> · kho ${money(invValue)}</div></div>
   </div>
+  <div class="card" id="theCongNo"><div class="card-h"><h2>Khách đang nợ</h2>
+    <span class="hint">tính đến hôm nay, không theo kỳ báo cáo · khách đã trả mà còn ghi nợ thì bấm Trả đủ</span></div>
+    <div class="card-b">${CongNo.bang()}</div></div>
   <div class="grid-2">
     <div class="col">
       <div class="card"><div class="card-h"><h2>Doanh thu theo nhóm dịch vụ</h2></div>

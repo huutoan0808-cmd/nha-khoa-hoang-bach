@@ -160,3 +160,15 @@ Kiểm: bảng *Hôm nay* bỏ hẳn người đã nghỉ (họ bị khóa đăn
 chấm công được nữa, để lại chỉ là mấy dòng "chưa chấm công" vô nghĩa); bảng *Tổng hợp
 tháng* **giữ** người đã nghỉ mà tháng đó còn đi làm, có nhãn "đã nghỉ", và bỏ người đã
 nghỉ không đi ngày nào; ô chọn người chấm công tay chỉ liệt kê người đang làm.
+
+## cong-no-tra-du.js
+
+Danh sách **Khách đang nợ** và nút **Trả đủ** (v243). Báo cáo trước đó chỉ có một con
+số tổng công nợ, không biết ai nợ; và có khách đã trả rồi mà sổ vẫn ghi nợ, lễ tân
+không gỡ được.
+
+Kiểm: chỉ liệt kê người còn nợ, nợ nhiều lên đầu; phiếu **đã hủy** và phiếu **sổ cũ**
+không trừ nợ; báo giá không thành nợ. Bấm Trả đủ theo đường "khách đã trả trước đây"
+thì khách **hết nợ thật** nhưng **không sinh phiếu thu nào** — tổng thu giữ nguyên, vì
+tiền đó đã thu rồi, lập phiếu nữa là doanh thu đếm hai lần. Thiếu lý do thì không ghi;
+bấm lần hai không đẻ thêm dòng; ngày tương lai bị kéo về hôm nay.
