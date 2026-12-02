@@ -7826,6 +7826,30 @@ const Att = {
   },
 
   /* Sửa tay một dòng công */
+  /* ---------- Công tác ở chi nhánh kia ----------
+     Hôm nào nhân viên sang làm ở chi nhánh bên kia thì họ không quét được mã QR của
+     phòng khám này, và nếu có chấm thì mạng lại là "ngoài phòng khám" — nhìn vào
+     tưởng trốn việc. Lễ tân bấm một nút đánh dấu, ngày đó tính là đi làm bình thường.
+
+     Lưu cờ trên chính dòng chấm công của ngày đó; chưa có dòng nào thì tạo luôn, vì
+     người đang ở chi nhánh kia thì không có gì để tạo nó cả. */
+  congTacKia(staffId, date){
+    if (!db.attLog) db.attLog = [];
+    let log = this.logOf(staffId, date);
+    const ten = typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia';
+    if (log && log.coSoKia) {
+      if (!confirm('Bỏ đánh dấu công tác ' + ten + ' của ' + (staffById(staffId)||{}).name
+                 + ' ngày ' + fmtD(date) + '?')) return;
+      delete log.coSoKia; log._up = Date.now();
+      save(); App.render(); App.toast('Đã bỏ đánh dấu');
+      return;
+    }
+    if (!log) { log = {id: uid(), staffId, date, net: 'unknown', viaQR: false}; db.attLog.push(log); }
+    log.coSoKia = 1; log._up = Date.now();
+    save(); App.render();
+    App.toast('Đã đánh dấu ' + (staffById(staffId)||{}).name + ' công tác ' + ten + ' ngày ' + fmtD(date) + ' ✓');
+  },
+
   editForm(staffId, date){
     const log = this.logOf(staffId, date) || {inAt:'', outAt:''};
     const st = staffById(staffId);
@@ -7833,6 +7857,8 @@ const Att = {
     <form class="form-grid" onsubmit="Att.editSave(event,'${staffId}','${date}')">
       <div class="f"><label>Giờ vào</label><input type="time" name="inAt" value="${h(log.inAt||'')}"></div>
       <div class="f"><label>Giờ ra</label><input type="time" name="outAt" value="${h(log.outAt||'')}"></div>
+      <div class="check-row full"><label><input type="checkbox" name="coSoKia"${log.coSoKia?' checked':''}>
+        Hôm này làm ở <b>${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia')}</b></label></div>
       <div class="f full"><label>Ghi chú</label><input name="note" value="${h(log.note||'')}" placeholder="Vd: xin về sớm, đi công tác…"></div>
       <div class="form-actions full">
         ${this.logOf(staffId,date)?`<button type="button" class="btn danger" onclick="Att.del('${staffId}','${date}')">Xóa dòng công</button><span class="spacer"></span>`:''}
@@ -7846,6 +7872,8 @@ const Att = {
     let log = this.logOf(staffId, date);
     if (!log) { log = {id:uid(), staffId, date, net:'unknown', viaQR:false}; db.attLog.push(log); }
     Object.assign(log, {inAt:d.inAt, outAt:d.outAt, note:d.note});
+    if (d.coSoKia) log.coSoKia = 1; else delete log.coSoKia;
+    log._up = Date.now();
     save(); App.closeModal(); App.render(); App.toast('Đã lưu công ✓');
   },
   del(staffId, date){
@@ -7857,18 +7885,21 @@ const Att = {
   /* Tổng hợp tháng từ nhật ký quét — dùng cho bảng lương */
   summary(staffId, month){
     const logs = (db.attLog||[]).filter(x => x.staffId===staffId && monthOf(x.date)===month);
-    let days = 0, late = 0, outside = 0, phut = 0, cong = 0, veTrua = 0, som = 0, phutTre = 0;
+    let days = 0, late = 0, outside = 0, phut = 0, cong = 0, veTrua = 0, som = 0, phutTre = 0, kia = 0;
     logs.forEach(l => {
       if (!l.inAt) return;
       days++;
-      if (l.net === 'outside') outside++;
+      /* Ngày đã đánh dấu công tác chi nhánh kia thì mạng lạ là chuyện đương nhiên,
+         đừng đếm vào cột cảnh báo "ngoài mạng phòng khám". */
+      if (l.net === 'outside' && !l.coSoKia) outside++;
+      if (l.coSoKia) kia++;
       const t = Att.tinh(l);
       phut += t.phut; cong += t.cong;
       if (t.tre) { late++; phutTre += t.tre; }
       if (t.som) som++;
       if (t.veTrua) veTrua++;
     });
-    return {days, late, outside, logs, phut, cong, veTrua, som, phutTre};
+    return {days, late, outside, logs, phut, cong, veTrua, som, phutTre, kia};
   },
   /* ---------- Link mời: nhân viên bấm vào là máy tự cấu hình ---------- */
   inviteUrl(){
@@ -9879,7 +9910,11 @@ SCREENS.hr = () => {
 
   if (tab === 'attendance') {
     const T = todayISO();
-    const netPill = n => n==='clinic' ? '<span class="pill ok">Tại phòng khám</span>'
+    const TEN_KIA = typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia';
+    /* Đã đánh dấu công tác chi nhánh kia thì KHÔNG báo đỏ "ngoài mạng phòng khám" nữa
+       — mạng lạ là đương nhiên, báo đỏ chỉ làm người xem tưởng có chuyện. */
+    const netPill = (n, kia) => kia ? `<span class="pill info">Công tác ${h(TEN_KIA)}</span>`
+      : n==='clinic' ? '<span class="pill ok">Tại phòng khám</span>'
       : n==='outside' ? '<span class="pill danger">Ngoài mạng phòng khám</span>' : '<span class="pill mutedp">Chưa rõ mạng</span>';
     /* Người đã nghỉ việc thì không bao giờ chấm công hôm nay được nữa (đăng nhập đã
        bị khóa), để trong bảng chỉ tổ dài thêm mấy dòng "chưa chấm công" vô nghĩa. */
@@ -9896,8 +9931,12 @@ SCREENS.hr = () => {
         <td class="num">${l&&l.inAt ? h(l.inAt) : '—'}</td>
         <td class="num">${l&&l.outAt ? h(l.outAt) : '—'}</td>
         <td class="num">${l&&l.inAt ? gioPhut(t.phut) : '—'}<br><span class="sub-line">${t.buoi.join(' + ')||''}</span></td>
-        <td>${l ? (netPill(l.net) + (nhan ? '<br>' + nhan : '')) : '<span class="sub-line">chưa chấm công</span>'}</td>
+        <td>${(l && l.coSoKia) ? netPill(l && l.net, 1)
+              : l ? (netPill(l.net) + (nhan ? '<br>' + nhan : ''))
+              : '<span class="sub-line">chưa chấm công</span>'}</td>
         <td style="white-space:nowrap">
+          <button class="btn small${(l && l.coSoKia) ? ' primary' : ''}" onclick="Att.congTacKia('${st.id}','${T}')"
+            title="Hôm nay bạn này làm ở ${h(TEN_KIA)}">${(l && l.coSoKia) ? '✓ ' : ''}${h(TEN_KIA)}</button>
           <button class="btn small" onclick="Att.showCard('${st.id}')">Mã QR</button>
           <button class="btn small" onclick="Att.editForm('${st.id}','${T}')">Sửa</button></td></tr>`;
     }).join('');
@@ -9914,6 +9953,7 @@ SCREENS.hr = () => {
         <td class="r num" ${s.late?'style="color:var(--warn);font-weight:700"':''}>${s.late?s.late+' ('+gioPhut(s.phutTre)+')':'0'}</td>
         <td class="r num" ${s.som?'style="color:var(--warn)"':''}>${s.som}</td>
         <td class="r num">${s.veTrua}</td>
+        <td class="r num">${s.kia || ''}</td>
         <td class="r num" ${s.outside?'style="color:var(--danger);font-weight:700"':''}>${s.outside}</td></tr>`;
     }).join('');
     body = `
@@ -9933,8 +9973,12 @@ SCREENS.hr = () => {
         <tbody>${today}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Tổng hợp tháng ${M.slice(5)}/${M.slice(0,4)}</h2><span class="hint">tự cộng từ nhật ký quét mã</span></div>
       <div class="tbl-wrap"><table style="min-width:760px">
-        <thead><tr><th>Nhân viên</th><th class="r">Số công</th><th class="r">Tổng giờ</th><th class="r">Ngày có mặt</th><th class="r">Đi trễ</th><th class="r">Về sớm</th><th class="r">Về trưa</th><th class="r">Chấm ngoài PK</th></tr></thead>
+        <thead><tr><th>Nhân viên</th><th class="r">Số công</th><th class="r">Tổng giờ</th><th class="r">Ngày có mặt</th><th class="r">Đi trễ</th><th class="r">Về sớm</th><th class="r">Về trưa</th><th class="r">Công tác ${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'CN kia')}</th><th class="r">Chấm ngoài PK</th></tr></thead>
         <tbody>${sum}</tbody></table></div></div>
+    <div class="note-block" style="margin-top:12px">Hôm nào nhân viên sang làm ở <b>${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia')}</b>
+      thì lễ tân bấm nút tên chi nhánh đó ở dòng của bạn ấy. Ngày đó tính là đi làm bình thường và
+      <b>không bị báo đỏ "ngoài mạng phòng khám"</b> — người ở chi nhánh kia thì mạng lạ là đương nhiên.
+      Bấm lại lần nữa là bỏ đánh dấu.</div>
     <div class="note-block" style="margin-top:12px">Một ngày đủ ca hôm nay = <b>${gioPhut(Att.phutChuan(todayISO()))}</b> (${h(Att.moTaCa(todayISO()))}) = <b>1 công</b>.
       Giờ nghỉ trưa không tính công, nên <b>ai ở lại buổi trưa và ai về rồi quay lại đều ra cùng số giờ</b> — chỉ cần chấm vào lúc đến và chấm ra lúc về hẳn.
       Ai về trưa không quay lại thì chỉ được công buổi sáng.</div>`;

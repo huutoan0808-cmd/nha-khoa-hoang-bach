@@ -172,3 +172,15 @@ không trừ nợ; báo giá không thành nợ. Bấm Trả đủ theo đườn
 thì khách **hết nợ thật** nhưng **không sinh phiếu thu nào** — tổng thu giữ nguyên, vì
 tiền đó đã thu rồi, lập phiếu nữa là doanh thu đếm hai lần. Thiếu lý do thì không ghi;
 bấm lần hai không đẻ thêm dòng; ngày tương lai bị kéo về hôm nay.
+## cong-tac-chi-nhanh.js
+
+Nút **công tác chi nhánh kia** trong bảng chấm công, cho lễ tân bấm.
+
+Người sang làm ở chi nhánh kia không quét được mã QR của phòng khám này; có chấm thì
+mạng lại là "ngoài phòng khám" — nhìn vào tưởng trốn việc.
+
+Kiểm: lễ tân xem được tab Chấm công và thấy nút; đánh dấu khi **chưa có dòng chấm
+công nào** thì tự tạo dòng (người đang ở chi nhánh kia không có gì để tạo nó); bấm lại
+là bỏ, và **chỉ hỏi xác nhận khi bỏ** chứ đánh dấu thì không hỏi; sau khi đánh dấu thì
+hết báo đỏ "ngoài mạng phòng khám" nhưng **vẫn tính là ngày có mặt và vẫn tính công**;
+tên chi nhánh đổi theo app đang chạy (Thời Đại ↔ Gò Quao).
