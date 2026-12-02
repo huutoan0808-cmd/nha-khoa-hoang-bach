@@ -53,7 +53,8 @@ kiem('KHONG lam phien quan ly', tb().length===0, tb().length+' thong bao');
 console.log('\n--- 2. Cham cong tu MANG LA ---');
 nen(); ctx.__IP='9.9.9.9';
 await Att.record('nv', true);
-kiem('>>> VAN ghi lai gio', log().length===1 && !!log()[0].inAt, 'chan la ca phong khong cham duoc');
+/* v247: không chặn, nhưng giờ nằm chờ quản lý duyệt (log.cho), chưa vào inAt */
+kiem('>>> VAN ghi lai gio (cho duyet)', log().length===1 && (log()[0].cho||[]).some(c=>c.loai==='vao'), 'chan la ca phong khong cham duoc');
 kiem('danh dau net = outside', log()[0].net==='outside', log()[0].net);
 kiem('hien hop "Cham cong khong hop le"', /không hợp lệ/i.test(ctx.__TIEUDE||''), ctx.__TIEUDE);
 kiem('hop noi ro ten va gio', /Nhan Vien/.test(ctx.__HTML||'') && /không phải từ mạng của phòng khám/.test(ctx.__HTML||''));
@@ -63,7 +64,7 @@ kiem('thong bao noi ro ai, gio nao', /Nhan Vien/.test(tb()[0].noiDung) && /KHÔN
 
 console.log('\n--- 3. Quet lan hai (ra ca) khong bao lai ---');
 await Att.record('nv', true);
-kiem('da ghi gio ra', !!log()[0].outAt);
+kiem('da ghi gio ra (cho duyet)', (log()[0].cho||[]).some(c=>c.loai==='ra'));
 kiem('>>> VAN chi MOT thong bao', tb().length===1, tb().length+' thong bao');
 
 console.log('\n--- 4. Da danh dau cong tac chi nhanh kia thi KHONG bao ---');
