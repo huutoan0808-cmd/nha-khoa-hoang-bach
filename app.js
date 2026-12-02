@@ -1445,6 +1445,9 @@ SCREENS.dashboard = () => {
     <button class="btn primary" onclick="Cal.form()">${IC.plus} Lịch hẹn mới</button>
     <div class="sub">${WEEKD[new Date().getDay()]}, ${fmtD(T)} · ${apptToday.length} lịch hẹn hôm nay</div></div>
   ${Att.myCardHTML()}
+  ${Nghi.laQL() && Att.tatCaCho().length ? `<div class="note-block warn-block mb" style="cursor:pointer"
+    onclick="App.state.hrTab='attendance';App.go('hr')"><b>${Att.tatCaCho().length} giờ chấm công ngoài mạng phòng khám</b>
+    đang chờ duyệt — bấm để xem (chưa duyệt thì chưa tính công).</div>` : ''}
   ${Perm.chuaAiCoEmail() && !Perm.offline() ? `
   <div class="card mb" style="border-left:4px solid var(--warn)">
     <div class="card-b">
@@ -7557,6 +7560,63 @@ const Att = {
     return r;
   },
 
+  /* ---------- Chấm ngoài mạng: chờ quản lý duyệt (v247) ---------- */
+  canDuyet(net){ return !!(db.clinic && (db.clinic.wifiIp || '').trim()) && net !== 'clinic'; },
+  choCua(log, loai){ return ((log && log.cho) || []).find(x => x.loai === loai) || null; },
+  daVao(log){ return !!(log && (log.inAt || this.choCua(log, 'vao'))); },
+  daRa(log){ return !!(log && (log.outAt || this.choCua(log, 'ra'))); },
+  /* Giờ để hiện cho người xem: giờ đã duyệt, kèm giờ đang chờ nếu có */
+  gioHien(log, loai){
+    const da = log ? (loai === 'vao' ? log.inAt : log.outAt) : '';
+    const c = this.choCua(log, loai);
+    return (da ? h(da) : (c ? '' : '—'))
+      + (c ? (da ? ' ' : '') + '<span class="pill warn" title="Chấm ngoài mạng phòng khám">' + h(c.gio) + ' chờ duyệt</span>' : '');
+  },
+  tatCaCho(){
+    const ra = [];
+    (db.attLog || []).forEach(l => (l.cho || []).forEach(c => ra.push({l, c})));
+    return ra.sort((a, b) => (a.l.date + a.c.gio < b.l.date + b.c.gio ? 1 : -1));
+  },
+  async duyet(staffId, date, loai, ok){
+    if (!Nghi.laQL()) { App.toast('Chỉ quản lý mới duyệt được'); return; }
+    const log = this.logOf(staffId, date), c = this.choCua(log, loai);
+    if (!c) return;
+    const ten = (staffById(staffId) || {}).name || '';
+    const viec = (loai === 'vao' ? 'giờ vào ' : 'giờ ra ') + c.gio;
+    if (!ok && !confirm('Không duyệt ' + viec + ' ngày ' + fmtD(date) + ' của ' + ten + '?'
+      + (loai === 'ra' && !log.outAt ? '\n\nNgày này sẽ chưa có giờ ra, cần bấm Sửa để nhập giờ đúng.' : ''))) return;
+    if (ok) { if (loai === 'vao') log.inAt = c.gio; else { log.outAt = c.gio; log.netOut = c.net; } }
+    const nguoi = (Att.myStaff() || {}).name || Cloud.who() || 'quản lý';
+    log.note = ((log.note ? log.note + ' · ' : '') + (ok ? 'Duyệt ' : 'Không duyệt ') + viec
+      + ' (chấm ngoài mạng) — ' + nguoi).slice(0, 500);
+    log.cho = log.cho.filter(x => x !== c);
+    if (!log.cho.length) delete log.cho;
+    if (typeof CV !== 'undefined') CV.bao(staffId, 'nghi', 'Chấm công ' + viec + ' ngày ' + fmtD(date)
+      + (ok ? ' đã được DUYỆT.' : ' KHÔNG được duyệt.'));
+    save(); App.render(); App.toast(ok ? 'Đã duyệt ✓' : 'Đã bỏ giờ chấm ngoài mạng');
+    if (Cloud.configured() && Cloud.loggedIn()) {
+      try { await Cloud.pushAtt([log]); } catch(e){ App.toast('Đã lưu trên máy, chưa gửi lên đám mây được'); }
+    }
+  },
+  choDuyetHTML(){
+    if (!Nghi.laQL()) return '';
+    const ds = this.tatCaCho();
+    if (!ds.length) return '';
+    return `<div class="card mb" id="theChoDuyetCong"><div class="card-h"><h2>Chấm công chờ duyệt (${ds.length})</h2>
+      <span class="hint">chấm bằng 5G / mạng ngoài phòng khám — chưa tính công cho tới khi duyệt</span></div>
+      <div class="tbl-wrap"><table style="min-width:620px">
+      <thead><tr><th></th><th>Nhân viên</th><th>Ngày</th><th>Loại</th><th>Giờ chấm</th><th>Mạng</th></tr></thead><tbody>
+      ${ds.map(({l, c}) => `<tr>
+        <td style="white-space:nowrap"><button class="btn small primary" onclick="Att.duyet('${l.staffId}','${l.date}','${c.loai}',true)">Duyệt</button>
+          <button class="btn small" onclick="Att.duyet('${l.staffId}','${l.date}','${c.loai}',false)">Không duyệt</button></td>
+        <td><b>${h((staffById(l.staffId) || {}).name || '—')}</b></td>
+        <td class="num">${fmtD(l.date)}</td>
+        <td>${c.loai === 'vao' ? 'Vào ca' : (l.outAt ? 'Cập nhật giờ ra (đang là ' + h(l.outAt) + ')' : 'Ra ca')}</td>
+        <td class="num"><b>${h(c.gio)}</b></td>
+        <td>${c.net === 'outside' ? '<span class="pill danger">Ngoài mạng phòng khám</span>' : '<span class="pill mutedp">Không xác định được mạng</span>'}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  },
+
   /* Quét được mã → vào ca, quét lần nữa → ra ca */
   async record(staffId, viaQR){
     const st = staffById(staffId);
@@ -7565,22 +7625,37 @@ const Att = {
     const date = todayISO(), t = nowHM();
     let log = this.logOf(staffId, date);
     const net = await this.checkNetwork();
+    /* Chấm ngoài wifi phòng khám (5G, wifi nhà…) thì KHÔNG ghi thẳng vào giờ công: giờ đó
+       nằm chờ trong log.cho tới khi quản lý duyệt. Trước v247 app chỉ gắn nhãn "ngoài mạng"
+       rồi vẫn tính công, còn bấm "Cập nhật giờ ra" thì không kiểm mạng gì cả — ở nhà bấm
+       bằng 5G vẫn được tính tới giờ đó.
+       Không hỏi được IP (mạng chập chờn, tắt mạng) cũng phải chờ duyệt, kẻo tắt mạng là lách.
+       Chưa đặt IP phòng khám thì không có gì để đối chiếu, giữ như cũ. */
+    /* Ngày lễ tân đã đánh dấu công tác chi nhánh kia thì mạng lạ là đương nhiên: ghi thẳng */
+    const choDuyet = this.canDuyet(net) && !(log && log.coSoKia);
+    const ghiCho = loai => {
+      log.cho = (log.cho || []).filter(x => x.loai !== loai);
+      log.cho.push({loai, gio: t, net, luc: new Date().toISOString()});
+    };
+    const duoi = choDuyet ? ' — ngoài mạng phòng khám, chờ quản lý duyệt' : '';
     if (!log) {
-      log = {id:uid(), staffId, date, inAt:t, outAt:'', net, viaQR:!!viaQR};
+      log = {id:uid(), staffId, date, inAt: choDuyet ? '' : t, outAt:'', net, viaQR:!!viaQR};
       db.attLog.push(log);
-      App.toast(st.name + ' — vào ca ' + t);
-    } else if (!log.outAt) {
-      log.outAt = t; log.netOut = net;
-      App.toast(st.name + ' — ra ca ' + t);
+      if (choDuyet) ghiCho('vao');
+      App.toast(st.name + ' — vào ca ' + t + duoi);
+    } else if (!this.daRa(log)) {
+      if (choDuyet) ghiCho('ra'); else { log.outAt = t; log.netOut = net; }
+      App.toast(st.name + ' — ra ca ' + t + duoi);
     } else {
-      log.outAt = t;
-      App.toast(st.name + ' — cập nhật giờ ra ' + t);
+      if (choDuyet) ghiCho('ra');
+      else { log.outAt = t; log.netOut = net; log.cho = (log.cho || []).filter(x => x.loai !== 'ra'); }
+      App.toast(st.name + ' — cập nhật giờ ra ' + t + duoi);
     }
-    /* Chấm công từ mạng lạ: VẪN GHI LẠI, nhưng nói thẳng là không hợp lệ và báo cho
-       quản lý. Chặn không cho chấm thì hôm mạng phòng khám trục trặc là cả phòng
-       không ai chấm được, rồi lại ghi tay — mất dấu còn tệ hơn. Ghi rồi báo thì vẫn
-       có bằng chứng và quản lý biết mà hỏi. */
-    if (net === 'outside' && !log.coSoKia) this.baoNgoaiMang(st, log, t);
+    /* Chấm công từ mạng lạ: không chặn (hôm mạng phòng khám trục trặc thì cả phòng
+       không ai chấm được), nhưng nói thẳng là không hợp lệ, báo quản lý, và giờ đó
+       chờ quản lý duyệt mới tính công (v247). */
+    if (choDuyet) this.baoNgoaiMang(st, log, t);
+    if (log.cho && !log.cho.length) delete log.cho;
     save(); App.render();
     if (Cloud.configured() && Cloud.loggedIn()) {
       try { await Cloud.pushAtt([log]); } catch(e){ App.toast('Đã lưu trên máy, chưa gửi lên đám mây được'); }
@@ -7626,14 +7701,14 @@ const Att = {
     if (!st) return '';
     const T = todayISO(), l = this.logOf(st.id, T);
     const t = this.tinh(l);
-    const nut = !l ? 'Chấm công vào ca' : (!l.outAt ? 'Chấm công ra ca' : 'Cập nhật giờ ra');
+    const nut = !this.daVao(l) ? 'Chấm công vào ca' : (!this.daRa(l) ? 'Chấm công ra ca' : 'Cập nhật giờ ra');
     return `<div class="card mb"><div class="card-b" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
       <div style="flex:1;min-width:180px">
         <div class="sub-line">Chấm công hôm nay · ${h(st.name)} · ${h(this.moTaCa(todayISO()))}</div>
         <div style="display:flex;gap:18px;margin-top:4px;flex-wrap:wrap;align-items:center">
-          <div><span class="sub-line">Vào</span> <b class="num" style="font-size:16px">${l&&l.inAt?h(l.inAt):'—'}</b>
+          <div><span class="sub-line">Vào</span> <b class="num" style="font-size:16px">${this.gioHien(l,'vao')}</b>
             ${t.tre?'<span class="pill warn">trễ '+gioPhut(t.tre)+'</span>':''}</div>
-          <div><span class="sub-line">Ra</span> <b class="num" style="font-size:16px">${l&&l.outAt?h(l.outAt):'—'}</b>
+          <div><span class="sub-line">Ra</span> <b class="num" style="font-size:16px">${this.gioHien(l,'ra')}</b>
             ${t.veTrua?'<span class="pill mutedp">về trưa</span>':''}${t.som?'<span class="pill warn">về sớm '+gioPhut(t.som)+'</span>':''}</div>
           ${l&&l.inAt?`<div><span class="sub-line">Làm được</span> <b class="num" style="font-size:16px">${gioPhut(t.phut)}</b>
             ${t.dangLam?'<span class="pill info">đang tính</span>':''}</div>`:''}
@@ -7688,19 +7763,20 @@ const Att = {
             <button class="btn" onclick="Att.logout()">Đăng xuất</button></div>`;
       } else {
         const l = this.logOf(st.id, T);
-        const next = !l ? 'Chấm công vào ca' : (!l.outAt ? 'Chấm công ra ca' : 'Cập nhật giờ ra');
+        const next = !this.daVao(l) ? 'Chấm công vào ca' : (!this.daRa(l) ? 'Chấm công ra ca' : 'Cập nhật giờ ra');
         body = `
           <div class="card mb"><div class="card-b" style="text-align:center">
             <div class="avatar" style="width:56px;height:56px;font-size:20px;margin:0 auto 8px">${h(st.name.split(' ').slice(-1)[0].slice(0,2))}</div>
             <div style="font-size:17px;font-weight:700">${h(st.name)}</div>
             <div class="sub-line">${h(st.role)} · ${fmtD(T)}</div>
             <div style="margin-top:12px;display:flex;gap:18px;justify-content:center">
-              <div><div class="sub-line">Giờ vào</div><div class="num" style="font-size:20px;font-weight:700">${l&&l.inAt?l.inAt:'—'}</div></div>
-              <div><div class="sub-line">Giờ ra</div><div class="num" style="font-size:20px;font-weight:700">${l&&l.outAt?l.outAt:'—'}</div></div>
+              <div><div class="sub-line">Giờ vào</div><div class="num" style="font-size:20px;font-weight:700">${Att.gioHien(l,'vao')}</div></div>
+              <div><div class="sub-line">Giờ ra</div><div class="num" style="font-size:20px;font-weight:700">${Att.gioHien(l,'ra')}</div></div>
               <div><div class="sub-line">Làm được</div><div class="num" style="font-size:20px;font-weight:700">${gioPhut(Att.tinh(l).phut)}</div></div>
             </div>
             <div class="sub-line" style="margin-top:8px">${h(Att.moTaCa(todayISO()))} · nghỉ trưa không tính công</div>
-            ${l&&l.net==='outside'?'<div class="pill danger" style="margin-top:10px">Chấm ngoài mạng phòng khám</div>':''}
+            ${l&&l.cho&&l.cho.length?'<div class="note-block warn-block" style="margin-top:10px">Có giờ chấm ngoài wifi phòng khám — chỉ tính công sau khi quản lý duyệt.</div>'
+              : (l&&l.net==='outside'?'<div class="pill danger" style="margin-top:10px">Chấm ngoài mạng phòng khám</div>':'')}
           </div></div>
           <button class="btn primary" style="width:100%;justify-content:center;padding:14px" onclick="Att.selfCheck('${st.id}')">${next}</button>
           <div class="form-actions" style="margin-top:14px">
@@ -7740,7 +7816,7 @@ const Att = {
       <div class="note-block" style="border-color:var(--danger)">
         <b>${h(st.name)}</b> vừa chấm công lúc <b>${h(gio)}</b> nhưng
         <b>không phải từ mạng của phòng khám</b>.<br><br>
-        Giờ vẫn được ghi lại và đánh dấu <b>ngoài mạng phòng khám</b>, quản lý đã nhận thông báo.
+        Giờ này <b>chờ quản lý duyệt</b>, chưa duyệt thì <b>chưa tính công</b>. Quản lý đã nhận thông báo.
       </div>
       <div class="combo-hint">Nếu hôm nay bạn làm ở <b>${h(kia)}</b> thì nhờ lễ tân vào
         <b>Nhân sự → Chấm công</b> bấm nút <b>${h(kia)}</b> ở dòng của bạn — ngày đó sẽ hết báo lỗi.<br>
@@ -7751,8 +7827,9 @@ const Att = {
     log.daBaoNgoai = 1;
     if (typeof CV !== 'undefined' && CV.baoQuanLy) {
       CV.baoQuanLy('chamcong', st.name + ' chấm công lúc ' + gio + ' ngày ' + fmtD(log.date)
-        + ' KHÔNG phải từ mạng phòng khám. Nếu hôm nay bạn ấy công tác ở ' + kia
-        + ' thì vào Nhân sự → Chấm công bấm nút "' + kia + '" cho dòng của bạn ấy.');
+        + ' KHÔNG phải từ mạng phòng khám — giờ này chờ duyệt, chưa tính công. Vào Nhân sự → Chấm công'
+        + ' để Duyệt / Không duyệt. Nếu hôm nay bạn ấy công tác ở ' + kia
+        + ' thì bấm thêm nút "' + kia + '" cho dòng của bạn ấy.');
     }
   },
 
@@ -7905,8 +7982,14 @@ const Att = {
     if (!db.attLog) db.attLog = [];
     let log = this.logOf(staffId, date);
     if (!log) { log = {id:uid(), staffId, date, net:'unknown', viaQR:false}; db.attLog.push(log); }
+    /* Quản lý tự gõ lại giờ nào thì giờ chấm ngoài mạng đang chờ của mục đó coi như đã xử lý */
+    const doiVao = (d.inAt || '') !== (log.inAt || ''), doiRa = (d.outAt || '') !== (log.outAt || '');
     Object.assign(log, {inAt:d.inAt, outAt:d.outAt, note:d.note});
     if (d.coSoKia) log.coSoKia = 1; else delete log.coSoKia;
+    if (log.cho) {
+      log.cho = log.cho.filter(x => !((x.loai === 'vao' && doiVao) || (x.loai === 'ra' && doiRa)));
+      if (!log.cho.length) delete log.cho;
+    }
     log._up = Date.now();
     save(); App.closeModal(); App.render(); App.toast('Đã lưu công ✓');
   },
@@ -8420,7 +8503,8 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       <div class="f"><label>Điện thoại phòng khám</label><input name="phone" value="${h(db.clinic.phone||'')}" placeholder="0986 262 242"></div>
       <div class="f"><label>Điện thoại thứ hai</label><input name="phone2" value="${h(db.clinic.phone2||'')}" placeholder="0707 262 242"></div>
       <div class="f full"><label>Địa chỉ mạng phòng khám</label><input name="wifiIp" value="${h(db.clinic.wifiIp||'')}" placeholder="chưa đặt"></div>
-      <div class="note-block full">Trình duyệt không đọc được tên wifi, nên phần mềm đối chiếu <b>địa chỉ mạng (IP)</b> của phòng khám thay thế: đứng ở phòng khám dùng wifi phòng khám thì IP trùng, chấm công ở nhà thì bị đánh dấu <b>ngoài mạng phòng khám</b>.
+      <div class="note-block full">Trình duyệt không đọc được tên wifi, nên phần mềm đối chiếu <b>địa chỉ mạng (IP)</b> của phòng khám thay thế: đứng ở phòng khám dùng wifi phòng khám thì IP trùng, chấm công ở nhà, bằng 5G hay khi không xác định được mạng thì giờ đó <b>chờ quản lý duyệt</b> (Nhân sự → Chấm công), chưa duyệt thì chưa tính công.
+        Nhà mạng đổi IP (thường sau khi khởi động lại modem) thì cả phòng khám sẽ thành "ngoài mạng": khi đó bấm lại nút bên dưới.
         Bấm nút bên dưới khi đang ngồi tại phòng khám và <b>đã nối wifi phòng khám</b> để ghi nhận.</div>
       <div class="form-actions full">
         <button type="button" class="btn" onclick="Att.saveClinicIp()">Lấy IP hiện tại làm mạng phòng khám</button>
@@ -9962,8 +10046,8 @@ SCREENS.hr = () => {
         t.dangLam? `<span class="pill info">đang làm</span>` : '',
       ].filter(Boolean).join(' ');
       return `<tr><td><b>${h(st.name)}</b><br><span class="sub-line">${h(st.role)}</span></td>
-        <td class="num">${l&&l.inAt ? h(l.inAt) : '—'}</td>
-        <td class="num">${l&&l.outAt ? h(l.outAt) : '—'}</td>
+        <td class="num">${Att.gioHien(l,'vao')}</td>
+        <td class="num">${Att.gioHien(l,'ra')}</td>
         <td class="num">${l&&l.inAt ? gioPhut(t.phut) : '—'}<br><span class="sub-line">${t.buoi.join(' + ')||''}</span></td>
         <td>${(l && l.coSoKia) ? netPill(l && l.net, 1)
               : l ? (netPill(l.net) + (nhan ? '<br>' + nhan : ''))
@@ -10001,6 +10085,7 @@ SCREENS.hr = () => {
       <span class="spacer"></span>
       <span class="sub-line">${h(Att.moTaTuan())}${db.clinic.wifiIp?' · mạng phòng khám đã đặt':' · chưa đặt mạng phòng khám'}</span>
     </div>
+    ${Att.choDuyetHTML()}
     <div class="card mb"><div class="card-h"><h2>Hôm nay — ${fmtD(T)}</h2><span class="hint">nhân viên quét mã QR ở quầy để ghi giờ vào / giờ ra</span></div>
       <div class="tbl-wrap"><table style="min-width:780px">
         <thead><tr><th>Nhân viên</th><th>Giờ vào</th><th>Giờ ra</th><th>Làm được</th><th>Ghi nhận</th><th></th></tr></thead>

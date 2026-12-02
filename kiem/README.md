@@ -211,3 +211,15 @@ vừa quét (hộp chứ không phải toast — toast trôi mất, người qu�
 đẩy thông báo cho quản lý; quét lần hai (ra ca) **không báo lại lần nữa**; ngày đã đánh
 dấu công tác chi nhánh kia thì không báo; và **chưa đặt địa chỉ mạng phòng khám thì
 không kết tội ai** — `net` là `unknown`, im lặng.
+
+## cham-ngoai-mang-cho-duyet.js — chấm công ngoài wifi phòng khám phải chờ duyệt (v247)
+
+Trước v247 app chỉ gắn nhãn "ngoài mạng" rồi vẫn tính công, còn nút **Cập nhật giờ ra**
+không kiểm mạng gì cả: về nhà bấm bằng 5G là được tính tới giờ đó.
+
+Kiểm: dùng wifi phòng khám thì ghi thẳng như cũ; 5G / mạng lạ / **không hỏi được IP**
+thì giờ đó nằm chờ, **chưa tính công**, giờ ra đã duyệt trước đó giữ nguyên; quản lý
+Duyệt thì mới vào công, Không duyệt thì bỏ, cả hai đều ghi vào ghi chú; trợ thủ không
+duyệt được; quản lý sửa tay giờ nào thì giờ chờ của mục đó coi như xong; chưa đặt IP
+phòng khám thì giữ như cũ. Đồng bộ: giờ chờ đi nhờ cột `ip` (dạng `cho:[...]`) nên
+không phải sửa bảng ở hai Supabase, kéo về vẫn còn nguyên.

@@ -141,7 +141,12 @@ const Cloud = {
       method: 'POST', headers: {Prefer: 'resolution=merge-duplicates'},
       body: rows.map(r => ({
         staff_id: r.staffId, date: r.date, in_at: r.inAt || null, out_at: r.outAt || null,
-        net: r.net || 'unknown', ip: r.ip || null, via_qr: !!r.viaQR, note: r.note || null,
+        /* Bảng attendance không có cột cho giờ chờ duyệt (v247). Cột ip xưa nay bỏ trống,
+           nên mượn nó chở danh sách chờ duyệt dạng "cho:[...]" — khỏi phải sửa bảng ở
+           cả hai Supabase. Bản app cũ đọc về rồi đẩy lên nguyên chuỗi nên không làm mất. */
+        net: r.net || 'unknown', via_qr: !!r.viaQR, note: r.note || null,
+        ip: (r.cho && r.cho.length) ? 'cho:' + JSON.stringify(r.cho)
+          : ((r.ip && !String(r.ip).startsWith('cho:')) ? r.ip : null),
         updated_at: new Date().toISOString(),
       })),
     });
@@ -149,10 +154,15 @@ const Cloud = {
   async pullAtt(fromDate){
     const q = fromDate ? '&date=gte.' + fromDate : '';
     const rows = await this.auth('/rest/v1/attendance?select=*' + q + '&order=date.desc') || [];
-    return rows.map(r => ({
-      id: r.id, staffId: r.staff_id, date: r.date, inAt: r.in_at || '', outAt: r.out_at || '',
-      net: r.net || 'unknown', ip: r.ip || '', viaQR: !!r.via_qr, note: r.note || '',
-    }));
+    return rows.map(r => {
+      const o = {id: r.id, staffId: r.staff_id, date: r.date, inAt: r.in_at || '', outAt: r.out_at || '',
+        net: r.net || 'unknown', ip: r.ip || '', viaQR: !!r.via_qr, note: r.note || ''};
+      if (String(o.ip).startsWith('cho:')) {
+        try { const c = JSON.parse(o.ip.slice(4)); if (Array.isArray(c) && c.length) o.cho = c; } catch(e){}
+        o.ip = '';
+      }
+      return o;
+    });
   },
 
   /* ---------- Cài đặt chung ---------- */
