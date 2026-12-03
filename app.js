@@ -10098,6 +10098,15 @@ const NV = {
       ['ghiChu','Ghi chú','area'],
     ]],
   ],
+  /* Nhân viên tự sửa được các ô này trong hồ sơ của chính mình (v251).
+     Công việc/hợp đồng/CCHN/ghi chú chỉ quản lý sửa; email đăng nhập không ai tự đổi. */
+  TU_SUA: ['gioiTinh','ngaySinh','cccd','ngayCap','noiCap','danToc','thuongTru','choO',
+    'sdt','zalo','lhKhan','lhKhanSdt','bhxh','mst','nganHang','stk','chuTK','chiNhanhNH'],
+  duocSua(id){
+    if (Perm.can('caidat')) return 'ql';
+    const me = Perm.me();
+    return me && me.id === id ? 'tu' : '';
+  },
   hs(st){ return st.hs || {}; },
   gt(st, k){ return k === '_email' ? (st.email || '') : (this.hs(st)[k] || ''); },
   hien(k, v){
@@ -10152,7 +10161,10 @@ const NV = {
     if (!ql) {
       const me = Perm.me();
       if (!me) return '<div class="card"><p class="sub-line">Tài khoản này chưa gắn với nhân viên nào nên chưa có thông tin để hiện.</p></div>';
-      return `<div class="note-block mb">Đây là thông tin của anh/chị lưu trong phòng khám. Có chỗ nào sai thì báo quản lý sửa.</div>
+      return `<div class="note-block mb" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span style="flex:1;min-width:200px">Đây là thông tin của anh/chị lưu trong phòng khám. Anh/chị tự điền, sửa được thông tin cá nhân,
+          liên hệ và tài khoản ngân hàng. Phần công việc, hợp đồng và email đăng nhập thì báo quản lý sửa.</span>
+          <button class="btn primary" onclick="NV.form('${me.id}')">Sửa thông tin của tôi</button></div>
         ${this.chiTiet(me)}`;
     }
     const ds = db.staff.filter(st => st.active !== false);
@@ -10179,9 +10191,14 @@ const NV = {
         <button class="btn primary" onclick="NV.form('${id}')">Sửa</button></div>`);
   },
   form(id){
-    if (!Perm.can('caidat')) { App.toast('Chỉ quản lý mới sửa được hồ sơ nhân viên'); return; }
+    const quyen = this.duocSua(id);
+    if (!quyen) { App.toast('Anh/chị chỉ sửa được hồ sơ của chính mình'); return; }
     const st = staffById(id); if (!st) return;
+    const tu = quyen === 'tu';
     const o = ([k, l, kieu, opts]) => {
+      if (tu && !this.TU_SUA.includes(k))
+        return `<div class="f${kieu === 'full' || kieu === 'area' ? ' full' : ''}"><label>${l} <span class="sub-line">· quản lý điền</span></label>
+          <div style="padding:8px 0">${this.hien(k, this.gt(st, k))}</div></div>`;
       const v = h(this.gt(st, k));
       const ten = `name="${k}"`;
       let inp;
@@ -10190,7 +10207,7 @@ const NV = {
       else inp = `<input ${ten} type="${kieu === 'date' ? 'date' : kieu === 'tel' ? 'tel' : kieu === 'email' ? 'email' : 'text'}" value="${v}"${k === 'stk' || k === 'cccd' ? ' inputmode="numeric"' : ''}>`;
       return `<div class="f${kieu === 'full' || kieu === 'area' ? ' full' : ''}"><label>${l}</label>${inp}</div>`;
     };
-    App.modal('Sửa thông tin — ' + st.name, `
+    App.modal((tu ? 'Thông tin của tôi — ' : 'Sửa thông tin — ') + st.name, `
     <form class="form-grid" onsubmit="NV.luu(event,'${id}')">
       ${this.NHOM.map(([ten, fs]) => `<div class="f full"><h3 style="margin:8px 0 0">${ten}</h3></div>${fs.map(o).join('')}`).join('')}
       <div class="form-actions full"><button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
@@ -10198,15 +10215,33 @@ const NV = {
   },
   luu(ev, id){
     ev.preventDefault();
-    const st = staffById(id); if (!st) return;
+    const quyen = this.duocSua(id);
+    const st = staffById(id); if (!st || !quyen) return;
     const d = Object.fromEntries(new FormData(ev.target).entries());
+    if (quyen === 'tu') {
+      /* Chỉ nhận các ô được tự sửa; giữ nguyên phần quản lý điền và email đăng nhập */
+      const cu = this.hs(st), hs = Object.assign({}, cu);
+      this.TU_SUA.forEach(k => {
+        let v = String(d[k] || '').trim();
+        if (k === 'stk') v = v.replace(/\s+/g, '');
+        if (v) hs[k] = v; else delete hs[k];
+      });
+      const doiNH = ['nganHang','stk','chuTK'].filter(k => (cu[k] || '') !== (hs[k] || ''));
+      st.hs = hs; st._up = Date.now();
+      if (doiNH.length && typeof CV !== 'undefined')
+        CV.baoQuanLy('nhansu', st.name + ' vừa tự đổi tài khoản ngân hàng: '
+          + (cu.nganHang || '?') + ' ' + (cu.stk || '(trống)') + ' → ' + (hs.nganHang || '?') + ' ' + (hs.stk || '(trống)')
+          + (hs.chuTK ? ' (' + hs.chuTK + ')' : '') + '. Kiểm lại trước khi chuyển lương.');
+      save(); App.closeModal(); App.render(); App.toast('Đã lưu thông tin của anh/chị ✓');
+      return;
+    }
     const email = (d._email || '').trim(); delete d._email;
     const hs = {};
     Object.keys(d).forEach(k => { const v = String(d[k] || '').trim(); if (v) hs[k] = v; });
     if (hs.stk) hs.stk = hs.stk.replace(/\s+/g, '');
     if ((st.email || '') !== email && st.email && !confirm('Đổi email đăng nhập của ' + st.name + ' từ "' + st.email + '" sang "' + (email || '(trống)') + '"?\nNgười này sẽ phải đăng nhập bằng email mới.')) return;
     st.email = email;
-    st.hs = hs;
+    st.hs = hs; st._up = Date.now();
     save(); App.closeModal(); App.render(); App.toast('Đã lưu thông tin ✓');
   },
   xuat(){
