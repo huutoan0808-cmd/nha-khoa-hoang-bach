@@ -3522,7 +3522,7 @@ const Cal = {
         ${Combo.html('cbApptSvc','service', a.service||'', Svc.goiY(),
           'Gõ tên dịch vụ, vd: cao voi, implant', null,
           'Gợi ý lấy từ bảng giá phòng khám. Gõ tự do cũng được.')}</div>
-      <div class="f"><label>Bác sĩ</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ')).map(s=>`<option value="${s.id}"${a.doctorId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+      <div class="f"><label>Bác sĩ</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && (s.active!==false || s.id===a.doctorId)).map(s=>`<option value="${s.id}"${a.doctorId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Trạng thái</label><select name="status">${APPT_STATUS.map(s=>`<option${a.status===s?' selected':''}>${s}</option>`).join('')}</select></div>
       <div class="f full"><label>Người đặt hẹn</label><select name="nguoiHenId">
         <option value="">— khách tự đặt / không rõ —</option>
@@ -4191,7 +4191,7 @@ const Treat = {
           ghi sai ngày là doanh thu lệch với sổ tiền.</div></div>
       <div class="f"><label>Số tiền (₫)</label>${Tien.o('amount', debt, 'required')}</div>
       <div class="f"><label>Hình thức</label><select name="method">${PAY_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div>
-      <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ')).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
+      <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && s.active!==false).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Người thu tiền</label><select name="staffId">
         ${db.staff.filter(s=>s.active!==false).map(s=>{const me=Att.myStaff();
           return `<option value="${s.id}"${me&&me.id===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`;}).join('')}</select></div>
@@ -7748,12 +7748,13 @@ const Att = {
           Tài khoản của <b>${h(locked.name)}</b> đã bị khóa truy cập. Liên hệ quản lý nếu đây là nhầm lẫn.</div>
           <div class="form-actions"><button class="btn" onclick="Att.logout()">Đăng xuất</button></div>`;
       } else if (!st) {
-        const ds = db.staff.map(x => (x.email || '(chưa gắn email)') + ' — ' + x.name).join('<br>');
+        const dangLam = db.staff.filter(x => x.active !== false);
+        const ds = dangLam.map(x => (x.email || '(chưa gắn email)') + ' — ' + x.name).join('<br>');
         body = `<div class="note-block" style="background:var(--danger-soft);color:var(--danger)">
           Tài khoản <b>${h(Cloud.who())}</b> chưa khớp với nhân viên nào trên máy này.</div>
           <div class="card mb"><div class="card-b">
             <div class="sub-line">Bạn đang đăng nhập bằng</div><b>${h(Cloud.who())}</b>
-            <div class="sub-line" style="margin-top:10px">Email đã gắn trong danh sách nhân viên (${db.staff.length} người)</div>
+            <div class="sub-line" style="margin-top:10px">Email đã gắn trong danh sách nhân viên (${dangLam.length} người)</div>
             <div style="font-size:12.5px;margin-top:4px">${ds || '<i>máy này chưa có danh sách nhân viên — bấm Tải lại</i>'}</div>
           </div></div>
           <div class="note-block">Thường là do máy này chưa tải danh sách nhân viên về. Bấm <b>Tải lại</b> trước.
@@ -8231,7 +8232,9 @@ create policy p_rec   on records    for all to authenticated using (true) with c
     /* Tài khoản đang hoạt động lên trên: đang làm + có email, rồi đang làm mà chưa có
        tài khoản, cuối cùng là người đã khóa. Trong cùng nhóm giữ thứ tự cũ. */
     const hang = s => s.active === false ? 2 : (s.email ? 0 : 1);
-    const ds = db.staff.map((s, i) => ({s, i})).sort((a, b) => hang(a.s) - hang(b.s) || a.i - b.i).map(x => x.s);
+    const soNghi = db.staff.filter(s => s.active === false).length, hien = App.state.hienNghi;
+    const ds = db.staff.map((s, i) => ({s, i})).filter(x => hien || x.s.active !== false)
+      .sort((a, b) => hang(a.s) - hang(b.s) || a.i - b.i).map(x => x.s);
     const rows = ds.map(s => {
       const role = s.perm || guessRole(s.role);
       const off = s.active === false;
@@ -8256,6 +8259,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       <div class="tbl-wrap"><table style="min-width:620px">
         <thead><tr><th>Nhân viên</th><th>Email đăng nhập</th><th>Quyền</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5" class="sub-line">Chưa có nhân viên nào.</td></tr>'}</tbody></table></div>
+      ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;Att.accountsPanel();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ</a> — chỉ dùng khi cần nhận lại ai đó.</div>` : ''}
       <div class="note-block" style="margin-top:12px">
         <b>Khóa</b> = người đó đăng nhập vào sẽ không còn quyền xem gì, dùng khi nhân viên nghỉ việc.<br>
         <b>Mỗi người tự đổi mật khẩu</b> ở nút tròn góc trên phải → <i>Đổi mật khẩu</i>.</div>
@@ -8283,7 +8287,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
 
   /* Tạo tài khoản đăng nhập cho nhân viên ngay trong phần mềm */
   accountsForm(){
-    const rows = db.staff.map(s => `
+    const rows = db.staff.filter(s => s.active !== false).map(s => `
       <div class="form-grid" style="grid-template-columns:1.2fr 1.4fr 1fr;gap:8px;align-items:end">
         <div class="f"><label>${h(s.name)}</label><input value="${h(s.role||'')}" disabled></div>
         <div class="f"><input name="em_${s.id}" type="email" value="${h(s.email||'')}" placeholder="email đăng nhập"></div>
@@ -9907,7 +9911,8 @@ const HR = {
   /* Danh sách nhân viên để sửa tên, chức danh, quyền — mở được từ cả hai mục Nhân sự */
   dsNhanVien(){
     if (!Perm.can('caidat')) { App.toast('Chỉ quản lý mới sửa được hồ sơ nhân viên'); return; }
-    const rows = db.staff.map(s => `<tr>
+    const soNghi = db.staff.filter(s => s.active === false).length, hien = App.state.hienNghi;
+    const rows = db.staff.filter(s => hien || s.active !== false).map(s => `<tr>
       <td><b>${h(s.name)}</b><br><span class="sub-line">${h(s.email||'chưa gắn email')}</span></td>
       <td>${h(s.role||'—')}<br><span class="sub-line">quyền: ${h((ROLES[Perm.roleOf(s)]||{}).label||'—')}</span></td>
       <td>${s.active===false?'<span class="pill danger">Đã nghỉ</span>':'<span class="pill ok">Đang làm</span>'}</td>
@@ -9919,6 +9924,7 @@ const HR = {
       <div class="tbl-wrap"><table style="min-width:520px">
         <thead><tr><th>Họ tên · email</th><th>Chức danh · quyền</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
+      ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;HR.dsNhanVien();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ</a> — chỉ dùng khi cần nhận lại ai đó.</div>` : ''}
       <div class="note-block" style="margin-top:12px">Sửa tên ở đây thì <b>mọi hồ sơ cũ cũng hiện tên mới</b> —
         phần mềm lưu theo mã nhân viên, không lưu tên rời rạc.</div>`);
   },
@@ -10000,7 +10006,7 @@ const HR = {
   bonusForm(){
     App.modal('Thêm thưởng / phạt', `
     <form class="form-grid" onsubmit="HR.bonusSave(event)">
-      <div class="f full"><label>Nhân viên</label><select name="staffId">${db.staff.map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
+      <div class="f full"><label>Nhân viên</label><select name="staffId">${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Loại</label><select name="kind"><option value="1">Thưởng (+)</option><option value="-1">Phạt (−)</option></select></div>
       <div class="f"><label>Số tiền (₫)</label>${Tien.o('amount', '', 'required')}</div>
       <div class="f full"><label>Lý do</label><input name="reason" required></div>
@@ -10115,7 +10121,7 @@ const NV = {
       return `<div class="note-block mb">Đây là thông tin của anh/chị lưu trong phòng khám. Có chỗ nào sai thì báo quản lý sửa.</div>
         ${this.chiTiet(me)}`;
     }
-    const ds = db.staff.slice().sort((a, b) => (a.active === false) - (b.active === false));
+    const ds = db.staff.filter(st => st.active !== false);
     return `
     <div class="page-head" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
       <div class="searchbar" style="margin:0;flex:1;min-width:200px">${IC.search || ''}
@@ -10172,7 +10178,7 @@ const NV = {
   xuat(){
     const fs = this.NHOM.flatMap(g => g[1]);
     const dong = [['Họ tên', 'Chức danh', 'Trạng thái', ...fs.map(f => f[1])]];
-    db.staff.forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
+    db.staff.filter(st => st.active !== false).forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
     const csv = '\ufeff' + dong.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
@@ -10276,7 +10282,7 @@ SCREENS.hr = () => {
      xem theo từng nhân viên vốn chỉ có bên Nhân sự. */
   if (tab === 'nghiphep') {
     const ql = Nghi.laQL(), me = Nghi.toi();
-    const tatCa = Nghi.ds().slice().sort((a, b) => (a.tuNgay < b.tuNgay ? 1 : -1));
+    const tatCa = Nghi.ds().filter(x => (staffById(x.staffId) || {}).active !== false).sort((a, b) => (a.tuNgay < b.tuNgay ? 1 : -1));
     const cho = tatCa.filter(x => x.trangThai === 'Chờ duyệt');
     const cua = ql ? tatCa : tatCa.filter(x => x.staffId === me);
     const pill = x => `<span class="pill ${x.trangThai === 'Đã duyệt' ? 'ok' : x.trangThai === 'Từ chối' ? 'danger' : 'warn'}">${h(x.trangThai)}</span>`;
@@ -10366,7 +10372,7 @@ SCREENS.hr = () => {
     <div class="card mb"><div class="card-h"><h2>Tổng hoa hồng tháng ${M.slice(5)}/${M.slice(0,4)}</h2></div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Nhân viên</th><th class="r">Số công đoạn</th><th class="r">Theo công đoạn</th><th class="r">Tổng hoa hồng</th><th></th></tr></thead>
-      <tbody>${db.staff.map(st => {
+      <tbody>${db.staff.filter(st => st.active !== false || QT.congThang(M, st.id).length || HR.commissionOf(st, M)).map(st => {
         const ds = QT.congThang(M, st.id);
         return `<tr><td><b>${h(st.name)}</b><br><span class="sub-line">${h(st.role||'')}</span></td>
           <td class="r num">${ds.length}</td>
@@ -10380,7 +10386,7 @@ SCREENS.hr = () => {
 
   if (tab === 'kpi') body = `
     <div class="card mb"><div class="card-h"><h2>KPI doanh thu bác sĩ — tháng ${M.slice(5)}</h2></div><div class="card-b hbars" style="gap:16px">
-      ${db.staff.filter(s=>s.kpiTarget>0).map(st => { const rev = HR.revenueOf(st, M); const pct = Math.min(100, Math.round(rev/st.kpiTarget*100));
+      ${db.staff.filter(s=>s.kpiTarget>0 && s.active!==false).map(st => { const rev = HR.revenueOf(st, M); const pct = Math.min(100, Math.round(rev/st.kpiTarget*100));
         return `<div class="hbar"><div class="hb-top"><b>${h(st.name)}</b><span class="num">${money(rev)} / ${money(st.kpiTarget)} · ${pct}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${pct}%"></div></div></div>`;}).join('')}
     </div></div>
     <div class="card"><div class="card-h"><h2>Thưởng & phạt tháng này</h2><span class="spacer"></span><button class="btn small" onclick="HR.bonusForm()">${IC.plus} Thêm</button></div>
@@ -11554,7 +11560,7 @@ const Nghi = {
      Xem dạng lịch Ngày / Tuần / Tháng, trạng thái riêng (npView/npDate) để không
      đụng tới kiểu xem của Lịch hẹn. Đơn bị từ chối thì không hiện — nó không xảy ra. */
   lichDs(ngay){
-    return this.ds().filter(x => x.trangThai !== 'Từ chối' && this.phu(x, ngay))
+    return this.ds().filter(x => x.trangThai !== 'Từ chối' && this.phu(x, ngay) && (staffById(x.staffId) || {}).active !== false)
       .sort((a, b) => (this.ten(a.staffId) < this.ten(b.staffId) ? -1 : 1));
   },
   nhanNgan(x){
@@ -11848,7 +11854,7 @@ SCREENS.reports = () => {
   /* Chỉ tính khi người xem có quyền xem lương — lễ tân mở trang này thì khỏi phải
      chạy cả vòng tính hoa hồng cho con số không bao giờ được hiện. */
   const payroll = Perm.can('luong')
-    ? db.staff.reduce((s,st)=>s + st.base + HR.commissionOf(st,M) + HR.bonusOf(st.id,M) - HR.penaltyOf(st.id,M),0) : 0;
+    ? db.staff.reduce((s,st)=>s + (st.active===false ? 0 : (st.base||0)) + HR.commissionOf(st,M) + HR.bonusOf(st.id,M) - HR.penaltyOf(st.id,M),0) : 0;
 
   const mm = Array.from({length:12},(_,i)=>i+1);
   const motNgay = type === 'day';
