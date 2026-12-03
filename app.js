@@ -11040,17 +11040,45 @@ const Rep = {
     (db.appointments || []).forEach(a => {
       if (a && a.date && a.customerId) hen[a.date + '|' + a.customerId] = 1; });
     return this.khachTheoNgay(from, to).map(([d, o]) => {
-      const r = {d, tong: o.khach, moiTu: 0, moiGt: 0, cuHen: 0, cuKhong: 0, be: 0, tien: o.tien};
+      const r = {d, tong: o.khach, moiTu: 0, moiGt: 0, cuHen: 0, cuKhong: 0, be: 0, tien: o.tien,
+        /* Ai nằm sau mỗi con số — để bấm vào ô là ra tên (xemKhachBC) */
+        ds: {tong: o.ds.slice(), moiTu: [], moiGt: [], cuHen: [], cuKhong: [], be: []}};
+      const vao = (k, x) => { r[k]++; r.ds[k].push(x); };
       o.ds.forEach(x => {
         const c = x.c;
-        if (x.moi) { if (this.doGioiThieu(c)) r.moiGt++; else r.moiTu++; }
-        else if (hen[d + '|' + x.cid]) r.cuHen++;
-        else r.cuKhong++;
+        if (x.moi) { if (this.doGioiThieu(c)) vao('moiGt', x); else vao('moiTu', x); }
+        else if (hen[d + '|' + x.cid]) vao('cuHen', x);
+        else vao('cuKhong', x);
         const t = c ? this.tuoiLuc(c.dob, d) : null;
-        if (t !== null && t < this.TUOI_BE) r.be++;
+        if (t !== null && t < this.TUOI_BE) vao('be', x);
       });
       return r;
     });
+  },
+  /* Bấm một con số trong bảng Báo cáo khách hàng → hộp ghi tên từng khách nằm sau số
+     đó. d rỗng = dòng Tổng (gom cả kỳ, thêm cột ngày). Tên bấm được để mở hồ sơ. */
+  BC_COT: {tong: 'Tổng lượt khách', moiTu: 'Khách mới tự đến', moiGt: 'Khách mới được giới thiệu',
+    cuHen: 'Khách cũ có hẹn', cuKhong: 'Khách cũ không hẹn', be: 'Em bé'},
+  xemKhachBC(from, to, d, k){
+    const ds = [];
+    this.baoCaoKhach(from, to).forEach(r => { if (!d || r.d === d)
+      (r.ds[k] || []).forEach(x => ds.push(Object.assign({ngay: r.d}, x))); });
+    ds.sort((a, b) => (a.ngay < b.ngay ? 1 : a.ngay > b.ngay ? -1 : 0));
+    const rows = ds.map(x => { const c = x.c;
+      const tuoi = c && k === 'be' ? this.tuoiLuc(c.dob, x.ngay) : null;
+      return `<tr>${d ? '' : `<td class="num">${fmtD(x.ngay)}</td>`}
+        <td>${c ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" title="Mở hồ sơ khách"
+              onclick="App.closeModal();Cust.moHoSo('${c.id}')">${h(c.name)}</button>` : '<b>(khách đã xóa)</b>'}
+          ${c && (c.code || c.phone) ? '<br><span class="sub-line num">' + h([c.code, c.phone].filter(Boolean).join(' · ')) + '</span>' : ''}
+          ${tuoi !== null ? '<br><span class="sub-line">' + tuoi + ' tuổi</span>' : ''}</td>
+        <td>${h((x.dv.length ? x.dv : x.nd).join(' · ') || '—')}</td>
+        <td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td></tr>`; }).join('');
+    App.modal((this.BC_COT[k] || 'Khách') + ' — ' + (d ? fmtD(d) : fmtD(from) + ' đến ' + fmtD(to)), `
+      <div class="note-block">${ds.length} lượt khách · bấm tên để mở hồ sơ</div>
+      <div class="tbl-wrap"><table style="min-width:560px">
+        <thead><tr>${d ? '' : '<th>Ngày</th>'}<th>Khách</th><th>Dịch vụ</th><th class="r">Đã trả</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="${d ? 3 : 4}" class="sub-line">Không có khách nào.</td></tr>`}</tbody></table></div>
+      <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
   },
   /* Khách MỚI trong kỳ đến từ đâu — sổ giấy chỉ chia hai cột tự đến / giới thiệu,
      nhưng app có sẵn ô Nguồn khách nên tách được từng kênh, dùng để biết quảng cáo
@@ -12160,7 +12188,10 @@ SCREENS.reports = () => {
     const bc = Rep.baoCaoKhach(from, to);
     if (!bc.length) return '';
     const T = k => bc.reduce((a, r) => a + r[k], 0);
-    const o = (n, dam) => `<td class="r num"${dam ? ' style="font-weight:700"' : ''}>${n || ''}</td>`;
+    /* Ô có số thì bấm được → hộp ghi tên khách (Rep.xemKhachBC); d rỗng = dòng Tổng */
+    const o = (n, dam, d, k) => `<td class="r num"${dam ? ' style="font-weight:700"' : ''}>${n && k
+      ? `<button class="link-btn num" style="font-size:inherit;font-weight:inherit;text-decoration:underline dotted"
+          title="Xem tên khách" onclick="Rep.xemKhachBC('${from}','${to}','${d}','${k}')">${n}</button>` : (n || '')}</td>`;
     const ng = Rep.nguonKhachMoi(from, to);
     return `
   <div class="card"><div class="card-h"><h2>Báo cáo khách hàng</h2>
@@ -12173,11 +12204,11 @@ SCREENS.reports = () => {
       <tr><th class="r">Tự đến</th><th class="r">Giới thiệu</th>
           <th class="r">Có hẹn</th><th class="r">Không hẹn</th></tr></thead>
       <tbody>${bc.slice().reverse().map(r => `<tr>
-        <td class="num">${fmtD(r.d)}</td>${o(r.tong, 1)}
-        ${o(r.moiTu)}${o(r.moiGt)}${o(r.cuHen)}${o(r.cuKhong)}${o(r.be)}
+        <td class="num">${fmtD(r.d)}</td>${o(r.tong, 1, r.d, 'tong')}
+        ${['moiTu','moiGt','cuHen','cuKhong','be'].map(k => o(r[k], 0, r.d, k)).join('')}
         <td class="r num">${r.tien ? money(r.tien) : ''}</td></tr>`).join('')}
         <tr style="border-top:2px solid var(--line)"><td style="font-weight:700">Tổng</td>
-        ${o(T('tong'), 1)}${o(T('moiTu'), 1)}${o(T('moiGt'), 1)}${o(T('cuHen'), 1)}${o(T('cuKhong'), 1)}${o(T('be'), 1)}
+        ${['tong','moiTu','moiGt','cuHen','cuKhong','be'].map(k => o(T(k), 1, '', k)).join('')}
         <td class="r num" style="font-weight:700">${money(T('tien'))}</td></tr>
       </tbody></table></div>
     <div class="card-b">
