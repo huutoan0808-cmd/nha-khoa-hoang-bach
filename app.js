@@ -1460,6 +1460,7 @@ SCREENS.dashboard = () => {
     </div>
   </div>` : ''}
   ${typeof CV !== 'undefined' ? CV.theTongQuan() : ''}
+  ${Nghi.theTongQuan()}
   <div class="kpis">
     ${Perm.can('thu') ? `<div class="card kpi"><div class="k-label">Doanh thu hôm nay</div><div class="k-value num">${money(revToday)}</div><div class="k-note">${db.receipts.filter(r=>r.date===T && ptSong(r)).length} phiếu thu</div></div>` : ''}
     <div class="card kpi"><div class="k-label">Lịch hẹn hôm nay</div><div class="k-value num">${apptToday.length}</div><div class="k-note">${unconfirmed?`<span class="down">${unconfirmed} chưa xác nhận</span>`:'<span class="up">Đã xác nhận đủ</span>'}</div></div>
@@ -10605,6 +10606,8 @@ const Rep = {
   /* Lùi / tới một ngày cho nhanh, khỏi bấm vào ô lịch */
   doiNgay(b){ const rp = App.state.rp; rp.d = isoAdd(rp.d || todayISO(), b); App.render(); },
   homNay(){ App.state.rp.d = todayISO(); App.render(); },
+  /* Báo cáo chia tab nhỏ — mỗi lần chỉ dựng một tab, in thì in đủ cả năm tab */
+  tab(k){ App.state.rpTab = k; App.render(); },
   range(){
     const {type, y, m, q, d, tu, den} = App.state.rp;
     if (type==='day') { const n = d || todayISO(); return [n, n, 'ngày ' + fmtD(n)]; }
@@ -10786,8 +10789,8 @@ const Rep = {
     App.toast('Đã xuất file CSV — mở bằng Excel ✓');
   },
   printReport(){
-    const html = $('#reportBody');
     const [,,label] = this.range();
+    const html = {innerHTML: this._inHet || (($('#reportBody') || {}).innerHTML || '')};
     App.print(`<h1>BÁO CÁO KINH DOANH — ${h(db.clinic.name).toUpperCase()}</h1><p style="text-align:center">Kỳ báo cáo: <b>${label}</b> · Lập ngày ${fmtD(todayISO())}</p>` + (html?html.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,''):''));
   },
 };
@@ -11264,8 +11267,8 @@ const Nghi = {
   },
   gap(tuNgay){ return DanhGia.cachNgay(tuNgay, todayISO()) < NP_BAO_TRUOC; },
 
-  form(id){
-    const x = id ? this.ds().find(y => y.id === id) : {};
+  form(id, ngay){
+    const x = id ? this.ds().find(y => y.id === id) : (ngay ? {tuNgay: ngay} : {});
     const me = this.toi();
     const ql = this.laQL();
     App.modal(id ? 'Sửa đơn nghỉ' : 'Xin nghỉ / về sớm', `
@@ -11379,6 +11382,112 @@ const Nghi = {
   },
   /* Ai đang nghỉ trong ngày — dùng cho bảng chấm công và soát điều kiện */
   trongNgay(ngay){ return this.ds().filter(x => this.duyet(x) && this.phu(x, ngay)); },
+
+  /* ---------- Lịch nghỉ ngoài Tổng quan ----------
+     Xem dạng lịch Ngày / Tuần / Tháng, trạng thái riêng (npView/npDate) để không
+     đụng tới kiểu xem của Lịch hẹn. Đơn bị từ chối thì không hiện — nó không xảy ra. */
+  lichDs(ngay){
+    return this.ds().filter(x => x.trangThai !== 'Từ chối' && this.phu(x, ngay))
+      .sort((a, b) => (this.ten(a.staffId) < this.ten(b.staffId) ? -1 : 1));
+  },
+  nhanNgan(x){
+    return x.loai === 'Cả ngày' ? 'nghỉ' : x.loai === 'Buổi sáng' ? 'nghỉ sáng'
+      : x.loai === 'Buổi chiều' ? 'nghỉ chiều'
+      : x.loai === 'Về sớm' ? 'về sớm' + (x.gio ? ' ' + x.gio : '')
+      : x.loai === 'Vào trễ' ? 'vào trễ' + (x.gio ? ' ' + x.gio : '') : String(x.loai || '');
+  },
+  tenNgan(id){ const t = this.ten(id).trim().split(/\s+/); return t[t.length - 1] || '—'; },
+  chip(x, dai){
+    const cls = this.duyet(x) ? 'ok' : 'warn';
+    return `<button type="button" class="np-chip ${cls}" title="${h(this.ten(x.staffId) + ' · ' + x.loai + (x.gio ? ' ' + x.gio : '') + ' · ' + x.trangThai)}"
+      onclick="event.stopPropagation();Nghi.xem('${x.id}')">${h(dai ? this.ten(x.staffId) : this.tenNgan(x.staffId))}
+      <span>${h(this.nhanNgan(x))}</span></button>`;
+  },
+  lichKieu(k){ App.state.npView = k; App.render(); },
+  lichNgay(d){ App.state.npView = 'ngay'; App.state.npDate = d; App.render(); },
+  lichHomNay(){ App.state.npDate = todayISO(); App.render(); },
+  lichDat(d){ if (d) { App.state.npDate = d; App.render(); } },
+  lichDoi(buoc){
+    const k = App.state.npView || 'tuan', D = App.state.npDate || todayISO();
+    const kh = Cal.khoang(D, k);
+    App.state.npDate = k === 'ngay' ? isoAdd(D, buoc)
+      : k === 'tuan' ? isoAdd(buoc < 0 ? kh.tu : kh.den, buoc < 0 ? -7 : 1)
+      : (buoc < 0 ? isoAdd(kh.tu, -1).slice(0, 7) + '-01' : isoAdd(kh.den, 1));
+    App.render();
+  },
+  /* Bấm vào một đơn: ai sửa được thì mở form, còn lại xem chi tiết. Quản lý duyệt ngay tại đây. */
+  xem(id){
+    const x = this.ds().find(y => y.id === id); if (!x) return;
+    const ql = this.laQL(), cuaToi = x.staffId === this.toi();
+    const pill = `<span class="pill ${this.duyet(x) ? 'ok' : x.trangThai === 'Từ chối' ? 'danger' : 'warn'}">${h(x.trangThai || '')}</span>`;
+    App.modal('Đơn nghỉ · ' + this.ten(x.staffId), `
+      <div style="font-size:14px;line-height:1.7">
+        <div><b>${h(this.ten(x.staffId))}</b> ${pill}${x.gap ? ' <span class="pill danger">báo gấp</span>' : ''}</div>
+        <div>${h(x.loai)}${x.gio ? ' lúc <b class="num">' + h(x.gio) + '</b>' : ''}</div>
+        <div class="num">${fmtD(x.tuNgay)}${x.denNgay && x.denNgay !== x.tuNgay ? ' – ' + fmtD(x.denNgay) : ''}</div>
+        ${x.lyDo ? `<div>Lý do: ${h(x.lyDo)}</div>` : ''}
+        ${(x.vuong || []).length ? `<div class="sub-line" style="color:var(--danger)">${x.vuong.map(h).join('<br>')}</div>` : ''}
+        ${x.duyetBoi ? `<div class="sub-line">${x.trangThai === 'Từ chối' ? 'Từ chối' : 'Duyệt'} bởi ${h(this.ten(x.duyetBoi))}</div>` : ''}
+      </div>
+      <div class="form-actions" style="margin-top:14px">
+        ${ql && x.trangThai === 'Chờ duyệt' ? `<button class="btn primary" onclick="App.closeModal();Nghi.quyet('${x.id}',true)">Duyệt</button>
+          <button class="btn danger" onclick="App.closeModal();Nghi.quyet('${x.id}',false)">Từ chối</button>` : ''}
+        <span class="spacer"></span>
+        ${(ql || cuaToi) ? `<button class="btn" onclick="App.closeModal();Nghi.form('${x.id}')">Sửa</button>` : ''}
+        <button class="btn" onclick="App.closeModal()">Đóng</button>
+      </div>`);
+  },
+  theTongQuan(){
+    const k = App.state.npView || 'tuan';
+    const D = App.state.npDate || (App.state.npDate = todayISO());
+    const T = todayISO(), kh = Cal.khoang(D, k);
+    const cho = this.laQL() ? this.ds().filter(x => x.trangThai === 'Chờ duyệt').length : 0;
+    const tab = (v, ten) => `<button class="subtab ${k === v ? 'active' : ''}" onclick="Nghi.lichKieu('${v}')">${ten}</button>`;
+    let than = '';
+    if (k === 'thang') {
+      const ngays = Cal.cacNgay(kh.tu, kh.den);
+      const lui = (new Date(kh.tu + 'T00:00').getDay() + 6) % 7;
+      than = `<div class="thang-lich np-lich">
+        ${['T2','T3','T4','T5','T6','T7','CN'].map(t => `<div class="thang-dau">${t}</div>`).join('')}
+        ${'<div class="thang-o trong"></div>'.repeat(lui)}
+        ${ngays.map(d => { const l = this.lichDs(d);
+          return `<div class="thang-o np-o${d === T ? ' hom-nay' : ''}" onclick="Nghi.lichNgay('${d}')">
+            <span class="thang-so num">${+d.slice(8)}</span>
+            ${l.slice(0, 3).map(x => this.chip(x)).join('')}
+            ${l.length > 3 ? `<span class="thang-dem">+${l.length - 3}</span>` : ''}</div>`; }).join('')}
+      </div>`;
+    } else if (k === 'tuan') {
+      than = `<div class="np-tuan">${Cal.cacNgay(kh.tu, kh.den).map(d => { const l = this.lichDs(d);
+        const t = new Date(d + 'T00:00').getDay();
+        return `<div class="np-dong${d === T ? ' hom-nay' : ''}" onclick="Nghi.lichNgay('${d}')">
+          <div class="np-ngay"><b>${t === 0 ? 'CN' : 'T' + (t + 1)}</b><span class="num">${fmtD(d).slice(0, 5)}</span></div>
+          <div class="np-ds">${l.length ? l.map(x => this.chip(x, true)).join('') : '<span class="sub-line">đủ người</span>'}</div>
+        </div>`; }).join('')}</div>`;
+    } else {
+      const l = this.lichDs(D);
+      than = l.length ? `<div class="np-tuan">${l.map(x => `<div class="np-dong" onclick="Nghi.xem('${x.id}')">
+          <div class="np-ngay"><b>${h(this.ten(x.staffId))}</b></div>
+          <div class="np-ds">${this.chip(x)}${x.lyDo ? `<span class="sub-line">${h(x.lyDo)}</span>` : ''}</div></div>`).join('')}</div>`
+        : `<div class="note-block">Ngày ${fmtD(D)} không ai nghỉ, về sớm hay vào trễ.</div>`;
+    }
+    return `<div class="card mb"><div class="card-h"><h2>Lịch nghỉ nhân viên</h2>
+        ${cho ? `<span class="pill warn" style="cursor:pointer" onclick="App.state.hrTab='nghiphep';App.go('nhansu')">${cho} đơn chờ duyệt</span>` : ''}
+        <span class="spacer"></span>
+        <button class="btn small primary" onclick="Nghi.form(null,'${k === 'ngay' ? D : (D >= T ? D : T)}')">${IC.plus} Xin nghỉ</button></div>
+      <div class="card-b">
+        <div class="subtabs">${tab('ngay', 'Ngày')}${tab('tuan', 'Tuần')}${tab('thang', 'Tháng')}</div>
+        <div class="date-nav mb">
+          <button class="btn small" onclick="Nghi.lichDoi(-1)">‹</button>
+          <input type="date" value="${D}" onchange="Nghi.lichDat(this.value)">
+          <button class="btn small" onclick="Nghi.lichDoi(1)">›</button>
+          <button class="btn small" onclick="Nghi.lichHomNay()">Hôm nay</button>
+          <b style="margin-left:6px">${h(kh.tieuDe)}</b>
+        </div>
+        ${than}
+        <div class="sub-line" style="margin-top:8px"><span class="np-chip ok">xanh</span> đã duyệt ·
+          <span class="np-chip warn">vàng</span> chờ duyệt · bấm vào tên để xem / sửa / duyệt, bấm vào ngày để xem chi tiết ngày đó.</div>
+      </div></div>`;
+  },
 };
 
 SCREENS.cskh = () => {
@@ -11622,16 +11731,29 @@ SCREENS.reports = () => {
     ${type==='quarter'?`<select onchange="Rep.set('q',this.value)" style="${oNgay}">${[1,2,3,4].map(x=>`<option value="${x}"${q===x?' selected':''}>Quý ${x}</option>`).join('')}</select>`:''}
     ${type==='day'||type==='range'?'':`<input type="number" value="${y}" min="2020" max="2040" onchange="Rep.set('y',this.value)" style="width:90px;${oNgay}">`}
   </div>
-  <div id="reportBody">
+  ${(() => {
+    const S = {
+      tongquan: `
   <div class="kpis">
     <div class="card kpi"><div class="k-label">Tổng doanh thu (${label})</div><div class="k-value num">${money(total)}</div><div class="k-note">${recsCo.length} phiếu thu${soHuy ? " · <span class=\"down\">" + soHuy + " phiếu đã hủy, không tính</span>" : ""}</div></div>
     <div class="card kpi"><div class="k-label">HĐĐT đã phát hành</div><div class="k-value num">${invCount}/${recsCo.length}</div><div class="k-note">${recsCo.length-invCount} phiếu chưa xuất hóa đơn</div></div>
     <div class="card kpi"><div class="k-label">Khách đến (${label})</div><div class="k-value num">${khKy.size}</div><div class="k-note">${luotKhach} lượt · <b>${newCust}</b> khách mới</div></div>
-    <div class="card kpi" style="cursor:pointer" onclick="document.getElementById('theCongNo').scrollIntoView({behavior:'smooth'})" title="Xem ai đang nợ"><div class="k-label">Công nợ hiện tại</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">${CongNo.ds().length} khách · <u>xem danh sách</u> · kho ${money(invValue)}</div></div>
+    <div class="card kpi" style="cursor:pointer" onclick="Rep.tab('congno')" title="Xem ai đang nợ"><div class="k-label">Công nợ hiện tại</div><div class="k-value num">${money(debtTotal)}</div><div class="k-note">${CongNo.ds().length} khách · <u>xem danh sách</u> · kho ${money(invValue)}</div></div>
   </div>
-  <div class="card" id="theCongNo"><div class="card-h"><h2>Khách đang nợ</h2>
-    <span class="hint">tính đến hôm nay, không theo kỳ báo cáo · khách đã trả mà còn ghi nợ thì bấm Trả đủ</span></div>
-    <div class="card-b">${CongNo.bang()}</div></div>
+  <div class="grid-2">
+      ${!Perm.can('luong') ? '' : `<div class="card"><div class="card-h"><h2>Chi phí nhân sự (ước tính kỳ)</h2></div>
+      <div class="card-b">
+        <div class="hbar"><div class="hb-top"><b>Quỹ lương ${
+          type==='day'||type==='range' ? soNgayKy + ' ngày' : months + ' tháng'} (theo tháng hiện tại)</b><span class="num">${money(payroll*months)}</span></div></div>
+        <div class="sub-line" style="margin-top:6px">Gồm lương cứng + hoa hồng + thưởng − phạt. BHXH doanh nghiệp đóng thêm ${money(db.staff.reduce((s,st)=>s+st.base*0.215,0)*months)}.</div>
+      </div></div>`}
+      <div class="card"><div class="card-h"><h2>Tỷ suất nhanh</h2></div>
+      <div class="card-b hbars">
+        ${!Perm.can('luong') ? '' : `<div class="hbar"><div class="hb-top"><b>Chi phí nhân sự / doanh thu</b><span class="num">${total?Math.round(payroll*months/total*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${total?Math.min(100,Math.round(payroll*months/total*100)):0}%"></div></div></div>`}
+        <div class="hbar"><div class="hb-top"><b>Phiếu thu đã có HĐĐT</b><span class="num">${recsCo.length?Math.round(invCount/recsCo.length*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${recsCo.length?Math.round(invCount/recsCo.length*100):0}%"></div></div></div>
+      </div></div>
+  </div>`,
+      doanhthu: `
   <div class="grid-2">
     <div class="col">
       <div class="card"><div class="card-h"><h2>Doanh thu theo nhóm dịch vụ</h2></div>
@@ -11646,27 +11768,8 @@ SCREENS.reports = () => {
       <div class="card"><div class="card-h"><h2>Theo hình thức thanh toán</h2></div>
       <div class="tbl-wrap"><table><thead><tr><th>Hình thức</th><th class="r">Số tiền</th></tr></thead>
       <tbody>${Object.entries(byMethod).map(([k,v])=>`<tr><td>${h(k)}</td><td class="r num">${money(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="sub-line">Không có dữ liệu.</td></tr>'}</tbody></table></div></div>
-      ${!Perm.can('luong') ? '' : `<div class="card"><div class="card-h"><h2>Chi phí nhân sự (ước tính kỳ)</h2></div>
-      <div class="card-b">
-        <div class="hbar"><div class="hb-top"><b>Quỹ lương ${
-          type==='day'||type==='range' ? soNgayKy + ' ngày' : months + ' tháng'} (theo tháng hiện tại)</b><span class="num">${money(payroll*months)}</span></div></div>
-        <div class="sub-line" style="margin-top:6px">Gồm lương cứng + hoa hồng + thưởng − phạt. BHXH doanh nghiệp đóng thêm ${money(db.staff.reduce((s,st)=>s+st.base*0.215,0)*months)}.</div>
-      </div></div>`}
-      <div class="card"><div class="card-h"><h2>Tỷ suất nhanh</h2></div>
-      <div class="card-b hbars">
-        ${!Perm.can('luong') ? '' : `<div class="hbar"><div class="hb-top"><b>Chi phí nhân sự / doanh thu</b><span class="num">${total?Math.round(payroll*months/total*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${total?Math.min(100,Math.round(payroll*months/total*100)):0}%"></div></div></div>`}
-        <div class="hbar"><div class="hb-top"><b>Phiếu thu đã có HĐĐT</b><span class="num">${recsCo.length?Math.round(invCount/recsCo.length*100):0}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${recsCo.length?Math.round(invCount/recsCo.length*100):0}%"></div></div></div>
-      </div></div>
     </div>
   </div>
-  ${ngayRows && !motNgay ? `<div class="card"><div class="card-h"><h2>Doanh thu từng ngày</h2>
-    <span class="hint">dò xem ngày nào lệch so với sổ tiền</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Lượt khách</th><th>Khách mới</th><th>Số phiếu</th><th class="r">Doanh thu</th><th class="r">trong đó sổ cũ</th></tr></thead>
-    <tbody>${ngayRows}
-      <tr><td style="font-weight:700">Tổng</td><td class="num" style="font-weight:700">${luotKhach}</td>
-        <td class="num" style="font-weight:700">${newCust}</td><td class="num" style="font-weight:700">${recsCo.length}</td>
-        <td class="r num" style="font-weight:700">${money(total)}</td>
-        <td class="r num">${tienCu?money(tienCu):''}</td></tr></tbody></table></div></div>` : ''}
   ${(() => {
     const L = Rep.locDoanhThu(recsCo);
     const con = Rep.tongTien(L.conLai);
@@ -11700,6 +11803,16 @@ SCREENS.reports = () => {
       Dò theo chữ thì không thể chính xác tuyệt đối với phiếu sổ cũ — bấm <b>Xem phiếu</b> để kiểm lại
       từng dòng trước khi đem con số đi báo cáo.</div></div></div>`;
   })()}
+  ${ngayRows && !motNgay ? `<div class="card"><div class="card-h"><h2>Doanh thu từng ngày</h2>
+    <span class="hint">dò xem ngày nào lệch so với sổ tiền</span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Lượt khách</th><th>Khách mới</th><th>Số phiếu</th><th class="r">Doanh thu</th><th class="r">trong đó sổ cũ</th></tr></thead>
+    <tbody>${ngayRows}
+      <tr><td style="font-weight:700">Tổng</td><td class="num" style="font-weight:700">${luotKhach}</td>
+        <td class="num" style="font-weight:700">${newCust}</td><td class="num" style="font-weight:700">${recsCo.length}</td>
+        <td class="r num" style="font-weight:700">${money(total)}</td>
+        <td class="r num">${tienCu?money(tienCu):''}</td></tr></tbody></table></div></div>` : ''}
+`,
+      khach: `
   ${(() => {
     const bc = Rep.baoCaoKhach(from, to);
     if (!bc.length) return '';
@@ -11750,6 +11863,13 @@ SCREENS.reports = () => {
           <td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td></tr>`).join('')}
         </tbody></table></div></details>`).join('') : '<div class="sub-line">Không có khách nào trong kỳ.</div>'}
     </div></div>
+`,
+      congno: `
+  <div class="card" id="theCongNo"><div class="card-h"><h2>Khách đang nợ</h2>
+    <span class="hint">tính đến hôm nay, không theo kỳ báo cáo · khách đã trả mà còn ghi nợ thì bấm Trả đủ</span></div>
+    <div class="card-b">${CongNo.bang()}</div></div>
+`,
+      phieu: `
   <div class="card"><div class="card-h"><h2>Phiếu thu trong kỳ</h2>
     <span class="hint">đối chiếu từng tờ với sổ tiền ngoài quầy</span></div>
     <div class="tbl-wrap"><table style="min-width:760px">
@@ -11762,7 +11882,14 @@ SCREENS.reports = () => {
     ${tienCu?`<div class="note-block" style="margin:12px">Trong đó <b>${money(tienCu)}</b> là phiếu thu nhập từ <b>sổ giấy cũ</b>
       (đánh dấu "sổ cũ") — tiền này đã thu từ trước khi dùng phần mềm. Nếu sổ tiền của phòng khám
       không tính lại khoản đó thì hai bên lệch nhau đúng con số này.</div>`:''}</div>
-  </div>`;
+`,
+    };
+    const TABS = [['tongquan','Tổng quan'],['doanhthu','Doanh thu'],['khach','Khách hàng'],['congno','Công nợ'],['phieu','Phiếu thu']];
+    const tab = S[App.state.rpTab] !== undefined ? App.state.rpTab : 'tongquan';
+    Rep._inHet = TABS.map(([k]) => S[k]).join('');
+    return `<div class="subtabs mb">${TABS.map(([k, l]) => `<button class="subtab${k === tab ? ' active' : ''}" onclick="Rep.tab('${k}')">${l}</button>`).join('')}</div>
+  <div id="reportBody">${S[tab]}</div>`;
+  })()}`;
 };
 
 /* Kho báo ngược lên khi cả IndexedDB lẫn localStorage đều không ghi được */
