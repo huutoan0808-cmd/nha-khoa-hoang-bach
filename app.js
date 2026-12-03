@@ -10015,12 +10015,178 @@ const HR = {
   },
 };
 
+/* ---------- Thông tin nhân viên (hồ sơ hành chính) ----------
+   Lưu trong st.hs = {...} ngay trên bản ghi nhân viên nên tự đồng bộ theo bảng staff.
+   Email thì dùng chung ô st.email (email đăng nhập) — không tách hai ô cho khỏi lệch. */
+const NV = {
+  NHOM: [
+    ['Cá nhân', [
+      ['gioiTinh','Giới tính','sel',['','Nam','Nữ']],
+      ['ngaySinh','Ngày sinh','date'],
+      ['cccd','Số CCCD'],
+      ['ngayCap','Ngày cấp CCCD','date'],
+      ['noiCap','Nơi cấp'],
+      ['danToc','Dân tộc'],
+      ['thuongTru','Địa chỉ thường trú','full'],
+      ['choO','Chỗ ở hiện tại','full'],
+    ]],
+    ['Liên hệ', [
+      ['sdt','Số điện thoại','tel'],
+      ['_email','Email','email'],
+      ['zalo','Zalo (nếu khác SĐT)'],
+      ['lhKhan','Người liên hệ khẩn cấp'],
+      ['lhKhanSdt','SĐT người liên hệ','tel'],
+    ]],
+    ['Công việc', [
+      ['ngayVao','Ngày vào làm','date'],
+      ['trinhDo','Trình độ chuyên môn'],
+      ['cchn','Số chứng chỉ hành nghề'],
+      ['loaiHD','Loại hợp đồng','sel',['','Thử việc','Xác định thời hạn','Không xác định thời hạn','Cộng tác / thời vụ']],
+      ['soHD','Số hợp đồng'],
+      ['ngayHD','Ngày ký hợp đồng','date'],
+      ['hetHD','Hợp đồng hết hạn','date'],
+      ['bhxh','Số sổ BHXH'],
+      ['mst','Mã số thuế cá nhân'],
+    ]],
+    ['Ngân hàng', [
+      ['nganHang','Ngân hàng'],
+      ['stk','Số tài khoản'],
+      ['chuTK','Chủ tài khoản'],
+      ['chiNhanhNH','Chi nhánh ngân hàng'],
+    ]],
+    ['Khác', [
+      ['ghiChu','Ghi chú','area'],
+    ]],
+  ],
+  hs(st){ return st.hs || {}; },
+  gt(st, k){ return k === '_email' ? (st.email || '') : (this.hs(st)[k] || ''); },
+  hien(k, v){
+    if (!v) return '<span class="sub-line">—</span>';
+    if (/^(ngaySinh|ngayCap|ngayVao|ngayHD|hetHD)$/.test(k)) return fmtD(v);
+    if (k === 'sdt' || k === 'lhKhanSdt') return `<a href="tel:${h(v.replace(/\s/g,''))}">${h(v)}</a>`;
+    if (k === '_email') return `<a href="mailto:${h(v)}">${h(v)}</a>`;
+    return h(v).replace(/\n/g, '<br>');
+  },
+  /* Bao nhiêu ô đã điền — để quản lý biết hồ sơ ai còn thiếu */
+  duDu(st){
+    const ks = this.NHOM.flatMap(g => g[1]).filter(f => f[0] !== 'ghiChu' && f[0] !== 'zalo' && f[0] !== 'cchn' && f[0] !== 'chiNhanhNH');
+    const co = ks.filter(f => this.gt(st, f[0])).length;
+    return [co, ks.length];
+  },
+  chep(txt){
+    const xong = () => App.toast('Đã chép: ' + txt);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(xong, () => prompt('Chép số này:', txt));
+    else prompt('Chép số này:', txt);
+  },
+  loc(q){
+    q = Combo.norm((q || '').toLowerCase());
+    document.querySelectorAll('.nv-the').forEach(el => {
+      el.style.display = !q || Combo.norm(el.dataset.tim || '').includes(q) ? '' : 'none';
+    });
+  },
+  the(st, sua){
+    const g = k => this.gt(st, k);
+    const [co, tong] = this.duDu(st);
+    const tim = [st.name, st.role, g('sdt'), g('_email'), g('cccd'), g('stk')].join(' ').toLowerCase();
+    const stk = g('stk');
+    return `<div class="card nv-the" data-tim="${h(tim)}">
+      <div class="card-h"><div style="min-width:0"><h2 style="margin:0">${h(st.name)}</h2>
+        <span class="sub-line">${h(st.role || '—')}${st.active === false ? ' · <span class="pill danger">Đã nghỉ</span>' : ''}</span></div>
+        <span class="spacer"></span>
+        ${sua ? `<button class="btn small" onclick="NV.xem('${st.id}')">Xem đủ</button>
+        <button class="btn small primary" onclick="NV.form('${st.id}')">Sửa</button>` : ''}</div>
+      <div class="nv-kv">
+        <div><span>SĐT</span><b>${this.hien('sdt', g('sdt'))}</b></div>
+        <div><span>Email</span><b>${this.hien('_email', g('_email'))}</b></div>
+        <div><span>Ngân hàng</span><b>${stk ? `${h(g('nganHang') || '?')} · <span class="num">${h(stk)}</span>
+          <button class="link-btn" onclick="NV.chep('${h(stk.replace(/\s/g,''))}')">chép</button>` : '<span class="sub-line">—</span>'}</b></div>
+        <div><span>CCCD</span><b>${this.hien('cccd', g('cccd'))}</b></div>
+        <div><span>Ngày sinh</span><b>${this.hien('ngaySinh', g('ngaySinh'))}</b></div>
+        <div><span>Ngày vào làm</span><b>${this.hien('ngayVao', g('ngayVao'))}</b></div>
+      </div>
+      ${co < tong ? `<div class="sub-line" style="margin-top:6px">Hồ sơ đã điền ${co}/${tong} mục</div>` : ''}
+    </div>`;
+  },
+  tab(){
+    const ql = Perm.can('caidat');
+    if (!ql) {
+      const me = Perm.me();
+      if (!me) return '<div class="card"><p class="sub-line">Tài khoản này chưa gắn với nhân viên nào nên chưa có thông tin để hiện.</p></div>';
+      return `<div class="note-block mb">Đây là thông tin của anh/chị lưu trong phòng khám. Có chỗ nào sai thì báo quản lý sửa.</div>
+        ${this.chiTiet(me)}`;
+    }
+    const ds = db.staff.slice().sort((a, b) => (a.active === false) - (b.active === false));
+    return `
+    <div class="page-head" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+      <div class="searchbar" style="margin:0;flex:1;min-width:200px">${IC.search || ''}
+        <input placeholder="Tìm theo tên, SĐT, CCCD, số tài khoản…" oninput="NV.loc(this.value)"></div>
+      <button class="btn" onclick="NV.xuat()">Xuất CSV</button>
+    </div>
+    <div class="nv-luoi">${ds.map(st => this.the(st, true)).join('') || '<p class="sub-line">Chưa có nhân viên nào.</p>'}</div>
+    <div class="note-block" style="margin-top:12px">Thêm hoặc cho nghỉ nhân viên thì vào <b>Bảng lương → Danh sách nhân viên</b>.
+      Ô <b>Email</b> ở đây là email đăng nhập app — đổi email là đổi luôn tài khoản người đó dùng để vào app.</div>`;
+  },
+  chiTiet(st){
+    return `<div class="nv-chitiet">${this.NHOM.map(([ten, fs]) => `
+      <div class="nv-nhom"><h3>${ten}</h3><div class="nv-kv">
+        ${fs.map(([k, l]) => `<div${k === 'ghiChu' || k === 'thuongTru' || k === 'choO' ? ' class="full"' : ''}><span>${l}</span><b>${this.hien(k, this.gt(st, k))}</b></div>`).join('')}
+      </div></div>`).join('')}</div>`;
+  },
+  xem(id){
+    const st = staffById(id); if (!st) return;
+    App.modal('Thông tin — ' + st.name, `${this.chiTiet(st)}
+      <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button>
+        <button class="btn primary" onclick="NV.form('${id}')">Sửa</button></div>`);
+  },
+  form(id){
+    if (!Perm.can('caidat')) { App.toast('Chỉ quản lý mới sửa được hồ sơ nhân viên'); return; }
+    const st = staffById(id); if (!st) return;
+    const o = ([k, l, kieu, opts]) => {
+      const v = h(this.gt(st, k));
+      const ten = `name="${k}"`;
+      let inp;
+      if (kieu === 'sel') inp = `<select ${ten}>${opts.map(x => `<option value="${x}"${x === this.gt(st, k) ? ' selected' : ''}>${x || '—'}</option>`).join('')}</select>`;
+      else if (kieu === 'area') inp = `<textarea ${ten} rows="2">${v}</textarea>`;
+      else inp = `<input ${ten} type="${kieu === 'date' ? 'date' : kieu === 'tel' ? 'tel' : kieu === 'email' ? 'email' : 'text'}" value="${v}"${k === 'stk' || k === 'cccd' ? ' inputmode="numeric"' : ''}>`;
+      return `<div class="f${kieu === 'full' || kieu === 'area' ? ' full' : ''}"><label>${l}</label>${inp}</div>`;
+    };
+    App.modal('Sửa thông tin — ' + st.name, `
+    <form class="form-grid" onsubmit="NV.luu(event,'${id}')">
+      ${this.NHOM.map(([ten, fs]) => `<div class="f full"><h3 style="margin:8px 0 0">${ten}</h3></div>${fs.map(o).join('')}`).join('')}
+      <div class="form-actions full"><button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
+    </form>`);
+  },
+  luu(ev, id){
+    ev.preventDefault();
+    const st = staffById(id); if (!st) return;
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    const email = (d._email || '').trim(); delete d._email;
+    const hs = {};
+    Object.keys(d).forEach(k => { const v = String(d[k] || '').trim(); if (v) hs[k] = v; });
+    if (hs.stk) hs.stk = hs.stk.replace(/\s+/g, '');
+    if ((st.email || '') !== email && st.email && !confirm('Đổi email đăng nhập của ' + st.name + ' từ "' + st.email + '" sang "' + (email || '(trống)') + '"?\nNgười này sẽ phải đăng nhập bằng email mới.')) return;
+    st.email = email;
+    st.hs = hs;
+    save(); App.closeModal(); App.render(); App.toast('Đã lưu thông tin ✓');
+  },
+  xuat(){
+    const fs = this.NHOM.flatMap(g => g[1]);
+    const dong = [['Họ tên', 'Chức danh', 'Trạng thái', ...fs.map(f => f[1])]];
+    db.staff.forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
+    const csv = '\ufeff' + dong.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+    a.download = 'thong-tin-nhan-vien-' + todayISO() + '.csv';
+    a.click();
+  },
+};
+
 SCREENS.hr = () => {
   const M = monthOf(todayISO());
   /* Không phải quản lý thì chỉ thấy Chấm công — không xem được lương, hoa hồng của người khác */
   const HRTABS = Perm.can('luong')
-    ? [['payroll','Bảng lương'],['tonghop','Tổng hợp tháng'],['minhchung','Hồ sơ minh chứng'],['attendance','Chấm công'],['nghiphep','Nghỉ phép'],['congviec','Phân công việc'],['commission','Hoa hồng'],['kpi','KPI · Thưởng · Phạt'],['danhgia','Đánh giá tháng'],['cuatoi','Phiếu lương của tôi']]
-    : [['attendance','Chấm công'],['nghiphep','Nghỉ phép'],['congviec','Phân công việc'],['cuatoi','Phiếu lương của tôi']];
+    ? [['payroll','Bảng lương'],['thongtin','Thông tin nhân viên'],['tonghop','Tổng hợp tháng'],['minhchung','Hồ sơ minh chứng'],['attendance','Chấm công'],['nghiphep','Nghỉ phép'],['congviec','Phân công việc'],['commission','Hoa hồng'],['kpi','KPI · Thưởng · Phạt'],['danhgia','Đánh giá tháng'],['cuatoi','Phiếu lương của tôi']]
+    : [['attendance','Chấm công'],['nghiphep','Nghỉ phép'],['congviec','Phân công việc'],['cuatoi','Phiếu lương của tôi'],['thongtin','Thông tin của tôi']];
   if (!HRTABS.some(t => t[0] === App.state.hrTab)) App.state.hrTab = HRTABS[0][0];
   const tab = App.state.hrTab;
 
@@ -10227,6 +10393,7 @@ SCREENS.hr = () => {
   if (tab === 'tonghop') body = Luong.tongHop();
   if (tab === 'minhchung') body = MinhChung.tab();
   if (tab === 'cuatoi') body = Luong.cuaToi();
+  if (tab === 'thongtin') body = NV.tab();
 
   return `
   <div class="page-head"><h1>Nhân sự</h1><span class="spacer"></span></div>

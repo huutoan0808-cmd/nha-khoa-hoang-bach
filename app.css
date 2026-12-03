@@ -651,3 +651,15 @@ input,textarea,[contenteditable]{-webkit-spell-check:none}
 .o-matkhau > input{width:100%;padding-right:42px!important;box-sizing:border-box}
 .o-matkhau .nut-mat{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:6px;color:var(--muted,#6b7a76);cursor:pointer;padding:0}
 .o-matkhau .nut-mat:hover{background:rgba(0,0,0,.06);color:var(--ink,#1d2b28)}
+
+/* Thông tin nhân viên */
+.nv-luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.nv-luoi .card{margin:0}
+.nv-kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.nv-kv>div{display:flex;flex-direction:column;min-width:0}
+.nv-kv>div.full{grid-column:1/-1}
+.nv-kv span{font-size:12px;color:var(--muted)}
+.nv-kv b{font-weight:600;overflow-wrap:anywhere}
+.nv-nhom{margin-bottom:14px}
+.nv-nhom h3{margin:0 0 8px;font-size:14px;color:var(--accent-ink)}
+@media (max-width:600px){.nv-luoi{grid-template-columns:1fr}.nv-kv{grid-template-columns:1fr}}
