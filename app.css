@@ -288,7 +288,24 @@ input[type=checkbox],input[type=radio]{
 .thang-o.hom-nay .thang-so{color:var(--accent-ink)}
 .thang-dem{font-size:11px;font-weight:700;color:var(--accent-ink)}
 .thang-ten{font-size:10.5px;color:var(--muted);line-height:1.25;overflow:hidden;text-overflow:ellipsis;width:100%}
+/* Lịch nghỉ nhân viên (Tổng quan) */
+.np-chip{display:inline-flex;gap:4px;align-items:baseline;max-width:100%;border-radius:6px;padding:2px 6px;
+  font-size:11px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border:0}
+.np-chip span{font-weight:400;opacity:.85}
+.np-chip.ok{background:var(--ok-soft);color:var(--ok)}
+.np-chip.warn{background:var(--warn-soft);color:var(--warn)}
+.np-chip:hover{filter:brightness(.95);outline:1px solid currentColor}
+.np-o .np-chip{width:100%;font-size:10.5px;padding:1px 4px}
+.np-tuan{display:flex;flex-direction:column;gap:4px}
+.np-dong{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;background:var(--surface)}
+.np-dong:hover{border-color:var(--accent);background:var(--surface2)}
+.np-dong.hom-nay{border-color:var(--accent);border-width:2px}
+.np-ngay{flex:none;width:96px;display:flex;gap:6px;align-items:baseline;font-size:13px}
+.np-ngay span{color:var(--muted);font-size:12px}
+.np-ds{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
 @media (max-width:767px){
+  .np-o .np-chip span{display:none}
+  .np-o .np-chip{font-size:9.5px;padding:1px 2px}
   .thang-o{min-height:52px;padding:3px 4px}
   .thang-ten{display:none}
 }
