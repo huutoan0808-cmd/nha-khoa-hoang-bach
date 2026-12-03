@@ -85,7 +85,7 @@ const CV = {
       luc: new Date().toISOString(), daDoc: false, _up: Date.now()});
   },
   baoQuanLy(loai, noiDung){
-    db.staff.filter(s => s.active !== false && Perm.roleOf(s) === 'quanly')
+    db.staff.filter(s => s.active !== false && Perm.rolesOf(s).includes('quanly'))
       .forEach(s => { if (s.id !== this.toi()) this.bao(s.id, loai, noiDung); });
   },
   chuaDoc(){
@@ -207,7 +207,7 @@ const CV = {
 
   /* ---------- Báo cáo cuối ngày ---------- */
   /* Người giữ tiền ở quầy thì báo cáo cuối ngày kèm bảng doanh thu */
-  thuTien(){ return typeof Perm !== 'undefined' && ['letan', 'quanly', 'ketoan'].includes(Perm.role()); },
+  thuTien(){ return typeof Perm !== 'undefined' && ['letan', 'quanly', 'ketoan'].some(v => Perm.co(v)); },
   cuaNgay(sid, ngay){
     return this.bc().find(x => x.staffId === sid && x.ngay === (ngay || todayISO()));
   },
