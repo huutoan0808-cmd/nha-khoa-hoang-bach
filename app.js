@@ -913,6 +913,12 @@ const App = {
       return;
     }
     document.querySelector('.app').classList.remove('solo');
+    /* Nút Sao lưu (tải file về) và Phục hồi (nạp file, THAY cả kho) trên thanh đầu chỉ
+       dành cho Quản lý. Nhân viên chỉ còn Đồng bộ, Thông báo, Tài khoản. Ẩn theo onclick
+       để khỏi sửa index.html (nhánh go-quao giữ index.html riêng). */
+    const laQL = Perm.role() === 'quanly';
+    document.querySelectorAll('.topbar-right [onclick="App.backup()"], .topbar-right [onclick="App.restorePick()"]')
+      .forEach(n => { n.style.display = laQL ? '' : 'none'; });
     document.querySelector('.sidebar').style.display = '';
     document.querySelector('.bottom-nav').style.display = '';
 
@@ -1147,6 +1153,7 @@ const App = {
     App.render();
   },
   backup(){
+    if (Perm.role() !== 'quanly') { this.toast('Chỉ quản lý mới sao lưu được'); return; }
     const blob = new Blob([JSON.stringify(db, null, 1)], {type:'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1154,7 +1161,10 @@ const App = {
     a.click(); URL.revokeObjectURL(a.href);
     this.toast('Đã tải file sao lưu ✓ — cất giữ cẩn thận');
   },
-  restorePick(){ $('#restoreFile').click(); },
+  restorePick(){
+    if (Perm.role() !== 'quanly') { this.toast('Chỉ quản lý mới phục hồi được'); return; }
+    $('#restoreFile').click();
+  },
   /* kho: 'A5' cho phiếu thu, mặc định A4 cho bệnh án và đơn thuốc.
      Khổ giấy phải đặt bằng @page, mà @page không nhận class, nên phải bơm một thẻ
      style riêng và đổi nội dung nó trước mỗi lần in. */
