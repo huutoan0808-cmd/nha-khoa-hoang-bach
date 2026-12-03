@@ -598,6 +598,8 @@ function migrate() {
   if (!db.cskh) db.cskh = [];
   /* Đơn xin nghỉ / về sớm / vào trễ */
   if (!db.nghiPhep) db.nghiPhep = [];
+  /* Thông tin từng lab: địa chỉ, điện thoại, số tài khoản để chuyển tiền (v254) */
+  if (!db.labInfo) db.labInfo = [];
   /* Trước khi có vai trò Media, Kế toán, người làm hai việc này bị xếp vào Lễ tân —
      chuyển một lần theo chức danh; ai quản lý đã cố ý đặt khác thì để nguyên */
   if (!db.clinic) db.clinic = {};
@@ -10722,6 +10724,95 @@ const Lab = {
   },
 };
 
+/* ================= THÔNG TIN LAB (v254) =================
+   Địa chỉ, điện thoại, người liên hệ và SỐ TÀI KHOẢN của từng lab, để ai cần gọi đặt
+   hàng hay chuyển tiền trả lab thì mở tab Lab là có, khỏi lục Zalo. Lưu ở db.labInfo
+   (nằm trong SYNC_TABLES) nên mọi máy cùng thấy.
+   Chỉ QUẢN LÝ thêm/sửa được: số tài khoản bị sửa lén là tiền chuyển sang người khác,
+   nên nhân viên chỉ xem và bấm chép. */
+const LabTT = {
+  ds(){ return db.labInfo || (db.labInfo = []); },
+  sua(){ return Perm.can('caidat'); },
+  cua(ten){
+    const k = String(ten || '').trim().toLowerCase();
+    return this.ds().find(x => String(x.ten || '').trim().toLowerCase() === k);
+  },
+  /* Lab có bảng giá mà chưa nhập thông tin cũng hiện ra, để quản lý thấy còn thiếu */
+  tatCa(){
+    const co = this.ds().slice().sort((a,b) => String(a.ten).localeCompare(String(b.ten), 'vi'));
+    const thieu = BangLab.ten().filter(t => !this.cua(t)).map(t => ({ten: t, _chua: 1}));
+    return co.concat(thieu);
+  },
+  chep(txt, nhan){
+    const xong = () => App.toast('Đã chép ' + (nhan || '') + ' ✓');
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(xong, () => prompt('Chép:', txt));
+    else prompt('Chép:', txt);
+  },
+  the(){
+    const ds = this.tatCa(), sua = this.sua();
+    const dong = ds.map(x => {
+      const nut = sua ? (x._chua
+        ? `<button class="btn small primary" data-ten="${h(x.ten)}" onclick="LabTT.form('', this.dataset.ten)">${IC.plus} Thêm</button>`
+        : `<button class="btn small" onclick="LabTT.form('${x.id}')">Sửa</button>`) : '';
+      if (x._chua) return `<tr><td><b>${h(x.ten)}</b></td><td colspan="3" class="sub-line">Chưa có thông tin</td><td>${nut}</td></tr>`;
+      const stk = x.stk ? `<b class="num" style="font-size:15px">${h(x.stk)}</b>
+          <button class="btn small" data-stk="${h(String(x.stk).replace(/\s/g,''))}" onclick="LabTT.chep(this.dataset.stk,'số tài khoản')">Chép STK</button>` : '<span class="sub-line">—</span>';
+      return `<tr><td><b>${h(x.ten)}</b>${x.diaChi?`<br><span class="sub-line">${h(x.diaChi)}</span>`:''}</td>
+        <td>${x.sdt?`<a href="tel:${h(String(x.sdt).replace(/[^\d+]/g,''))}" class="num">${h(x.sdt)}</a>`:'—'}${x.lienHe?`<br><span class="sub-line">${h(x.lienHe)}</span>`:''}</td>
+        <td>${stk}${x.nganHang?`<br><span class="sub-line">${h(x.nganHang)}</span>`:''}</td>
+        <td>${x.chuTK?h(x.chuTK):'—'}${x.ghi?`<br><span class="sub-line">${h(x.ghi)}</span>`:''}</td>
+        <td style="white-space:nowrap">${nut}</td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="sub-line">Chưa có lab nào.</td></tr>';
+    return `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Thông tin lab · số tài khoản</h2><span class="spacer"></span>
+      ${sua?`<button class="btn small" onclick="LabTT.form()">${IC.plus} Thêm lab</button>`:''}</div>
+      <div class="tbl-wrap"><table style="min-width:760px">
+      <thead><tr><th>Lab · địa chỉ</th><th>Điện thoại · liên hệ</th><th>Số tài khoản · ngân hàng</th><th>Chủ tài khoản · ghi chú</th><th></th></tr></thead>
+      <tbody>${dong}</tbody></table></div>
+      ${sua?'':'<div class="card-b sub-line">Chỉ quản lý sửa được thông tin lab. Chuyển tiền thấy số tài khoản khác với ở đây thì báo quản lý trước.</div>'}</div>`;
+  },
+  form(id, tenSan){
+    if (!this.sua()) { App.toast('Chỉ quản lý mới sửa được thông tin lab'); return; }
+    const x = id ? this.ds().find(y => y.id === id) : {ten: tenSan || ''};
+    if (!x) return;
+    const o = (k, nhan, ph, full) => `<div class="f${full?' full':''}"><label>${nhan}</label><input name="${k}" value="${h(x[k]||'')}" placeholder="${ph||''}"></div>`;
+    App.modal(id ? 'Sửa thông tin lab' : 'Thêm thông tin lab', `
+    <form class="form-grid" onsubmit="LabTT.save(event,'${id||''}')">
+      <div class="f full"><label>Tên lab</label>
+        ${Combo.html('cbLabTT','ten', x.ten||'', BangLab.ten(), 'Gõ tên lab')}
+        <div class="combo-hint">Gõ đúng tên như trong phiếu gởi lab để hai chỗ khớp nhau.</div></div>
+      ${o('diaChi','Địa chỉ','', true)}
+      ${o('sdt','Điện thoại','')}
+      ${o('lienHe','Người liên hệ','Tên, Zalo…')}
+      ${o('nganHang','Ngân hàng','VD: Vietcombank – CN Cần Thơ')}
+      ${o('stk','Số tài khoản','')}
+      ${o('chuTK','Chủ tài khoản','Tên in trên tài khoản', true)}
+      ${o('ghi','Ghi chú','Hạn thanh toán, chiết khấu…', true)}
+      <div class="form-actions full">
+        ${id?`<button type="button" class="btn danger" onclick="LabTT.del('${id}')">Xóa</button><span class="spacer"></span>`:''}
+        <button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
+    </form>`);
+  },
+  save(ev, id){
+    ev.preventDefault();
+    if (!this.sua()) return;
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    Object.keys(d).forEach(k => { d[k] = String(d[k] || '').trim(); });
+    if (!d.ten) { App.toast('Hãy nhập tên lab'); return; }
+    const trung = this.cua(d.ten);
+    if (trung && trung.id !== id) { App.toast('Lab này đã có thông tin — bấm Sửa ở dòng đó'); return; }
+    const cu = id ? this.ds().find(y => y.id === id) : null;
+    if (cu && cu.stk && cu.stk !== d.stk && !confirm('Đổi số tài khoản của ' + d.ten + '?\n' + cu.stk + ' → ' + (d.stk || '(trống)'))) return;
+    d.capNhat = todayISO();
+    if (cu) Object.assign(cu, d); else this.ds().push(Object.assign({id: uid()}, d));
+    save(); App.closeModal(); App.render(); App.toast('Đã lưu thông tin lab ✓');
+  },
+  del(id){
+    if (!this.sua() || !confirm('Xóa thông tin lab này?')) return;
+    db.labInfo = this.ds().filter(x => x.id !== id);
+    save(); App.closeModal(); App.render(); App.toast('Đã xóa');
+  },
+};
+
 SCREENS.lab = () => {
   const T = todayISO();
   const urgent = db.labs.filter(l => { if (l.received) return false; const a = db.appointments.find(x=>x.id===l.apptId); return (a && a.date <= isoAdd(T,2)) || (l.due && l.due < T); });
@@ -10748,7 +10839,8 @@ SCREENS.lab = () => {
   </div></div>`:''}
   <div class="card"><div class="tbl-wrap"><table style="min-width:940px">
     <thead><tr><th>Khách hàng</th><th>Loại · Lab</th><th>Răng</th><th class="r">SL</th><th>Ngày gởi</th><th>Hẹn về</th><th>Lịch hẹn khách</th><th>Trạng thái</th><th></th></tr></thead>
-    <tbody>${rows}</tbody></table></div></div>`;
+    <tbody>${rows}</tbody></table></div></div>
+  ${LabTT.the()}`;
 };
 
 /* ---------- Báo cáo ---------- */
