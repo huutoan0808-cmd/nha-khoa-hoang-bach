@@ -7770,10 +7770,10 @@ const Att = {
     const T = todayISO();
     let body;
     if (!Cloud.configured()) {
-      body = `<div class="note-block">Phòng khám chưa bật cơ sở dữ liệu chung nên chưa dùng được kiểu tự quét.
+      body = `<div class="note-block">Phòng khám chưa bật cơ sở dữ liệu chung nên chưa tự chấm công được.
         Quản lý vào <b>Nhân sự → Chấm công → Cài đặt → Cấu hình kết nối</b> để bật.</div>`;
     } else if (!Cloud.loggedIn()) {
-      body = `<div class="note-block">Đăng nhập một lần để phần mềm biết bạn là ai. Lần sau quét mã là chấm công được ngay.</div>
+      body = `<div class="note-block">Đăng nhập một lần để phần mềm biết bạn là ai. Sau đó bấm nút là chấm công được.</div>
         <div class="form-actions"><button class="btn primary" onclick="Att.loginForm()">Đăng nhập</button></div>`;
     } else {
       const st = this.myStaff();
@@ -10019,7 +10019,7 @@ const HR = {
       <div class="note-block full">Tiền từng công đoạn <b>dùng chung cho cả phòng khám</b>, đặt một lần ở
         Cài đặt → Quy trình. Riêng của mỗi người chỉ là ô <b>tỷ lệ %</b> ở trên.</div>
       <div class="note-block full">Email phải trùng với tài khoản đã tạo trong Supabase → <b>Authentication → Users</b>
-        thì nhân viên mới tự quét mã QR chấm công được.</div>
+        thì nhân viên mới tự bấm chấm công trên app được.</div>
       <div class="form-actions full">
         ${id?`<button type="button" class="btn danger" onclick="HR.staffDel('${id}')">Xóa nhân viên</button><span class="spacer"></span>`:''}
         <button type="button" class="btn" onclick="HR.huyStaff()">${this._ve ? 'Quay lại' : 'Hủy'}</button><button class="btn primary">Lưu</button></div>
@@ -10312,7 +10312,6 @@ SCREENS.hr = () => {
         <td style="white-space:nowrap">
           <button class="btn small${(l && l.coSoKia) ? ' primary' : ''}" onclick="Att.congTacKia('${st.id}','${T}')"
             title="Hôm nay bạn này làm ở ${h(TEN_KIA)}">${(l && l.coSoKia) ? '✓ ' : ''}${h(TEN_KIA)}</button>
-          <button class="btn small" onclick="Att.showCard('${st.id}')">Mã QR</button>
           <button class="btn small" onclick="Att.editForm('${st.id}','${T}')">Sửa</button></td></tr>`;
     }).join('');
     /* Bảng tổng tháng thì KHÔNG bỏ hẳn người đã nghỉ: ai nghỉ giữa tháng vẫn có công
@@ -10331,23 +10330,22 @@ SCREENS.hr = () => {
         <td class="r num">${s.kia || ''}</td>
         <td class="r num" ${s.outside?'style="color:var(--danger);font-weight:700"':''}>${s.outside}</td></tr>`;
     }).join('');
+    /* Bỏ chấm công bằng mã QR (03/12/2026): mỗi nhân viên tự bấm nút trên app bằng
+       tài khoản của mình. Vẫn kiểm mạng phòng khám, ngoài mạng thì chờ quản lý duyệt. */
     body = `
+    ${Att.myCardHTML()}
     <div class="page-head" style="margin-bottom:12px">
-      <button class="btn primary" onclick="Att.scanner()">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M7 12h10"/></svg>
-        Mở máy chấm công</button>
       ${Perm.only('caidat', `<button class="btn" onclick="HR.dsNhanVien()">Sửa nhân viên</button>
-      <button class="btn" onclick="Att.clinicQR()">Mã QR phòng khám</button>
       <button class="btn" onclick="Att.settingsForm()">Cài đặt</button>`)}
       <span class="spacer"></span>
       <span class="sub-line">${h(Att.moTaTuan())}${db.clinic.wifiIp?' · mạng phòng khám đã đặt':' · chưa đặt mạng phòng khám'}</span>
     </div>
     ${Att.choDuyetHTML()}
-    <div class="card mb"><div class="card-h"><h2>Hôm nay — ${fmtD(T)}</h2><span class="hint">nhân viên quét mã QR ở quầy để ghi giờ vào / giờ ra</span></div>
+    <div class="card mb"><div class="card-h"><h2>Hôm nay — ${fmtD(T)}</h2><span class="hint">nhân viên tự bấm chấm công trên app bằng tài khoản của mình</span></div>
       <div class="tbl-wrap"><table style="min-width:780px">
         <thead><tr><th>Nhân viên</th><th>Giờ vào</th><th>Giờ ra</th><th>Làm được</th><th>Ghi nhận</th><th></th></tr></thead>
         <tbody>${today}</tbody></table></div></div>
-    <div class="card"><div class="card-h"><h2>Tổng hợp tháng ${M.slice(5)}/${M.slice(0,4)}</h2><span class="hint">tự cộng từ nhật ký quét mã</span></div>
+    <div class="card"><div class="card-h"><h2>Tổng hợp tháng ${M.slice(5)}/${M.slice(0,4)}</h2><span class="hint">tự cộng từ nhật ký chấm công</span></div>
       <div class="tbl-wrap"><table style="min-width:760px">
         <thead><tr><th>Nhân viên</th><th class="r">Số công</th><th class="r">Tổng giờ</th><th class="r">Ngày có mặt</th><th class="r">Đi trễ</th><th class="r">Về sớm</th><th class="r">Về trưa</th><th class="r">Công tác ${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'CN kia')}</th><th class="r">Chấm ngoài PK</th></tr></thead>
         <tbody>${sum}</tbody></table></div></div>
@@ -11191,8 +11189,6 @@ SCREENS.settings = () => {
         `<button class="btn small" onclick="Att.accountsPanel()"${khoa}>Quản lý tài khoản</button>`)}
       ${the('Phân quyền theo vai trò', Perm.moTaBang(),
         `<button class="btn small primary" onclick="Perm.hopQuyen()"${khoa}>Đặt phân quyền</button>`)}
-      ${the('Mã QR chấm công', 'Dán ở quầy để nhân viên quét ghi giờ vào — giờ ra',
-        `<button class="btn small" onclick="Att.clinicQR()"${khoa}>Xem mã QR</button>`)}
       ${the('An toàn truy cập', KG.moTa(),
         `<button class="btn small primary" onclick="KG.hop()"${khoa}>Đặt giới hạn</button>`)}
       ${the('Mã hóa dữ liệu lưu trên máy', Mahoa.moTa(),
