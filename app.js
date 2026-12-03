@@ -7890,6 +7890,9 @@ const Att = {
       const r = await fetch('https://api.ipify.org?format=json');
       const j = await r.json();
       db.clinic.wifiIp = j.ip; save(); App.render();
+      /* Nút này nằm TRONG hộp Cài đặt: phải điền IP vào ô đang mở, không thì bấm
+         "Lưu" lấy ô còn trống ghi đè xoá mất IP vừa lấy (lỗi 03/12/2026). */
+      document.querySelectorAll('input[name="wifiIp"]').forEach(el => { el.value = j.ip; });
       App.toast('Đã ghi nhận mạng phòng khám: ' + j.ip);
     } catch(e){ App.toast('Không lấy được địa chỉ mạng (máy đang offline?)'); }
   },
