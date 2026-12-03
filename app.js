@@ -12200,7 +12200,7 @@ SCREENS.reports = () => {
           <span>${o.khach} khách${o.moi ? ' · <span class="pill ok">' + o.moi + ' mới</span>' : ''}</span>
           <span class="spacer" style="flex:1"></span><b class="num">${money(o.tien)}</b></summary>
         <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Khách</th><th>Dịch vụ</th><th class="r">Đã trả</th></tr></thead>
-        <tbody>${o.ds.map(x => `<tr><td>${x.c ? `<button class="link-btn" style="font-weight:700" title="Mở hồ sơ khách" onclick="Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>` : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}
+        <tbody>${o.ds.map(x => `<tr><td>${x.c ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" title="Mở hồ sơ khách" onclick="Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>` : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}
             ${x.c && x.c.code ? '<br><span class="sub-line num">' + h(x.c.code) + '</span>' : ''}</td>
           <td>${h((x.dv.length ? x.dv : x.nd).join(' · ') || '—')}</td>
           <td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td></tr>`).join('')}
