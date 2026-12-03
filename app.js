@@ -1262,16 +1262,34 @@ const Perm = {
      Hễ CÓ một người được gán email thì cửa đóng lại ngay. Vào được tới đây cũng đã
      phải là tài khoản chủ phòng khám tự tạo trong Supabase rồi, không phải người lạ. */
   chuaAiCoEmail(){ return !(db.staff || []).some(x => (x.email || '').trim()); },
+  /* Vai trò CHÍNH của người đang đăng nhập. Ai kiêm thêm Quản lý thì trả về quanly,
+     để các chỗ hỏi "có phải quản lý không" vẫn đúng. */
   role(){
-    if (this.offline()) return 'quanly';
-    const s = this.me();
-    if (s) return this.roleOf(s) || 'letan';
-    if (this.chuaAiCoEmail()) return 'quanly';
-    return 'letan';
+    const v = this.roles();
+    return v.includes('quanly') ? 'quanly' : v[0];
   },
-  /* Vai trò của một nhân viên bất kỳ — dùng để lọc danh sách bác sĩ, trợ thủ */
+  /* Mọi vai trò người đang đăng nhập giữ: vai chính + các vai kiêm thêm (st.permThem).
+     Quyền và tab là HỢP của tất cả. Lương, % hoa hồng KHÔNG theo vai trò — vẫn lấy ở
+     ô cài đặt riêng của từng người (pl, nhomHH), nên kiêm thêm vai không đổi tiền. */
+  roles(){
+    if (this.offline()) return ['quanly'];
+    const s = this.me();
+    if (s) return this.rolesOf(s);
+    if (this.chuaAiCoEmail()) return ['quanly'];
+    return ['letan'];
+  },
+  co(v){ return this.roles().includes(v); },
+  /* Vai trò chính của một nhân viên bất kỳ */
   roleOf(s){ return s ? (s.perm || guessRole(s.role)) : ''; },
-  label(){ return (ROLES[this.role()] || ROLES.letan).label; },
+  /* Tất cả vai trò của một nhân viên — dùng để lọc danh sách quản lý, trợ thủ */
+  rolesOf(s){
+    if (!s) return [];
+    const ra = [this.roleOf(s) || 'letan'];
+    (Array.isArray(s.permThem) ? s.permThem : []).forEach(v => { if (ROLES[v] && !ra.includes(v)) ra.push(v); });
+    return ra;
+  },
+  nhanCua(s){ return this.rolesOf(s).map(v => (ROLES[v] || {}).label || v).join(' + '); },
+  label(){ return this.roles().map(v => (ROLES[v] || ROLES.letan).label).join(' + '); },
   /* Bảng phân quyền đang áp dụng: bản quản lý đã sửa, không có thì lấy mặc định */
   bang(){
     const tu = ((db.clinic || {}).quyen) || {};
@@ -1281,14 +1299,19 @@ const Perm = {
     return ra;
   },
   cuaVai(v){ return this.bang()[v] || ROLE_MAC_DINH.letan; },
-  can(x){ return this.cuaVai(this.role()).includes(x); },
+  can(x){ return this.roles().some(v => this.cuaVai(v).includes(x)); },
   /* Chặn một tác vụ và nói rõ vì sao, thay vì im lặng không làm gì */
   chan(x, viec){
     if (this.can(x)) return false;
     App.toast('Vai trò ' + this.label() + ' không được ' + (viec || 'làm việc này') + ' — hỏi quản lý');
     return true;
   },
-  tabs(){ return ROLE_TABS[this.role()] || ROLE_TABS.letan; },
+  /* Hợp các tab của mọi vai trò, giữ thứ tự của vai đầu rồi nối thêm */
+  tabs(){
+    const ra = [];
+    this.roles().forEach(v => (ROLE_TABS[v] || ROLE_TABS.letan).forEach(t => { if (!ra.includes(t)) ra.push(t); }));
+    return ra;
+  },
   /* Ẩn hẳn phần tử khỏi giao diện khi không đủ quyền */
   only(x, html){ return this.can(x) ? html : ''; },
 
@@ -8241,7 +8264,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       return `<tr${off?' style="opacity:.55"':''}>
         <td><b>${h(s.name)}</b><br><span class="sub-line">${h(s.role||'')}</span></td>
         <td>${s.email ? `<span class="num">${h(s.email)}</span>` : '<span class="sub-line">chưa có tài khoản</span>'}</td>
-        <td><span class="pill ${role==='quanly'?'info':'mutedp'}">${h((ROLES[role]||{}).label||role)}</span></td>
+        <td><span class="pill ${Perm.rolesOf(s).includes('quanly')?'info':'mutedp'}">${h(Perm.nhanCua(s)||role)}</span></td>
         <td>${off?'<span class="pill danger">Đã khóa</span>':'<span class="pill ok">Đang làm</span>'}</td>
         <td style="white-space:nowrap">
           <button class="btn small" onclick="HR.staffForm('${s.id}','tk')">Sửa</button>
@@ -9914,7 +9937,7 @@ const HR = {
     const soNghi = db.staff.filter(s => s.active === false).length, hien = App.state.hienNghi;
     const rows = db.staff.filter(s => hien || s.active !== false).map(s => `<tr>
       <td><b>${h(s.name)}</b><br><span class="sub-line">${h(s.email||'chưa gắn email')}</span></td>
-      <td>${h(s.role||'—')}<br><span class="sub-line">quyền: ${h((ROLES[Perm.roleOf(s)]||{}).label||'—')}</span></td>
+      <td>${h(s.role||'—')}<br><span class="sub-line">quyền: ${h(Perm.nhanCua(s)||'—')}</span></td>
       <td>${s.active===false?'<span class="pill danger">Đã nghỉ</span>':'<span class="pill ok">Đang làm</span>'}</td>
       <td><button class="btn small" onclick="HR.staffForm('${s.id}','ds')">Sửa</button></td></tr>`).join('')
       || '<tr><td colspan="4" class="sub-line">Chưa có nhân viên nào.</td></tr>';
@@ -9950,9 +9973,17 @@ const HR = {
       <div class="f"><label>Chức danh</label><input name="role" value="${h(st.role||'')}" list="roleList">
         <datalist id="roleList">${['Bác sĩ điều trị','Phụ tá','Lễ tân','Quản lý','Kế toán'].map(r=>`<option value="${r}">`).join('')}</datalist></div>
       <div class="f"><label>Email đăng nhập</label><input name="email" type="email" value="${h(st.email||'')}" placeholder="bsduc@hoangbach.vn"></div>
-      <div class="f"><label>Quyền truy cập</label><select name="perm">
+      <div class="f"><label>Vai trò chính</label><select name="perm">
         ${Object.entries(ROLES).map(([k,v])=>`<option value="${k}"${(st.perm||guessRole(st.role))===k?' selected':''}>${v.label}</option>`).join('')}
       </select></div>
+      <div class="f full"><label>Kiêm thêm vai trò <span class="sub-line">(không bắt buộc)</span></label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
+        ${Object.entries(ROLES).map(([k,v])=>`<label style="display:inline-flex;align-items:center;gap:5px;font-weight:400">
+          <input type="checkbox" name="permThem" value="${k}"${(st.permThem||[]).includes(k)?' checked':''}> ${v.label}</label>`).join('')}
+        </div>
+        <div class="combo-hint">Người làm nhiều việc (vd. bác sĩ kiêm quản lý, lễ tân kiêm kế toán) thì tick thêm —
+          được <b>cộng dồn quyền và mục</b> của mọi vai. <b>Lương và % hoa hồng không đổi theo vai trò</b>:
+          vẫn tính theo ô lương, tỷ lệ % đặt riêng cho người này.</div></div>
       <div class="f"><label>Trạng thái</label><select name="active">
         <option value="1"${st.active!==false?' selected':''}>Đang làm việc</option>
         <option value="0"${st.active===false?' selected':''}>Đã nghỉ — khóa truy cập</option>
@@ -9981,7 +10012,10 @@ const HR = {
   },
   staffSave(ev, id){
     ev.preventDefault();
-    const d = Object.fromEntries(new FormData(ev.target).entries());
+    const fd = new FormData(ev.target);
+    const d = Object.fromEntries(fd.entries());
+    /* Ô tick nhiều giá trị: entries() chỉ giữ cái cuối, phải getAll. Bỏ vai trùng vai chính. */
+    d.permThem = fd.getAll('permThem').filter(v => ROLES[v] && v !== d.perm);
     d.base = num(d.base); d.kpiTarget = num(d.kpiTarget); d.email = (d.email||'').trim();
     /* Để trống = không giới hạn, khác hẳn với 0 = không được về sớm buổi nào */
     d.veSomTuan = String(d.veSomTuan || '').trim() === '' ? null : Math.max(0, +d.veSomTuan || 0);
@@ -11388,7 +11422,7 @@ const Nghi = {
     }
 
     /* 2. Trong phòng phải còn ít nhất 2 trợ thủ */
-    const tt = (db.staff || []).filter(s => s.active !== false && Perm.roleOf(s) === 'trothu');
+    const tt = (db.staff || []).filter(s => s.active !== false && Perm.rolesOf(s).includes('trothu'));
     const laTroThu = tt.some(s => s.id === don.staffId);
     if (laTroThu && (this.nghiCaNgay(don) || don.loai === 'Buổi sáng' || don.loai === 'Buổi chiều')) {
       this.ngayCua(don).forEach(ngay => {
