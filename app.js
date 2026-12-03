@@ -1241,7 +1241,7 @@ const ROLE_TABS = {
   quanly: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','thuchi','reports','settings'],
   bacsi:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
   trothu: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
-  letan:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','reports'],
+  letan:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','thuchi','reports'],
   media:  ['dashboard','customers','calendar','benhan','hr'],
   ketoan: ['dashboard','customers','calendar','treatment','inventory','hr','lab','thuchi','reports'],
 };
@@ -11302,6 +11302,8 @@ const Chi = {
 
   form(id){
     const x = id ? (db.chi || []).find(y => y.id === id) : {};
+    if (!x) return;
+    if (id && !this.duocSua(x)) { App.toast('Khoản này người khác ghi — báo quản lý nếu cần sửa'); return; }
     const t = this.thang();
     App.modal(id ? 'Sửa khoản chi' : 'Ghi khoản chi', `
     <form class="form-grid" onsubmit="Chi.save(event,'${id || ''}')">
@@ -11354,6 +11356,7 @@ const Chi = {
     if (!d.amount) d.amount = (d.sl || 0) * (d.donGia || 0);
     if (!d.amount) { App.toast('Chưa có số tiền — điền Thành tiền, hoặc Số lượng và Đơn giá'); return; }
     if (d.date > todayISO()) { App.toast('Không ghi khoản chi cho ngày mai'); return; }
+    if (id && !this.duocSua((db.chi || []).find(y => y.id === id))) { App.toast('Không sửa được khoản người khác ghi'); return; }
     const me = Att.myStaff();
     d._up = Date.now();
     if (id) Object.assign((db.chi || []).find(y => y.id === id), d);
@@ -11362,6 +11365,7 @@ const Chi = {
   },
   xoa(id){
     const x = (db.chi || []).find(y => y.id === id); if (!x) return;
+    if (!this.duocSua(x)) { App.toast('Không xóa được khoản người khác ghi'); return; }
     if (!confirm('Xóa khoản chi "' + (x.noiDung || '') + '" ' + money(x.amount) + '?')) return;
     db.chi = (db.chi || []).filter(y => y.id !== id);
     save(); App.closeModal(); App.render(); App.toast('Đã xóa ✓');
@@ -11391,6 +11395,36 @@ const Chi = {
       db.chiVanHanh.push({id: uid(), khoan: x.khoan, thang: t, amount: x.amount, _up: Date.now()}); n++;
     });
     save(); App.render(); App.toast(n ? ('Đã chép ' + n + ' khoản ✓') : 'Tháng này đã có đủ, không chép thêm gì');
+  },
+  /* Người không có quyền lương (lễ tân) chỉ sửa/xóa khoản do chính mình ghi */
+  duocSua(x){
+    if (Perm.can('luong')) return true;
+    const me = Att.myStaff();
+    return !!(x && me && x.lapBoi === me.id);
+  },
+  manLeTan(t, ds, tenNV){
+    const tong = ds.reduce((a, x) => a + (+x.amount || 0), 0);
+    const rows = ds.map(x => `<tr>
+      <td class="num">${fmtD(x.date)}</td>
+      <td><b>${h(x.noiDung)}</b>${x.ncc ? '<br><span class="sub-line">' + h(x.ncc) + '</span>' : ''}</td>
+      <td class="num">${x.sl && x.donGia ? x.sl + ' × ' + money(x.donGia) : ''}</td>
+      <td class="r num" style="font-weight:700">${money(x.amount)}</td>
+      <td>${h(x.method || '')}${x.hoaDon ? '<br><span class="sub-line">HĐ ' + h(x.hoaDon) + '</span>' : ''}</td>
+      <td class="sub-line">${h(tenNV(x.staffId))}</td>
+      <td>${this.duocSua(x) ? `<button class="btn small" onclick="Chi.form('${x.id}')">Sửa</button>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="7" class="sub-line">Tháng này chưa ghi khoản chi nào.</td></tr>';
+    return `
+    <div class="page-head"><h1>Ghi khoản chi</h1><span class="spacer"></span>
+      <input type="month" value="${h(t)}" onchange="Chi.datThang(this.value)" style="max-width:170px">
+      <button class="btn primary" onclick="Chi.form()">${IC.plus} Ghi khoản chi</button>
+      <div class="sub">${fmtThang(t)} · ${ds.length} khoản · ${money(tong)}</div></div>
+    <div class="card"><div class="card-h"><h2>Chi hàng ngày</h2>
+      <span class="hint">${ds.length} khoản · ${money(tong)}</span></div>
+      <div class="tbl-wrap"><table style="min-width:760px">
+        <thead><tr><th>Ngày</th><th>Nội dung</th><th>SL × đơn giá</th><th class="r">Thành tiền</th>
+          <th>Hình thức</th><th>Người chi</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <div class="card-b"><div class="combo-hint">Khoản nào do mình ghi thì sửa/xóa được; ghi nhầm khoản của người khác thì báo quản lý.</div></div></div>`;
   },
   /* Bảng lãi lỗ 12 tháng của một năm */
   theoNam(y){
@@ -11941,6 +11975,10 @@ SCREENS.thuchi = () => {
   const ds = Chi.trongThang(t).slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const tenNV = id => ((db.staff || []).find(x => x.id === id) || {}).name || '';
   const q = Perm.can('caidat');
+  /* Lễ tân (không có quyền lương) chỉ GHI khoản chi hàng ngày: không thấy doanh thu,
+     chi vận hành, lãi lỗ; chỉ sửa/xóa được khoản do chính mình ghi. */
+  const du = Perm.can('luong');
+  if (!du) return Chi.manLeTan(t, ds, tenNV);
 
   const o = (nhan, tien, ghi, mau) => `<div class="card kpi"><div class="k-label">${nhan}</div>
     <div class="k-value num"${mau ? ` style="color:${mau}"` : ''}>${money(tien)}</div>
