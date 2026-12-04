@@ -11803,7 +11803,9 @@ const Nghi = {
   },
   tenNgan(id){ const t = this.ten(id).trim().split(/\s+/); return t[t.length - 1] || '—'; },
   chip(x, dai){
-    const cls = this.duyet(x) ? 'ok' : 'warn';
+    /* Nghỉ cả ngày / nửa ngày đã duyệt tô đỏ cho khác hẳn về sớm / vào trễ */
+    const nghi = x.loai === 'Cả ngày' || x.loai === 'Buổi sáng' || x.loai === 'Buổi chiều';
+    const cls = !this.duyet(x) ? 'warn' : nghi ? 'nghi' : 'ok';
     return `<button type="button" class="np-chip ${cls}" title="${h(this.ten(x.staffId) + ' · ' + x.loai + (x.gio ? ' ' + x.gio : '') + ' · ' + x.trangThai)}"
       onclick="event.stopPropagation();Nghi.xem('${x.id}')">${h(dai ? this.ten(x.staffId) : this.tenNgan(x.staffId))}
       <span>${h(this.nhanNgan(x))}</span></button>`;
@@ -11889,7 +11891,8 @@ const Nghi = {
           <b style="margin-left:6px">${h(kh.tieuDe)}</b>
         </div>
         ${than}
-        <div class="sub-line" style="margin-top:8px"><span class="np-chip ok">xanh</span> đã duyệt ·
+        <div class="sub-line" style="margin-top:8px"><span class="np-chip nghi">đỏ</span> nghỉ (cả ngày / buổi) ·
+          <span class="np-chip ok">xanh</span> về sớm / vào trễ đã duyệt ·
           <span class="np-chip warn">vàng</span> chờ duyệt · bấm vào tên để xem / sửa / duyệt, bấm vào ngày để xem chi tiết ngày đó.</div>
       </div></div>`;
   },
