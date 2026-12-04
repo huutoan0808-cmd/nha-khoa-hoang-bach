@@ -7717,7 +7717,7 @@ const Att = {
       <span class="hint">chấm bằng 5G / mạng ngoài phòng khám — chưa tính công cho tới khi duyệt</span></div>
       <div class="tbl-wrap"><table style="min-width:620px">
       <thead><tr><th></th><th>Nhân viên</th><th>Ngày</th><th>Loại</th><th>Giờ chấm</th><th>Mạng</th></tr></thead><tbody>
-      ${ds.map(({l, c}) => `<tr>
+      ${ds.map(({l, c}) => `<tr id="cc-${h(l.staffId)}-${h(l.date)}">
         <td style="white-space:nowrap"><button class="btn small primary" onclick="Att.duyet('${l.staffId}','${l.date}','${c.loai}',true)">Duyệt</button>
           <button class="btn small" onclick="Att.duyet('${l.staffId}','${l.date}','${c.loai}',false)">Không duyệt</button></td>
         <td><b>${h((staffById(l.staffId) || {}).name || '—')}</b></td>

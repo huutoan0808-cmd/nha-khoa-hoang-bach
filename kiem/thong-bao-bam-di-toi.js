@@ -6,7 +6,10 @@ const ctx={
   console,setTimeout:(f)=>{f();return 0;},clearTimeout,setInterval:()=>0,clearInterval,
   Date,JSON,Math,Set,Map,String,Object,Array,parseInt,parseFloat,isNaN,RegExp,
   document:{addEventListener(){},querySelectorAll(){return [];},querySelector(){return null;},
-    getElementById(id){if(id!=='cvChuong')ctx.__CUON=id;return {style:{},scrollIntoView(){},querySelector(){return null;}};},createElement(){return pt();},body:{},documentElement:{style:{setProperty(){}}}},
+    getElementById(id){if(id==='cvChuong')return {style:{},querySelector(){return null;}};
+      if(ctx.__CO&&!ctx.__CO.includes(id))return null;
+      ctx.__CUON=id;return {style:{},scrollIntoView(o){ctx.__GIUA=o&&o.block;},querySelector(){return null;},
+        classList:{add(c){ctx.__NHAY=c;},remove(){}}};},createElement(){return pt();},body:{},documentElement:{style:{setProperty(){}}}},
   navigator:{userAgent:'node',onLine:true},
   localStorage:{getItem(){return null;},setItem(){},removeItem(){}},
   location:{href:'http://x/',search:'',hash:''},requestAnimationFrame:()=>0,
@@ -23,9 +26,9 @@ vm.createContext(ctx);
 for(const f of ['config.js','danhgia.js','congviec.js'])
   vm.runInContext(fs.readFileSync(path.join(G,f),'utf8'),ctx,{filename:f});
 try{ vm.runInContext(fs.readFileSync(path.join(G,'app.js'),'utf8')
-  +';try{ globalThis.Nghi=Nghi; globalThis.CV=CV; globalThis.App=App; globalThis.datDb=v=>{db=v;}; }catch(e){}',ctx,{filename:'app.js'}); }
+  +';try{ globalThis.Nghi=Nghi; globalThis.CV=CV; globalThis.App=App; globalThis.Att=Att; globalThis.datDb=v=>{db=v;}; }catch(e){}',ctx,{filename:'app.js'}); }
 catch(e){ console.log('(app.js dung giua duong): '+e.message.split('\n')[0]); }
-const {Nghi,CV,App}=ctx;
+const {Nghi,CV,App,Att}=ctx;
 if(!Nghi||!CV){console.log('THAT BAI');process.exit(1);}
 vm.runInContext('App.modal=function(t,b){globalThis.__HOP=b;};App.toast=function(m){globalThis.__TOAST=m;};App.render=function(){};'
   +'App.closeModal=function(){};save=function(){};App.go=function(p){globalThis.__DI=p;};'
@@ -34,7 +37,7 @@ vm.runInContext('App.modal=function(t,b){globalThis.__HOP=b;};App.toast=function
 const bai=[];
 const kiem=(t,ok,them)=>{bai.push(!!ok);console.log((ok?'DAT  ':'HONG ')+t+(them?'   — '+them:''));};
 const ISO=d=>new Date(Date.now()+d*86400000).toISOString().slice(0,10);
-const sach=()=>{['__DI','__XEM','__BC','__CUON','__TOAST','__HOP'].forEach(k=>ctx[k]=undefined);};
+const sach=()=>{['__DI','__XEM','__BC','__CUON','__TOAST','__HOP','__CO','__GIUA','__NHAY'].forEach(k=>ctx[k]=undefined);};
 const nen=()=>ctx.datDb({
   clinic:{}, staff:[
     {id:'q',name:'Quan Ly',role:'Quản lý',email:'ql@vi-du.test',perm:'quanly',active:true},
@@ -77,7 +80,16 @@ kiem('thong bao cu loai nghi nhung la cham cong -> tab attendance', App.state.hr
 kiem('khong mo nham don nghi', ctx.__XEM===undefined);
 db().thongBao.push({id:'c3',choAi:'q',loai:'chamcong',noiDung:'Thao chấm công ngoài mạng',ref:ISO(0),luc:new Date().toISOString(),daDoc:false});
 ctx.__AI='ql@vi-du.test'; sach(); CV.moThongBao('c3');
-kiem('cuon toi the cho duyet', ctx.__CUON==='theChoDuyetCong', ctx.__CUON);
+kiem('tro thang toi DONG cua Thao ngay do', ctx.__CUON==='cc-t1-'+ISO(0), ctx.__CUON);
+kiem('cuon dong do ra giua man hinh', ctx.__GIUA==='center', ctx.__GIUA);
+kiem('dong do nhap nhay', ctx.__NHAY==='nhay-toi', ctx.__NHAY);
+db().thongBao.push({id:'c3b',choAi:'q',loai:'chamcong',noiDung:'Ngan chấm công lúc 07:40',ref:ISO(0),tuAi:'t2',luc:new Date().toISOString(),daDoc:false});
+sach(); CV.moThongBao('c3b');
+kiem('dung nguoi cham (tuAi) chu khong nham Thao', ctx.__CUON==='cc-t2-'+ISO(0), ctx.__CUON);
+sach(); ctx.__CO=['theChoDuyetCong']; CV.moThongBao('c3');
+kiem('dong da duyet roi -> lui ve the cho duyet', ctx.__CUON==='theChoDuyetCong', ctx.__CUON);
+db().attLog=[{staffId:'t1',date:ISO(0),inAt:'',cho:[{loai:'vao',gio:'07:31',net:'outside'}]}];
+kiem('bang cho duyet co ma dong cc-t1-ngay', (Att.choDuyetHTML()||'').includes('id="cc-t1-'+ISO(0)+'"'));
 
 console.log('\n--- 4. Viec duoc giao -> trang Cong viec, cuon toi dung viec ---');
 nen();
