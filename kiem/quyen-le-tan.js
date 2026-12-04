@@ -42,7 +42,10 @@ console.log('--- 1. Le tan vao duoc trang Bao cao ---');
 ctx.__AI='lt@vi-du.test';
 kiem('co tab Bao cao', Perm.tabs().includes('reports'), Perm.tabs().join(','));
 vm.runInContext("App.state.rp={type:'month',y:2026,m:12,q:4,d:'"+T+"',tu:'"+T+"',den:'"+T+"'};",ctx);
-const rLT=SCREENS.reports();
+/* Từ v248 trang Báo cáo chia 5 tab con: gộp HTML cả 5 tab để kiểm */
+const TAB5=['tongquan','doanhthu','khach','congno','phieu'];
+const baoCaoDu=()=>TAB5.map(k=>{vm.runInContext("App.state.rpTab='"+k+"';",ctx);return SCREENS.reports();}).join('');
+const rLT=baoCaoDu();
 kiem('thay doanh thu', /Doanh thu theo nhóm dịch vụ/.test(rLT));
 kiem('thay danh sach khach dang no', /Khách đang nợ/.test(rLT));
 kiem('thay tach chup phim · nieng · implant', /Tách riêng chụp phim/.test(rLT));
@@ -66,11 +69,15 @@ kiem('KHONG thay tab "Ca phong kham" (quan ly viec)', !/Cả phòng khám/.test(
 kiem('KHONG duyet don nghi duoc', Nghi.laQL()===false);
 kiem('KHONG xem luong', !Perm.can('luong'));
 kiem('KHONG vao Cai dat', !Perm.tabs().includes('settings'));
-kiem('KHONG vao Thu chi', !Perm.tabs().includes('thuchi'));
+/* Từ v260 lễ tân vào Thu chi nhưng CHỈ ghi khoản chi hàng ngày */
+const tcLT=SCREENS.thuchi();
+kiem('Thu chi: le tan chi thay "Chi hang ngay"', /Chi hàng ngày/.test(tcLT));
+kiem('Thu chi: KHONG thay doanh thu, chi van hanh, lai lo',
+     !/Doanh thu \(A\)|Chi phí vận hành|Lãi lỗ năm/.test(tcLT));
 
 console.log('\n--- 5. Quan ly van day du ---');
 ctx.__AI='ql@vi-du.test';
-const rQL=SCREENS.reports();
+const rQL=baoCaoDu();
 kiem('quan ly VAN thay quy luong', /Chi phí nhân sự \(ước tính kỳ\)/.test(rQL));
 kiem('quan ly duyet don nghi duoc', Nghi.laQL()===true);
 kiem('quan ly xem bao cao ca phong kham', CV.xemBCNgay()===true);
