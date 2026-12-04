@@ -1186,11 +1186,16 @@ const App = {
       try { Vet.ghi('in', t); } catch(e){}
     }
     const a5 = kho === 'A5', ngang = kho === 'A4N';
+    /* BA4 / A3N: bệnh án tự chia trang đúng khổ giấy (mỗi trang một khung 210×297mm),
+       nên lề @page phải bằng 0, lề thật nằm trong từng khung. */
+    const ba4 = kho === 'BA4', a3 = kho === 'A3N';
     $('#printArea').innerHTML = html;
-    $('#printArea').className = a5 ? 'kho-a5' : '';
+    $('#printArea').className = a5 ? 'kho-a5' : ba4 ? 'kho-ba' : a3 ? 'kho-ba kho-a3' : '';
     let st = document.getElementById('printPage');
     if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.appendChild(st); }
-    st.textContent = a5 ? '@page{size:A5 portrait;margin:10mm}' : ngang ? '@page{size:A4 landscape;margin:8mm}' : '@page{size:A4 portrait;margin:14mm}';
+    st.textContent = a5 ? '@page{size:A5 portrait;margin:10mm}' : ngang ? '@page{size:A4 landscape;margin:8mm}'
+      : ba4 ? '@page{size:A4 portrait;margin:0}' : a3 ? '@page{size:A3 landscape;margin:0}'
+      : '@page{size:A4 portrait;margin:14mm}';
     setTimeout(() => window.print(), 60);
   },
 };
@@ -5326,6 +5331,7 @@ const HoSo = {
     if (!ep && !this.cuaKhach(k)) { App.toast('Mở một đợt điều trị trước đã'); Dot.form(); return; }
     const fn = this['p_' + k];
     if (!fn) { App.toast('Chưa có mẫu này'); return; }
+    if (k === 'ba18') { this.chonInBA18(); return; }
     /* In kèm khối chữ ký điện tử: bản giấy phải nói rõ ai đã ký bản điện tử và
        mã kiểm tra, nếu không cầm tờ giấy ra ngoài là mất hết dấu vết ký. */
     const kyHTML = (typeof Ky !== 'undefined') ? Ky.khoiIn(c, k) : '';
@@ -5734,126 +5740,186 @@ Object.assign(HoSo, {
     ${this.tickDong('tkDan','danDo', GY.danCho(g('lyDo', ep.lyDo || r.lyDo)), g('danDo'),
       'Hướng điều trị và dặn dò tiếp theo', 'In ở cuối <b>Phiếu theo dõi điều trị</b> (tờ số 3).')}
     ${this.khoiThoiGian(c)}
-    <div class="note-block full">Những ô dưới đây có trong mẫu <b>16/BV-01</b> của Bộ Y tế mà bộ giấy cũ
-      của phòng khám không có. Không bắt buộc điền, nhưng có thì bản in đủ mục.</div>
-    <div class="f"><label>Đến khám bệnh lúc</label>
-      <input type="time" name="gioKham" value="${h(g('gioKham'))}">
-      <div class="combo-hint">Mục 12 của mẫu — giờ, phút.</div></div>
-    <div class="f"><label>Nơi giới thiệu</label>
-      <select name="noiGioiThieuLoai">${['Tự đến','Y tế'].map(o =>
-        `<option${g('noiGioiThieuLoai','Tự đến')===o?' selected':''}>${o}</option>`).join('')}</select></div>
-    <div class="f full"><label>Chẩn đoán và xử lý của nơi giới thiệu</label>
-      <input name="noiGioiThieu" value="${h(g('noiGioiThieu'))}" placeholder="Bỏ trống nếu khách tự đến">
-      <div class="combo-hint">Mục 13 của mẫu.</div></div>
-    <div class="f full"><label>Mô tả tổn thương khi vào viện</label>
-      <textarea name="tonThuong" rows="2" placeholder="Vd: sưng nề vùng má trái, hạn chế há miệng 2cm">${h(g('tonThuong'))}</textarea>
-      <div class="combo-hint">Mẫu của Bộ để ô hình vẽ. Sơ đồ răng của phần mềm lo phần răng;
-        ô này để mô tả tổn thương phần mềm, xương hàm, ngoài mặt.</div></div>
-    <div class="f full"><label>Phân loại khe hở môi – vòm miệng</label>
-      <select name="kheHo">${['Không có','1,4 - Khe hở môi','2,5 - Khe hở xương ổ răng',
-        '3,6 - Khe hở cung hàm','7,8 - Khe hở vòm miệng cứng','9 - Khe hở vòm miệng mềm'].map(o =>
-        `<option${g('kheHo','Không có')===o?' selected':''}>${o}</option>`).join('')}</select>
-      <div class="combo-hint">Chỉ dùng cho ca dị tật bẩm sinh. Bình thường để <b>Không có</b>.</div></div>
-    <div class="f full"><label>Đã xử lý của tuyến dưới</label>
-      <input name="xuLyTuyenDuoi" value="${h(g('xuLyTuyenDuoi'))}" placeholder="Bỏ trống nếu chưa nơi nào xử lý"></div>
-    <div class="f full"><label>Tình trạng người bệnh khi kết thúc điều trị</label>
-      <textarea name="tinhTrangRa" rows="2" placeholder="Vd: hết đau, ăn nhai tốt, vết thương liền">${h(g('tinhTrangRa'))}</textarea></div>
-    ${this.tickDS('hoSoPhim', ['X-quang','CT Scanner','Siêu âm','Xét nghiệm','Ảnh lâm sàng','Khác'],
-      g('hoSoPhim') || [], 'Hồ sơ, phim, ảnh kèm theo')}
-    <div class="f"><label>Tổng số tờ</label><input name="hoSoPhimSo" value="${h(g('hoSoPhimSo'))}" placeholder="Vd: 3"></div>
+    <div class="f full"><label>Biến chứng (mã ICD, nếu có)</label>
+      <input name="bienChung" value="${h(g('bienChung'))}" placeholder="Bỏ trống nếu không có"></div>
+    <div class="note-block full"><b>C. Tổng kết bệnh án</b> — in ở trang 3. Điền khi kết thúc điều trị.</div>
+    <div class="f full"><label>1. Tóm tắt quá trình bệnh lý và diễn biến lâm sàng</label>
+      <textarea name="tkQuaTrinh" rows="3">${h(g('tkQuaTrinh'))}</textarea></div>
+    <div class="f full"><label>2. Những dấu hiệu lâm sàng chính được ghi nhận</label>
+      <textarea name="tkDauHieu" rows="3">${h(g('tkDauHieu'))}</textarea></div>
+    <div class="f full"><label>3. Tóm tắt kết quả xét nghiệm, cận lâm sàng có giá trị chẩn đoán</label>
+      <textarea name="tkXetNghiem" rows="2">${h(g('tkXetNghiem'))}</textarea></div>
+    <div class="f full"><label>4. Phương pháp điều trị — Nội khoa</label>
+      <textarea name="tkNoiKhoa" rows="2" placeholder="Bỏ trống = Không">${h(g('tkNoiKhoa'))}</textarea></div>
+    <div class="f full"><label>4. Phương pháp điều trị — Phẫu thuật, thủ thuật</label>
+      <textarea name="tkPhauThuat" rows="2" placeholder="Ghi rõ phương pháp">${h(g('tkPhauThuat'))}</textarea></div>
+    <div class="f"><label>5. Tình trạng ra viện</label>
+      <select name="tinhTrangRaVien">${['','Khỏi','Đỡ','Không thay đổi','Nặng hơn','Tử vong','Tiên lượng nặng xin về','Chưa xác định'].map(o =>
+        `<option value="${o}"${g('tinhTrangRaVien')===o?' selected':''}>${o || '— chưa chọn —'}</option>`).join('')}</select></div>
     <div class="f"></div>
-    <div class="note-block full">Mục VI <b>Quá trình điều trị</b> và <b>Sơ đồ răng</b> tự lấy từ hồ sơ, không cần nhập lại ở đây.</div>`;
+    <div class="note-block full">Mục 6 <b>Hướng điều trị và các chế độ tiếp theo</b> lấy từ ô "Hướng điều trị và dặn dò" ở trên.
+      Mục VI <b>Quá trình điều trị</b> để trống cho bác sĩ viết tay; <b>sơ đồ răng</b> tự in vào phần Trong miệng.</div>`;
   },
-  p_ba18(c, ep){
+  /* BA-18 in đúng mẫu Word "Bệnh án ngoại trú RHM" của Thời Đại: 4 trang A4, trang 4
+     để trắng (mặt sau bìa khi in gấp A3). Trả về mảng 4 chuỗi HTML, mỗi chuỗi là
+     một trang; chữ đã điền nằm trên dòng chấm, phần thừa để dòng chấm trống. */
+  trangBA18(c, ep){
     const d = c.record || {}, r = d;
     const g = (k, fb) => (d[k] != null && d[k] !== '') ? d[k] : (fb || '');
-    const ds = (r.dienBien || []).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
-    /* Mục VI để TRỐNG cho bác sĩ viết tay — theo yêu cầu phòng khám. Diễn biến vẫn
-       lưu trong phần mềm và in đầy đủ ở Phiếu theo dõi điều trị (tờ số 3). */
-    const rows = '<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>'.repeat(10);
-    const tuN = fmtD(g('tuNgay', this.ngayDau(c))) || '…/…/……';
-    const denN = fmtD(g('denNgay', this.ngayCuoi(c))) || '…/…/……';
-    const bs = this.bacSi(c, ep);
-    const diUng = g('diUng', c.allergy), coDiUng = diUng && !/^không$/i.test(diUng);
+    const ok = v => !v || /^(không|bình thường)$/i.test(String(v).trim());
+    const cl = db.clinic || {};
+    /* n dòng chấm; chữ chiếm bao nhiêu dòng thì bớt bấy nhiêu (ước theo độ dài) */
+    const dong = (v, n, rong) => {
+      const t = String(v == null ? '' : v).trim();
+      if (!t) return '<div class="ba-dong"></div>'.repeat(n);
+      const cap = rong || 100;
+      const dung = t.split('\n').reduce((s, x) => s + Math.max(1, Math.ceil(x.length / cap)), 0);
+      return `<div class="ba-chu">${h(t).replace(/\n/g, '<br>')}</div>` + '<div class="ba-dong"></div>'.repeat(Math.max(0, n - dung));
+    };
+    /* nhãn + ô chấm kéo hết phần còn lại của dòng */
+    const f = (nhan, v, st) => `<span class="ba-f"${st ? ' style="' + st + '"' : ''}><span class="ba-n">${nhan}</span><span class="ba-v">${h(v || '')}</span></span>`;
+    const tick = (a, nhan) => this.o(a, nhan);
+    const ngay = iso => iso ? fmtD(iso) : '……/……/……';
+    const tuoi = this.tuoi(c);
+    const dt = c.doiTuong || 'Thu phí';
+    const diUng = g('diUng', c.allergy), coDU = !ok(diUng);
     const tsbt = g('tienSuBanThan'), tsgd = g('tienSuGiaDinh');
-    const ok = v => !v || /^(không|bình thường)$/i.test(v);
-    const ht = this.soDoChu(c,'teeth'), kh = this.soDoChu(c,'teethKH'), st = this.soDoChu(c,'teethST');
-    return `
-    ${this.dau(c, 'BỆNH ÁN NGOẠI TRÚ<br>CHUYÊN KHOA RĂNG HÀM MẶT', 'MS: 16/BV-01')}
-    <h2>A. THÔNG TIN CHUNG</h2>
-    <table class="no-border">
-      <tr><td style="width:22%">1. Họ và tên:</td><td colspan="3"><b>${h((c.name||'').toUpperCase())}</b></td></tr>
-      <tr><td>2. Ngày sinh:</td><td style="width:30%">${c.dob?fmtD(c.dob):'……/……/………'} — Tuổi: ${this.gach(this.tuoi(c),4)}</td>
-          <td style="width:16%">3. Giới tính:</td><td>${this.o(c.gender==='Nam','Nam')} &nbsp; ${this.o(c.gender==='Nữ','Nữ')}</td></tr>
-      <tr><td>4. Điện thoại:</td><td>${this.gach(c.phone,18)}</td><td>5. Nghề nghiệp:</td><td>${this.gach(g('job',c.job),22)}</td></tr>
-      <tr><td>Nơi làm việc:</td><td colspan="3">${this.gach(c.noiLamViec,60)}</td></tr>
-      <tr><td>6. Dân tộc:</td><td>${this.gach(g('danToc',c.danToc),14)}</td><td>7. Quốc tịch:</td><td>${this.gach(g('quocTich','Việt Nam'),14)}</td></tr>
-      <tr><td>8. Địa chỉ:</td><td colspan="3">${this.gach(fullAddr(c),90)}</td></tr>
-      <tr><td>9. Đối tượng:</td><td colspan="3">${this.o(c.doiTuong==='BHYT','BHYT')} &nbsp; ${this.o(!c.doiTuong||c.doiTuong==='Thu phí','Thu phí')} &nbsp; ${this.o(c.doiTuong==='Miễn','Miễn')} &nbsp; ${this.o(c.doiTuong==='Khác','Khác')}</td></tr>
-      <tr><td>10. Số thẻ BHYT:</td><td>${this.gach(c.bhyt,24)}</td><td>Giá trị đến:</td><td>${this.gach(c.bhytDen?fmtD(c.bhytDen):'',14)}</td></tr>
-      <tr><td>11. Số Căn cước:</td><td colspan="3">${this.gach(c.cccd,40)}</td></tr>
-      <tr><td>12. Thân nhân báo tin:</td><td colspan="3">${this.gach(c.kinName,32)} — Điện thoại: ${this.gach(c.kinPhone,18)}</td></tr>
-      <tr><td>Địa chỉ thân nhân:</td><td colspan="3">${this.gach(c.kinAddr,70)}</td></tr>
-      <tr><td>13. Đến khám lúc:</td><td>${this.gach(g('gioKham'),8)} ngày ${this.gach(fmtD(g('tuNgay', this.ngayDau(c))),14)}</td>
-          <td>Nơi giới thiệu:</td><td>${this.o(g('noiGioiThieuLoai','Tự đến')==='Y tế','Y tế')} &nbsp; ${this.o(g('noiGioiThieuLoai','Tự đến')==='Tự đến','Tự đến')}</td></tr>
-      ${g('noiGioiThieu') ? `<tr><td>Chẩn đoán, xử lý của nơi giới thiệu:</td><td colspan="3">${h(g('noiGioiThieu'))}</td></tr>` : ''}
-    </table>
-    <h2>B. THÔNG TIN KHÁM BỆNH</h2>
-    <p><b>I. LÝ DO VÀO VIỆN, VẤN ĐỀ SỨC KHỎE:</b> ${this.gach(g('lyDo', ep.lyDo || r.lyDo), 76)}</p>
-    <p><b>II. HỎI BỆNH</b><br>
-      1. Quá trình bệnh lý và diễn biến lâm sàng: ${this.gach(g('quaTrinh', r.quaTrinh), 60)}<br>
-      2. Tiền sử liên quan đến tình trạng bệnh lần này:<br>
-      &nbsp;&nbsp;Dị ứng: ${this.o(!coDiUng,'Không')} &nbsp; ${this.o(coDiUng,'Có, ghi rõ:')} ${this.gach(coDiUng?diUng:'',38)}<br>
-      &nbsp;&nbsp;Bản thân: ${this.o(ok(tsbt),'Không')} &nbsp; ${this.o(!ok(tsbt),'Có, ghi rõ:')} ${this.gach(ok(tsbt)?'':tsbt,38)}<br>
-      &nbsp;&nbsp;Gia đình: ${this.o(ok(tsgd),'Không')} &nbsp; ${this.o(!ok(tsgd),'Có, ghi rõ:')} ${this.gach(ok(tsgd)?'':tsgd,38)}</p>
-    <p><b>III. KHÁM BỆNH</b><br>
-      Mạch: ${this.gach(g('mach'),5)} lần/phút &nbsp; Nhiệt độ: ${this.gach(g('nhietDo'),5)} °C &nbsp; Huyết áp: ${this.gach(g('huyetAp'),8)} mmHg<br>
-      Nhịp thở: ${this.gach(g('nhipTho'),5)} lần/phút &nbsp; Cân nặng: ${this.gach(g('canNang'),5)} kg &nbsp; Chiều cao: ${this.gach(g('chieuCao'),5)} cm<br>
-      1. Toàn thân: ${this.o(ok(g('toanThan')),'Bình thường')} &nbsp; ${this.o(!ok(g('toanThan')),'Bất thường, ghi rõ:')} ${this.gach(ok(g('toanThan'))?'':g('toanThan'),46)}<br>
-      2. Khám chuyên khoa<br>
-      &nbsp;&nbsp;Ngoài miệng: ${this.o(ok(g('ngoaiMieng')),'Bình thường')} &nbsp; ${this.o(!ok(g('ngoaiMieng')),'Bất thường:')} ${this.gach(ok(g('ngoaiMieng'))?'':g('ngoaiMieng'),42)}<br>
-      &nbsp;&nbsp;Trong miệng: ${this.o(ok(g('trongMieng')),'Bình thường')} &nbsp; ${this.o(!ok(g('trongMieng')),'Bất thường:')} ${this.gach(ok(g('trongMieng'))?'':g('trongMieng'),42)}<br>
-      3. Các xét nghiệm, cận lâm sàng cần làm: ${this.o(ok(g('canLamSang')),'Không')} &nbsp; ${this.o(!ok(g('canLamSang')),'Có, ghi rõ:')} ${this.gach(ok(g('canLamSang'))?'':g('canLamSang'),38)}<br>
-      4. Mô tả tổn thương khi vào viện: ${this.gach(g('tonThuong'),52)}<br>
-      ${g('kheHo') && g('kheHo') !== 'Không có' ? 'Phân loại khe hở môi – vòm miệng: <b>' + h(g('kheHo')) + '</b><br>' : ''}
-      5. Đã xử lý của tuyến dưới: ${this.gach(g('xuLyTuyenDuoi'),56)}<br>
-      6. Tóm tắt bệnh án: ${this.gach(g('tomTat'),62)}</p>
-    <p><b>SƠ ĐỒ RĂNG</b><br>${(() => {
-        const nc = Cust.moTaNhaChu(c, 'teeth');
-        return nc ? 'Mô nha chu: ' + h(nc) + '<br>' : '';
-      })()}Trước điều trị: ${ht || this.cham(70)}
-      ${(() => {
-        const kho = c.teethKH || {};
-        const ds = Object.keys(kho).map(Number).filter(n => !isNaN(n) && kho[n] && kho[n].dichVu).sort((a,b)=>a-b);
-        const {khung, note} = Tooth.tomTat(c, 'teethKH');
-        if (!ds.length && !khung.length) return '';
-        const a = ds.map(n => 'R' + n + ': ' + h(Tooth.moTa(n, kho[n]))
-          + (kho[n].chanDoan ? ' · ' + h(icdName(kho[n].chanDoan)) : '')
-          + ' → <b>' + h(kho[n].dichVu) + '</b>').join('<br>');
-        const b = khung.length ? '<br>Hàm khung tháo lắp: ' + h(khung.join(' và ')) + (note ? ' — ' + h(note) : '') : '';
-        return '<br><b>Kế hoạch điều trị theo răng:</b><br>' + a + b;
-      })()}${st ? '<br>Sau điều trị: ' + st : ''}</p>
-    <p><b>IV. CHẨN ĐOÁN</b> (tên bệnh kèm mã ICD)<br>
-      Bệnh chính: <b>${this.gach([icdName(g('chanDoan', ep.chanDoan || r.chanDoan)), g('chanDoanMo')].filter(Boolean).join(' — '),54)}</b><br>
-      Bệnh kèm theo: ${this.gach(icdName(g('chanDoanKem', ep.chanDoanKem || r.chanDoanKem)),54)}<br>
-      Biến chứng: ${this.gach(icdName(r.bienChung),54)}</p>
-    <p><b>V. KẾ HOẠCH ĐIỀU TRỊ</b><br>${h(g('keHoach', ep.keHoach || r.keHoach)).replace(/\n/g,'<br>') || this.cham(100)+'<br>'+this.cham(100)}</p>
-    <h2>VI. QUÁ TRÌNH ĐIỀU TRỊ</h2>
-    <table><tr><th style="width:78px">Ngày</th><th>Diễn biến bệnh</th><th>Xử trí</th><th style="width:96px">Đợt điều trị</th></tr>${rows}</table>
-    <p style="margin-top:8px"><b>VII. THỜI GIAN ĐIỀU TRỊ</b><br>Điều trị ngoại trú từ ngày ${tuN} đến ngày ${denN}<br>
-      Tình trạng người bệnh khi kết thúc điều trị: ${this.gach(g('tinhTrangRa'),52)}</p>
-    ${(() => {
-      const ds = g('hoSoPhim') || [];
-      if (!ds.length && !g('hoSoPhimSo')) return '';
-      return `<p><b>HỒ SƠ, PHIM, ẢNH KÈM THEO:</b> ${h([].concat(ds).join(', '))}` +
-        (g('hoSoPhimSo') ? ' — tổng số tờ: ' + h(g('hoSoPhimSo')) : '') + '</p>';
-    })()}
-    ${(() => {
-      const ngay = g('ngayKy', g('denNgay', this.ngayCuoi(c) || this.ngayDau(c)));
-      return `<div class="sign">
-      <div>${this.ngayChu(ngay)}<br><b>Bác sỹ điều trị</b><br>(Ký, ghi rõ họ tên)<br><br><br>${h(bs?bs.name:'')}</div>
-      <div>${this.ngayChu(ngay)}<br><b>Đại diện cơ sở KB, CB</b><br>(Ký, đóng dấu)<br><br><br></div>
-    </div>`; })()}`;
+    const tt = g('toanThan'), nm = g('ngoaiMieng'), tm = g('trongMieng'), cls = g('canLamSang');
+    const rang = this.soDoChu(c, 'teeth');
+    const tmChu = [ok(tm) ? '' : tm, rang ? 'Sơ đồ răng: ' + rang : ''].filter(Boolean).join('\n');
+    const bs = this.bacSi(c, ep);
+    const ngayKy = g('ngayKy', g('denNgay', this.ngayCuoi(c) || this.ngayDau(c)));
+    const keHoach = g('keHoach', ep.keHoach || r.keHoach) || (() => {
+      const kho = c.teethKH || {};
+      return Object.keys(kho).map(Number).filter(n => !isNaN(n) && kho[n] && kho[n].dichVu).sort((a, b) => a - b)
+        .map(n => 'R' + n + ': ' + kho[n].dichVu).join('; ');
+    })();
+    const icd = (ten, ma) => `<div class="ba-r">${f(ten, ma ? icdName(ma).replace(/^\S+ — /, '') : '')}<span class="ba-icd">${h(ma || '')}</span></div>`;
+    const dxMa = g('chanDoan', ep.chanDoan || r.chanDoan), dxMo = g('chanDoanMo');
+    const kemMa = g('chanDoanKem', ep.chanDoanKem || r.chanDoanKem);
+    const kyTen = ten => `<div>${h(this.ngayChu(ngayKy))}<br><b>${ten[0]}</b><br>${ten[1]}<div class="ba-ky-cho"></div>${h(ten[2] || '')}</div>`;
+    const ttr = g('tinhTrangRaVien');
+
+    const p1 = `
+    <table class="ba-dau"><tr>
+      <td style="width:38%">${h(cl.authority || 'Sở Y tế An Giang')}<br>${h(cl.legal || cl.name || '')}</td>
+      <td style="width:38%;text-align:center"><b class="ba-tieu">BỆNH ÁN NGOẠI TRÚ<br>RĂNG HÀM MẶT</b></td>
+      <td style="width:24%">MS: BA-18<br>Số HS: ${h(c.soHS || '……………')}<br>Mã KH: ${h(c.code || '……………')}</td>
+    </tr></table>
+    <div class="ba-h">A. THÔNG TIN CHUNG</div>
+    <div class="ba-r">${f('1. Họ và tên <i>(In hoa)</i>:', (c.name || '').toUpperCase())}</div>
+    <div class="ba-r">${f('2. Ngày sinh:', c.dob ? fmtD(c.dob) : '', 'flex:0 0 42%')}
+      <span class="ba-f" style="flex:0 0 20%"><span class="ba-n">Tuổi:</span><span class="ba-o">${h(tuoi.padStart(2, ' ').slice(-3, -2) || '')}</span><span class="ba-o">${h(tuoi.slice(-2, -1))}</span><span class="ba-o">${h(tuoi.slice(-1))}</span></span>
+      <span>3. Giới tính: ${tick(c.gender === 'Nam', 'Nam')} &nbsp; ${tick(c.gender === 'Nữ', 'Nữ')}</span></div>
+    <div class="ba-r">${f('4. Điện thoại:', c.phone, 'flex:0 0 48%')}${f('5. Nghề nghiệp:', g('job', c.job))}</div>
+    <div class="ba-r">${f('6. Dân tộc:', g('danToc', c.danToc), 'flex:0 0 48%')}${f('7. Quốc tịch:', g('quocTich', c.quocTich || 'Việt Nam'))}</div>
+    <div class="ba-r">${f('8. Địa chỉ: Số nhà, thôn, phố:', c.street || c.addr, 'flex:0 0 58%')}${f('Xã, phường:', c.ward)}</div>
+    <div class="ba-r">${f('Huyện (Q, Tx):', c.district || '', 'flex:0 0 48%')}${f('Tỉnh, thành phố:', c.province)}</div>
+    <div class="ba-r"><span>9. Đối tượng: &nbsp; ${tick(dt === 'BHYT', 'BHYT')} &nbsp; ${tick(dt === 'Thu phí' || dt === 'Dịch vụ', 'Thu phí')} &nbsp; ${tick(dt === 'Miễn', 'Miễn')} &nbsp; ${tick(dt === 'Khác', 'Khác')}</span></div>
+    <div class="ba-r">${f('10. Số thẻ BHYT:', c.bhyt)}</div>
+    <div class="ba-r">${f('11. Số Căn cước/Hộ chiếu/Số định danh cá nhân:', c.cccd)}</div>
+    <div class="ba-r">${f('12. Họ và tên thân nhân của NB khi cần báo tin:', c.kinName, 'flex:0 0 68%')}${f('Điện thoại:', c.kinPhone)}</div>
+    <div class="ba-h">B. THÔNG TIN KHÁM BỆNH</div>
+    <div class="ba-m">I. LÝ DO VÀO VIỆN, VẤN ĐỀ SỨC KHỎE:</div>
+    ${dong(g('lyDo', ep.lyDo || r.lyDo), 1)}
+    <div class="ba-m">II. HỎI BỆNH</div>
+    <div>1. Quá trình bệnh lý và diễn biến lâm sàng: <i>(Đặc điểm khởi phát, các triệu chứng lâm sàng, diễn biến bệnh...)</i></div>
+    ${dong(g('quaTrinh', r.quaTrinh), 4)}
+    <div>2. Tiền sử có liên quan đến tình trạng bệnh lần này:</div>
+    <div class="ba-r"><span class="ba-ts">Dị ứng:</span><span>${tick(!coDU, 'Không')} &nbsp; ${tick(coDU, 'Có, ghi rõ:')}</span><span class="ba-v">${h(coDU ? diUng : '')}</span></div>
+    <div class="ba-r"><span class="ba-ts">Bản thân:</span><span>${tick(ok(tsbt), 'Không')} &nbsp; ${tick(!ok(tsbt), 'Có, ghi rõ:')}</span><span class="ba-v">${h(ok(tsbt) ? '' : tsbt)}</span></div>
+    <div class="ba-r"><span class="ba-ts">Gia đình:</span><span>${tick(ok(tsgd), 'Không')} &nbsp; ${tick(!ok(tsgd), 'Có, ghi rõ:')}</span><span class="ba-v">${h(ok(tsgd) ? '' : tsgd)}</span></div>
+    <div class="ba-m">III. KHÁM BỆNH</div>
+    <div class="ba-kham">
+      <div class="ba-kham-trai">
+        <div>1. Toàn thân: ${tick(ok(tt), 'Bình thường')} &nbsp; ${tick(!ok(tt), 'Bất thường, ghi rõ:')}</div>
+        ${dong(ok(tt) ? '' : tt, 6, 62)}
+      </div>
+      <div class="ba-sinhton">
+        <div>Mạch: <span class="ba-s">${h(g('mach'))}</span> lần/phút</div>
+        <div>Nhiệt độ: <span class="ba-s">${h(g('nhietDo'))}</span> °C</div>
+        <div>Huyết áp: <span class="ba-s">${h(g('huyetAp'))}</span> mmHg</div>
+        <div>Nhịp thở: <span class="ba-s">${h(g('nhipTho'))}</span> lần/phút</div>
+        <div>Cân nặng: <span class="ba-s">${h(g('canNang'))}</span> Kg</div>
+        <div>Chiều cao: <span class="ba-s">${h(g('chieuCao'))}</span> cm</div>
+      </div>
+    </div>
+    <div>2. Khám chuyên khoa</div>
+    <div>Ngoài miệng: ${tick(ok(nm), 'Bình thường')} &nbsp; ${tick(!ok(nm), 'Bất thường, ghi rõ:')}</div>
+    ${dong(ok(nm) ? '' : nm, 6)}`;
+
+    const p2 = `
+    <div>Trong miệng: ${tick(ok(tm) && !rang, 'Bình thường')} &nbsp; ${tick(!ok(tm) || !!rang, 'Bất thường, ghi rõ:')}</div>
+    ${dong(tmChu, 8)}
+    <div>3. Các xét nghiệm, cận lâm sàng cần làm: ${tick(ok(cls), 'Không')} &nbsp; ${tick(!ok(cls), 'Có, ghi rõ:')}</div>
+    ${dong(ok(cls) ? '' : cls, 2)}
+    <div>4. Tóm tắt bệnh án:</div>
+    ${dong(g('tomTat', r.tomTat), 6)}
+    <div class="ba-m">IV. CHẨN ĐOÁN <span style="font-weight:normal">(Tên bệnh kèm theo mã ICD)</span></div>
+    <div class="ba-r">${f('Bệnh chính:', [dxMa ? icdName(dxMa).replace(/^\S+ — /, '') : '', dxMo].filter(Boolean).join(' — '))}<span class="ba-icd">${h(dxMa || '')}</span></div>
+    ${icd('Bệnh kèm theo (nếu có):', kemMa)}
+    ${icd('Biến chứng (nếu có):', g('bienChung'))}
+    <div class="ba-m">V. KẾ HOẠCH ĐIỀU TRỊ</div>
+    ${dong(keHoach, 3)}
+    <div class="ba-m">VI. QUÁ TRÌNH ĐIỀU TRỊ</div>
+    <table class="ba-bang"><tr><th style="width:16%">Ngày</th><th style="width:36%">Diễn biến bệnh</th><th style="width:30%">Xử trí</th><th>Ghi chú</th></tr>
+      ${'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>'.repeat(6)}</table>
+    <div class="ba-m">VII. THỜI GIAN ĐIỀU TRỊ</div>
+    <div>Điều trị từ ngày ${ngay(g('tuNgay', this.ngayDau(c)))} đến ngày ${ngay(g('denNgay', this.ngayCuoi(c)))}</div>
+    <div class="ba-ky">${kyTen(['Bác sỹ điều trị', '(Ký, ghi rõ họ tên)', bs ? bs.name : ''])}${kyTen(['Đại diện cơ sở KB, CB', '(Ký, đóng dấu)'])}</div>`;
+
+    const tr = ['Khỏi', 'Đỡ', 'Không thay đổi', 'Nặng hơn', 'Tử vong', 'Tiên lượng nặng xin về', 'Chưa xác định'];
+    const noi = g('tkNoiKhoa'), pt = g('tkPhauThuat');
+    const p3 = `
+    <div class="ba-h">C. TỔNG KẾT BỆNH ÁN</div>
+    <div>1. Tóm tắt quá trình bệnh lý và diễn biến lâm sàng <i>(Đặc điểm khởi phát, các triệu chứng lâm sàng, diễn biến bệnh...)</i>:</div>
+    ${dong(g('tkQuaTrinh'), 8)}
+    <div>2. Những dấu hiệu lâm sàng chính được ghi nhận <i>(có giá trị chẩn đoán trong quá trình điều trị)</i>:</div>
+    ${dong(g('tkDauHieu'), 8)}
+    <div>3. Tóm tắt kết quả xét nghiệm, cận lâm sàng có giá trị chẩn đoán:</div>
+    ${dong(g('tkXetNghiem'), 5)}
+    <div>4. Phương pháp điều trị (tương ứng với chẩn đoán):</div>
+    <div class="ba-r"><span>Nội khoa: ${tick(!noi, 'Không')} &nbsp; ${tick(!!noi, 'Có, ghi rõ:')}</span><span class="ba-v"></span></div>
+    ${dong(noi, 1)}
+    <div class="ba-r"><span>Phẫu thuật, thủ thuật: ${tick(!!pt, 'Có, ghi rõ phương pháp:')}</span><span class="ba-v"></span></div>
+    ${dong(pt, 1)}
+    <div>5. Tình trạng ra viện:</div>
+    <table class="ba-luoi"><tr><td>${tick(ttr === tr[0], tr[0])}</td><td>${tick(ttr === tr[1], tr[1])} &nbsp; ${tick(ttr === tr[2], tr[2])}</td><td>${tick(ttr === tr[3], tr[3])}</td></tr>
+      <tr><td>${tick(ttr === tr[4], tr[4])}</td><td>${tick(ttr === tr[5], tr[5])}</td><td>${tick(ttr === tr[6], tr[6])}</td></tr></table>
+    <div class="ba-r">${f('6. Hướng điều trị và các chế độ tiếp theo:', '')}</div>
+    ${dong(g('danDo'), 2)}
+    <div class="ba-ky"><div></div>${kyTen(['Bác sỹ điều trị', '(Ký, ghi rõ họ tên)', bs ? bs.name : ''])}</div>`;
+
+    return [p1, p2, p3, ''];
+  },
+  p_ba18(c, ep){
+    return this.trangBA18(c, ep).slice(0, 3).map(p => '<div class="ba-trang">' + p + '</div>').join('');
+  },
+  /* In BA-18: A4 thì trang 1-2-3 theo thứ tự; A3 ngang thì gấp đôi thành sổ —
+     tờ 1 là trang 4 (trắng) bên trái + trang 1 bên phải, tờ 2 là trang 2 + trang 3. */
+  chonInBA18(){
+    App.modal('In bệnh án ngoại trú RHM (BA-18)', `
+      <div class="form-actions full" style="flex-direction:column;align-items:stretch;gap:10px">
+        <button class="btn primary" onclick="HoSo.inBA18('A4')">In khổ A4 — trang 1, 2, 3</button>
+        <button class="btn" onclick="HoSo.inBA18('A3')">Xuất PDF khổ A3 gấp đôi — tờ 1: trang 4·1, tờ 2: trang 2·3</button></div>
+      <div class="note-block">Với khổ A3: trong hộp thoại in chọn nơi in là <b>"Lưu thành PDF"</b>, khổ giấy <b>A3</b>,
+        hướng <b>ngang</b>, lề <b>Không có</b>. In tờ 1 mặt trước, tờ 2 mặt sau rồi gấp đôi là thành cuốn bệnh án.</div>
+      <div class="form-actions full"><button class="btn" onclick="App.closeModal()">Hủy</button></div>`);
+  },
+  inBA18(kieu){
+    App.closeModal();
+    const c = custById(App.state.custSel); if (!c) { App.toast('Chưa chọn khách hàng'); return; }
+    const ep = Dot.dangChon(c) || {};
+    const p = this.trangBA18(c, ep);
+    const ky = (typeof Ky !== 'undefined') ? Ky.khoiIn(c, 'ba18') : '';
+    const t = x => '<div class="ba-trang">' + x + '</div>';
+    const nhan = this.ten('ba18') + ' — ' + (c.name || '');
+    setTimeout(() => {
+      if (kieu === 'A3')
+        App.print('<div class="a3-to">' + t(p[3] + ky) + t(p[0]) + '</div><div class="a3-to">' + t(p[1]) + t(p[2]) + '</div>', 'A3N', nhan);
+      else
+        App.print(p.slice(0, 3).map(t).join('') + (ky ? t(ky) : ''), 'BA4', nhan);
+    }, 60);
   },
 
   /* ---------- 2. Phiếu theo dõi điều trị ---------- */
