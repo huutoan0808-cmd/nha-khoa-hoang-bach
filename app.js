@@ -2078,6 +2078,31 @@ const Cust = {
   hangMucCua(c, n){
     return (db.treatments || []).find(t => t.customerId === c.id && String(t.tuRang) === String(n)) || null;
   },
+  /* Dòng của răng n đúng tên dịch vụ ten (so theo tên đã bỏ dấu, và theo tên chuẩn trong bảng giá) */
+  hangMucRang(c, n, ten){
+    const dv = (db.services || []).find(x => Combo.norm(x.name || '') === Combo.norm(ten || ''));
+    const ds = [Combo.norm(ten || '')].concat(dv ? [Combo.norm(dv.name || '')] : []);
+    return (db.treatments || []).find(t => t.customerId === c.id && String(t.tuRang) === String(n)
+      && ds.includes(Combo.norm(t.name || ''))) || null;
+  },
+  /* Mọi dịch vụ đang nằm trên răng n — kể cả dòng gộp nhiều răng (cầu răng "36, 37").
+     Hồ sơ cũ chưa có dòng dịch vụ nào thì lấy tên ghi trên sơ đồ kế hoạch. */
+  dvRang(c, n){
+    const dt = (db.treatments || []).filter(t => t.customerId === c.id && Tooth.rangCua(t).includes(+n));
+    if (dt.length) return dt.map(t => ({ten: t.name, hm: t}));
+    const cu = ((c.teethKH || {})[n] || {}).dichVu;
+    return cu ? [{ten: cu, hm: null}] : [];
+  },
+  /* Tổng tiền kế hoạch cho các răng: mỗi dòng dịch vụ tính một lần (cầu răng gộp
+     nhiều răng không bị cộng lặp), răng chưa có dòng nào thì lấy giá bảng giá. */
+  tienKeHoach(c, ds){
+    const da = new Set();
+    return ds.reduce((s, n) => s + this.dvRang(c, n).reduce((t, x) => {
+      if (!x.hm) return t + Treat.giaCua(x.ten);
+      if (da.has(x.hm.id)) return t;
+      da.add(x.hm.id); return t + this.tinhTien(x.hm);
+    }, 0), 0);
+  },
   hangMucKH(c, id){
     return (db.treatments || []).find(t => t.customerId === c.id && t.tuKH && String(t.tuKH) === String(id)) || null;
   },
@@ -2085,15 +2110,15 @@ const Cust = {
     if (!hm) return 0;
     return Treat.thanhTien(hm.donGia != null ? hm.donGia : hm.price, hm.sl, hm.giamPct, hm.giamTien);
   },
-  /* Từ sơ đồ khám bấm sang trang Dịch vụ. Răng đã có hạng mục thì mở thẳng hạng mục
-     đó để sửa; chưa có thì mở hộp "Thêm dịch vụ" với răng này chọn sẵn. */
-  dvChoRang(n){
+  /* Từ sơ đồ khám bấm sang trang Dịch vụ. Có id thì mở thẳng hạng mục đó để sửa;
+     không có thì mở hộp "Thêm dịch vụ" với răng này chọn sẵn — răng đã có dịch vụ
+     rồi vẫn thêm được dịch vụ khác. */
+  dvChoRang(n, id){
     const c = custById(App.state.custSel); if (!c) return;
-    const hm = this.hangMucCua(c, n);
     App.chonKhach(c.id);
     Treat.trang = 'dichvu';
     App.go('treatment');
-    setTimeout(() => { if (hm) Treat.itemForm(hm.id); else Treat.khThem(n); }, 60);
+    setTimeout(() => { if (id) Treat.itemForm(id); else Treat.khThem(n); }, 60);
   },
   /* Khung ghi cho một răng — trước đây là nội dung của hộp thoại, nay vẽ thẳng
      xuống dưới sơ đồ nên trả về HTML thay vì tự bật hộp thoại. */
@@ -2151,15 +2176,16 @@ const Cust = {
         /* Dịch vụ và giá đã chuyển hẳn sang trang "2. Dịch vụ & điều trị" —
            khung này chỉ còn việc khám: ghi tình trạng răng và chẩn đoán. Vẫn hiện dịch
            vụ đang có của răng để nhìn một phát là biết, kèm nút bấm thẳng sang đó. */
-        const dvCu = ((c.teethKH || {})[n] || {}).dichVu || '';
-        const hm = Cust.hangMucCua(c, n);
-        return `<div class="f full"><label>Dịch vụ của răng ${n}</label>
+        const ds = Cust.dvRang(c, n);
+        return `<div class="f full"><label>Dịch vụ của răng ${n}${ds.length > 1 ? ' (' + ds.length + ')' : ''}</label>
           <div class="note-block" style="margin:0">
-            ${dvCu ? `<b>${h(dvCu)}</b>${hm ? ` · <span class="pill ${trangThaiMau(hm.status)}">${h(hm.status)}</span>` : ''}`
+            ${ds.length ? ds.map(x => `<div style="margin:2px 0"><b>${h(x.ten)}</b>${x.hm
+                ? ` · <span class="pill ${trangThaiMau(x.hm.status)}">${h(x.hm.status)}</span>
+                   · <a href="#" onclick="event.preventDefault();Cust.dvChoRang(${n},'${x.hm.id}')">sửa</a>` : ''}</div>`).join('')
                    : 'Chưa có dịch vụ nào cho răng này.'}
             <div class="form-actions" style="justify-content:flex-start;margin-top:8px">
               <button type="button" class="btn small" onclick="Cust.dvChoRang(${n})">${
-                dvCu ? 'Xem ở trang Dịch vụ →' : 'Thêm dịch vụ cho răng này →'}</button></div>
+                ds.length ? 'Thêm dịch vụ khác cho răng này →' : 'Thêm dịch vụ cho răng này →'}</button></div>
             <div class="combo-hint">Dịch vụ và giá nay ghi ở trang <b>2. Dịch vụ &amp; điều trị</b>.</div>
           </div></div>` ;
       })()}` : ''}
@@ -2188,11 +2214,9 @@ const Cust = {
          không ai biết nên bắt đầu từ đâu. */
       const soHT = Object.keys(c.teeth || {}).filter(n => Tooth.moTa(n, c.teeth[n]) !== 'Bình thường').length;
       const khoKH = c.teethKH || {};
-      const soKH = Object.keys(khoKH).filter(n => khoKH[n] && khoKH[n].dichVu).length;
-      const tienKH = Object.keys(khoKH).filter(n => khoKH[n] && khoKH[n].dichVu).reduce((t, n) => {
-        const dv = (db.services || []).find(x => Combo.norm(x.name || '') === Combo.norm(khoKH[n].dichVu));
-        return t + (dv ? (dv.price || 0) : 0);
-      }, 0);
+      const rangKH = Object.keys(khoKH).filter(n => khoKH[n] && khoKH[n].dichVu);
+      const soKH = rangKH.length;
+      const tienKH = Cust.tienKeHoach(c, rangKH);
       const soST = Object.keys(c.teethST || {}).filter(n => Tooth.moTa(n, c.teethST[n]) !== 'Bình thường').length;
 
       const BUOC = [
@@ -2237,13 +2261,11 @@ const Cust = {
         ${keHoach ? (() => {
           const kho = c.teethKH || {};
           const ds = Object.keys(kho).map(Number).filter(n => !isNaN(n) && kho[n] && kho[n].dichVu).sort((a,b)=>a-b);
-          const tong = ds.reduce((s, n) => {
-            const dv = (db.services||[]).find(x => Combo.norm(x.name||'') === Combo.norm(kho[n].dichVu));
-            return s + (dv ? (dv.price||0) : 0);
-          }, 0);
+          const tong = Cust.tienKeHoach(c, ds);
           return `<div class="tooth-info" style="border-color:var(--accent)"><b>Kế hoạch điều trị:</b><br>
             ${ds.length ? ds.map(n => `R${n}: ${h(Tooth.moTa(n, kho[n]))}${
-              kho[n].chanDoan ? ' · <i>' + h(icdName(kho[n].chanDoan)) + '</i>' : ''} → <b>${h(kho[n].dichVu)}</b>`).join('<br>')
+              kho[n].chanDoan ? ' · <i>' + h(icdName(kho[n].chanDoan)) + '</i>' : ''} → <b>${
+              Cust.dvRang(c, n).map(x => h(x.ten)).join(' + ')}</b>`).join('<br>')
                         : 'Chưa răng nào có kế hoạch — thêm dịch vụ ở trang <b>2. Dịch vụ &amp; điều trị</b>.'}
             ${tong ? `<br><br>Tạm tính <b>${money(tong)}</b> cho ${ds.length} răng` : ''}</div>`;
         })() : ''}
@@ -2304,7 +2326,12 @@ const Cust = {
      mà xóa thì mất cả tiền công lẫn công nợ. */
   ghiHangMuc(c, khoa, ten, gia, nhan){
     const k = Object.keys(khoa)[0], v = khoa[k];
-    const cu = (db.treatments || []).find(t => t.customerId === c.id && String(t[k]) === String(v));
+    /* Một răng làm được nhiều dịch vụ (trám + bọc sứ, nội nha + chốt…): với răng thì
+       chỉ sửa lại dòng CÙNG TÊN dịch vụ; tên khác là dịch vụ mới, thêm dòng mới.
+       Trước đây tìm theo mỗi số răng nên dịch vụ thứ hai ghi đè lên dịch vụ đầu. */
+    const cu = (k === 'tuRang' && ten)
+      ? this.hangMucRang(c, v, ten)
+      : (db.treatments || []).find(t => t.customerId === c.id && String(t[k]) === String(v));
     if (!ten) {
       if (!cu) return;
       if ((cu.cd || []).length) {
@@ -3806,7 +3833,7 @@ const Treat = {
     if (n) Cust.ghiHangMuc(c, {tuRang: String(n)}, ten, Object.assign({}, gia, {tooth: String(n)}), 'Răng ' + n);
     else Cust.ghiHangMuc(c, {tuKH: id}, ten, Object.assign({}, gia, {tooth: ''}), ten);
     save(); App.render();
-    const hm = n ? Cust.hangMucCua(c, n) : Cust.hangMucKH(c, id);
+    const hm = n ? Cust.hangMucRang(c, n, ten) : Cust.hangMucKH(c, id);
     if (hm) setTimeout(() => Treat.itemForm(hm.id), 60);
   },
   khThem(rang){
@@ -3890,7 +3917,9 @@ const Treat = {
       c.teethKH = c.teethKH || {};
       ds.forEach(n => {
         const nen = c.teethKH[n] || Object.assign({}, (c.teeth || {})[n] || {s: 'ok', mat: []});
-        c.teethKH[n] = Object.assign({}, nen, {dichVu: ten});
+        /* Răng đã có dịch vụ thì giữ tên cũ làm "cờ" kế hoạch — dịch vụ mới là một dòng
+           riêng bên dưới, không đè lên dòng cũ (một răng làm được nhiều dịch vụ). */
+        c.teethKH[n] = Object.assign({}, nen, {dichVu: nen.dichVu || ten});
         /* Mỗi răng một dòng, số lượng 1 — đơn giá trong ô là giá của MỘT răng */
         Cust.ghiHangMuc(c, {tuRang: String(n)}, ten,
           Object.assign({}, gia, {tooth: String(n), sl: 1}), 'Răng ' + n);
@@ -5585,7 +5614,7 @@ const HoSo = {
     /* Dịch vụ đã gắn vào đợt và dịch vụ đã vạch trên sơ đồ kế hoạch — gợi ý sẵn */
     const tuDot = Dot.mucCua(ep).map(t => t.name + (t.tooth ? ' — R' + t.tooth : ''));
     const tuSoDo = Object.keys(c.teethKH || {}).map(Number).filter(n => !isNaN(n))
-      .sort((a,b)=>a-b).map(n => (c.teethKH[n].dichVu||'') + ' — R' + n).filter(x => x.trim()[0] !== '—');
+      .sort((a,b)=>a-b).flatMap(n => Cust.dvRang(c, n).map(x => x.ten + ' — R' + n));
     const mau = GY.khCho(this.lyDoDang(c, ep));
     const goiY = tuDot.concat(tuSoDo).concat(mau);
     /* Danh sách sổ ra = gợi ý theo đợt/sơ đồ/lý do + toàn bộ tên dịch vụ trong bảng giá
@@ -5792,7 +5821,7 @@ Object.assign(HoSo, {
     const keHoach = g('keHoach', ep.keHoach || r.keHoach) || (() => {
       const kho = c.teethKH || {};
       return Object.keys(kho).map(Number).filter(n => !isNaN(n) && kho[n] && kho[n].dichVu).sort((a, b) => a - b)
-        .map(n => 'R' + n + ': ' + kho[n].dichVu).join('; ');
+        .map(n => 'R' + n + ': ' + Cust.dvRang(c, n).map(x => x.ten).join(', ')).join('; ');
     })();
     const icd = (ten, ma) => `<div class="ba-r">${f(ten, ma ? icdName(ma).replace(/^\S+ — /, '') : '')}<span class="ba-icd">${h(ma || '')}</span></div>`;
     const dxMa = g('chanDoan', ep.chanDoan || r.chanDoan), dxMo = g('chanDoanMo');

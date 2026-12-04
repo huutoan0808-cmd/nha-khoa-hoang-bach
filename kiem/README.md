@@ -223,3 +223,11 @@ Duyệt thì mới vào công, Không duyệt thì bỏ, cả hai đều ghi và
 duyệt được; quản lý sửa tay giờ nào thì giờ chờ của mục đó coi như xong; chưa đặt IP
 phòng khám thì giữ như cũ. Đồng bộ: giờ chờ đi nhờ cột `ip` (dạng `cho:[...]`) nên
 không phải sửa bảng ở hai Supabase, kéo về vẫn còn nguyên.
+
+## nhieu-dich-vu-mot-rang.js
+
+Một răng làm được nhiều dịch vụ (vd răng 36: điều trị tuỷ + mão sứ). Trước v269 thêm
+dịch vụ thứ hai cho răng đã có dịch vụ thì **đè mất dòng cũ**, vì `ghiHangMuc` tìm dòng
+chỉ theo số răng. Nay tìm theo số răng + tên dịch vụ. Bài kiểm đòi: thêm dịch vụ khác là
+dòng mới; thêm lại đúng dịch vụ cũ là sửa dòng cũ (không nhân đôi); tổng tiền tính cầu
+răng gộp nhiều răng đúng một lần; khung bấm vào răng kể đủ mọi dịch vụ.
