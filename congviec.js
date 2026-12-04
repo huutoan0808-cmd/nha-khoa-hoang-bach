@@ -79,14 +79,15 @@ const CV = {
   },
 
   /* ---------- Thông báo ---------- */
-  bao(choAi, loai, noiDung){
+  /* ref: mã của thứ cần xử lý (đơn nghỉ, việc, báo cáo, ngày chấm công) — bấm thông báo thì mở đúng nó */
+  bao(choAi, loai, noiDung, ref){
     if (!choAi) return;
-    this.tb().push({id: uid(), choAi, loai, noiDung, tuAi: this.toi(),
+    this.tb().push({id: uid(), choAi, loai, noiDung, ref: ref || '', tuAi: this.toi(),
       luc: new Date().toISOString(), daDoc: false, _up: Date.now()});
   },
-  baoQuanLy(loai, noiDung){
+  baoQuanLy(loai, noiDung, ref){
     db.staff.filter(s => s.active !== false && Perm.rolesOf(s).includes('quanly'))
-      .forEach(s => { if (s.id !== this.toi()) this.bao(s.id, loai, noiDung); });
+      .forEach(s => { if (s.id !== this.toi()) this.bao(s.id, loai, noiDung, ref); });
   },
   chuaDoc(){
     const me = this.toi();
@@ -106,19 +107,75 @@ const CV = {
     if (!me) { App.toast('Chưa đăng nhập nên chưa có thông báo'); return; }
     const ds = this.tb().filter(x => x.choAi === me).sort((a, b) => (a.luc < b.luc ? 1 : -1)).slice(0, 80);
     App.modal('Thông báo', `
-      ${ds.length ? '' : '<div class="note-block">Chưa có thông báo nào.</div>'}
-      ${ds.map(x => `<div class="ho-so-file ${x.daDoc ? '' : 'da-dien'}">
+      ${ds.length ? '<div class="sub-line" style="margin-bottom:8px">Bấm vào thông báo để đi tới chỗ cần xử lý.</div>'
+        : '<div class="note-block">Chưa có thông báo nào.</div>'}
+      ${ds.map(x => `<div class="ho-so-file ${x.daDoc ? '' : 'da-dien'}" style="cursor:pointer" onclick="CV.moThongBao('${x.id}')">
         <div class="hsf-than"><div class="hsf-dau">
           <b>${h(x.noiDung)}</b>${x.daDoc ? '' : '<span class="pill warn">Mới</span>'}</div>
-          <div class="hsf-mo">${h(this.gio(x.luc))}${x.tuAi ? ' · ' + h(this.ten(x.tuAi)) : ''}</div></div></div>`).join('')}
+          <div class="hsf-mo">${h(this.gio(x.luc))}${x.tuAi ? ' · ' + h(this.ten(x.tuAi)) : ''}</div></div>
+        <div class="hsf-nut"><button class="btn small" title="Xoá thông báo này"
+          onclick="event.stopPropagation();CV.xoaTB('${x.id}')">✕</button></div></div>`).join('')}
       <div class="form-actions">
         <button class="btn" onclick="App.closeModal()">Đóng</button>
+        ${ds.some(x => x.daDoc) ? '<button class="btn" onclick="CV.xoaDaDoc()">Xoá thông báo đã đọc</button>' : ''}
         ${ds.some(x => !x.daDoc) ? '<button class="btn primary" onclick="CV.docHet()">Đánh dấu đã đọc hết</button>' : ''}</div>`);
   },
   docHet(){
     const me = this.toi();
     this.tb().forEach(x => { if (x.choAi === me && !x.daDoc) { x.daDoc = true; x._up = Date.now(); } });
     save(); App.closeModal(); App.render();
+  },
+  /* Xoá khỏi mảng là đủ: lần đồng bộ sau tự ghi dấu xoá lên đám mây */
+  xoaTB(id){
+    db.thongBao = this.tb().filter(x => x.id !== id);
+    save(); this.veChuong(); this.hopThongBao();
+  },
+  xoaDaDoc(){
+    const me = this.toi();
+    const n = this.tb().filter(x => x.choAi === me && x.daDoc).length;
+    if (!n || !confirm('Xoá ' + n + ' thông báo đã đọc?')) return;
+    db.thongBao = this.tb().filter(x => !(x.choAi === me && x.daDoc));
+    save(); this.veChuong(); this.hopThongBao();
+    App.toast('Đã xoá ' + n + ' thông báo');
+  },
+
+  /* Bấm một thông báo: đánh dấu đã đọc rồi đi tới đúng chỗ phải xử lý */
+  moThongBao(id){
+    const x = this.tb().find(y => y.id === id); if (!x) return;
+    if (!x.daDoc) { x.daDoc = true; x._up = Date.now(); save(); }
+    App.closeModal(); this.veChuong();
+    const nd = String(x.noiDung || '');
+    const loai = x.loai === 'nghi' && /^Chấm công/.test(nd) ? 'chamcong' : x.loai;
+    const tab = (t, cuon) => {
+      App.state.hrTab = t; App.go('hr');
+      if (cuon) setTimeout(() => { const e = document.getElementById(cuon); if (e) e.scrollIntoView({block: 'start'}); }, 60);
+    };
+    if (loai === 'nghi') {
+      const N = typeof Nghi !== 'undefined' ? Nghi : null;
+      let don = N && x.ref ? N.ds().find(y => y.id === x.ref) : null;
+      /* Thông báo cũ chưa ghi mã đơn: dò theo người và ngày trong câu chữ */
+      if (!don && N) {
+        const hop = N.ds().filter(y => nd.includes(fmtD(y.tuNgay)) &&
+          (y.staffId === x.choAi || y.staffId === x.tuAi || nd.startsWith(N.ten(y.staffId) + ' ')));
+        don = hop.find(y => y.trangThai === 'Chờ duyệt') || hop[0] || null;
+      }
+      tab('nghiphep');
+      if (don) N.xem(don.id); else if (x.ref) App.toast('Đơn này không còn nữa (có thể đã bị xoá)');
+      return;
+    }
+    if (loai === 'chamcong') return tab('attendance', 'theChoDuyetCong');
+    if (loai === 'nhansu') return tab('thongtin');
+    if (loai === 'baocao') {
+      App.state.cvTab = 'bc'; tab('congviec');
+      const b = x.ref ? this.bc().find(y => y.id === x.ref) : null;
+      if (b) this.xemBaoCao(b.id);
+      return;
+    }
+    /* viec / xong / tiendo */
+    const v = x.ref ? this.ds().find(y => y.id === x.ref) : null;
+    App.state.cvTab = v && v.giaoCho === this.toi() ? 'toi' : (this.laQL() ? 'all' : 'nv');
+    tab('congviec', v ? 'cv-' + v.id : '');
+    if (x.ref && !v) App.toast('Việc này không còn nữa (có thể đã bị xoá)');
   },
 
   /* ---------- Giao việc ---------- */
@@ -164,14 +221,15 @@ const CV = {
     if (cu) {
       const doiNguoi = cu.giaoCho !== d.giaoCho;
       Object.assign(cu, d, {_up: Date.now()});
-      if (doiNguoi) this.bao(d.giaoCho, 'viec', 'Bạn được giao việc: ' + d.tieuDe);
+      if (doiNguoi) this.bao(d.giaoCho, 'viec', 'Bạn được giao việc: ' + d.tieuDe, cu.id);
     } else {
-      this.ds().push(Object.assign({
+      const moi = Object.assign({
         id: uid(), nguoiGiao: this.toi(), trangThai: 'Chưa làm', ghiChu: '',
         ngay: d.lap ? '' : (d.han || todayISO()), _up: Date.now(),
-      }, d));
+      }, d);
+      this.ds().push(moi);
       this.bao(d.giaoCho, 'viec', 'Bạn được giao việc: ' + d.tieuDe +
-        (d.han ? ' (hạn ' + fmtD(d.han) + ')' : ''));
+        (d.han ? ' (hạn ' + fmtD(d.han) + ')' : ''), d.lap ? '' : moi.id);
     }
     if (d.lap) this.sinhHomNay();
     save();
@@ -195,7 +253,7 @@ const CV = {
     v.xongLuc = tt === 'Xong' ? new Date().toISOString() : '';
     v._up = Date.now();
     if (tt === 'Xong' && v.nguoiGiao && v.nguoiGiao !== this.toi())
-      this.bao(v.nguoiGiao, 'xong', this.ten(this.toi()) + ' đã làm xong: ' + v.tieuDe);
+      this.bao(v.nguoiGiao, 'xong', this.ten(this.toi()) + ' đã làm xong: ' + v.tieuDe, v.id);
     save(); App.render();
   },
   ghiChu(id){
@@ -270,7 +328,7 @@ const CV = {
     const tong = viec.length;
     this.baoQuanLy('baocao', this.ten(me) + ' đã gửi báo cáo cuối ngày' +
       (tong ? ' — xong ' + xong.length + '/' + tong + ' việc' : '') +
-      (d.conVuong ? ' · có việc còn vướng' : ''));
+      (d.conVuong ? ' · có việc còn vướng' : ''), ban.id);
     save();
     if (typeof Vet !== 'undefined') Vet.ghi('sua', 'Gửi báo cáo cuối ngày ' + fmtD(T));
     App.closeModal(); App.render();
@@ -346,7 +404,7 @@ const CV = {
     const T = todayISO();
     const tre = v.trangThai !== 'Xong' && v.han && v.han < T;
     const cuaToi = v.giaoCho === this.toi();
-    return `<div class="ho-so-file ${v.trangThai === 'Xong' ? 'da-dien' : ''}">
+    return `<div class="ho-so-file ${v.trangThai === 'Xong' ? 'da-dien' : ''}" id="cv-${v.id}">
       <div class="hsf-than">
         <div class="hsf-dau"><b>${h(v.tieuDe)}</b>
           ${v.uuTien === 'Gấp' ? '<span class="pill danger">Gấp</span>' : ''}
@@ -554,7 +612,7 @@ Object.assign(CV, {
     v._up = Date.now();
     if (v.nguoiGiao && v.nguoiGiao !== this.toi())
       this.bao(v.nguoiGiao, 'tiendo', this.ten(this.toi()) + ' báo tiến độ "' + v.tieuDe + '": ' +
-        d.trangThai + (anh ? ' · có ảnh' : ''));
+        d.trangThai + (anh ? ' · có ảnh' : ''), v.id);
     save();
     if (typeof Vet !== 'undefined')
       Vet.ghi('sua', 'Phản hồi tiến độ: ' + v.tieuDe + ' → ' + d.trangThai + (anh ? ' (kèm ảnh)' : ''));

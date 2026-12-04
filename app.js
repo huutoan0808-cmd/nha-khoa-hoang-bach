@@ -7631,8 +7631,8 @@ const Att = {
       + ' (chấm ngoài mạng) — ' + nguoi).slice(0, 500);
     log.cho = log.cho.filter(x => x !== c);
     if (!log.cho.length) delete log.cho;
-    if (typeof CV !== 'undefined') CV.bao(staffId, 'nghi', 'Chấm công ' + viec + ' ngày ' + fmtD(date)
-      + (ok ? ' đã được DUYỆT.' : ' KHÔNG được duyệt.'));
+    if (typeof CV !== 'undefined') CV.bao(staffId, 'chamcong', 'Chấm công ' + viec + ' ngày ' + fmtD(date)
+      + (ok ? ' đã được DUYỆT.' : ' KHÔNG được duyệt.'), date);
     save(); App.render(); App.toast(ok ? 'Đã duyệt ✓' : 'Đã bỏ giờ chấm ngoài mạng');
     if (Cloud.configured() && Cloud.loggedIn()) {
       try { await Cloud.pushAtt([log]); } catch(e){ App.toast('Đã lưu trên máy, chưa gửi lên đám mây được'); }
@@ -7870,7 +7870,7 @@ const Att = {
       CV.baoQuanLy('chamcong', st.name + ' chấm công lúc ' + gio + ' ngày ' + fmtD(log.date)
         + ' KHÔNG phải từ mạng phòng khám — giờ này chờ duyệt, chưa tính công. Vào Nhân sự → Chấm công'
         + ' để Duyệt / Không duyệt. Nếu hôm nay bạn ấy công tác ở ' + kia
-        + ' thì bấm thêm nút "' + kia + '" cho dòng của bạn ấy.');
+        + ' thì bấm thêm nút "' + kia + '" cho dòng của bạn ấy.', log.date);
     }
   },
 
@@ -11751,18 +11751,19 @@ const Nghi = {
       trangThai: canDuyet ? 'Chờ duyệt' : 'Đã duyệt',
       gap: !!gap, vuong, _up: Date.now(),
     });
+    let maDon = id;
     if (id) {
       const cu = this.ds().find(y => y.id === id);
       Object.assign(cu, x);
     } else {
-      x.id = uid(); x.taoLuc = new Date().toISOString(); x.taoBoi = this.toi();
+      x.id = maDon = uid(); x.taoLuc = new Date().toISOString(); x.taoBoi = this.toi();
       this.ds().push(x);
     }
     if (canDuyet && typeof CV !== 'undefined') {
       CV.baoQuanLy('nghi', this.ten(d.staffId) + ' xin ' + d.loai.toLowerCase()
         + ' ngày ' + fmtD(d.tuNgay) + (d.denNgay && d.denNgay !== d.tuNgay ? ' – ' + fmtD(d.denNgay) : '')
         + (d.gio ? ' lúc ' + d.gio : '') + (gap ? ' (báo gấp)' : '')
-        + (vuong.length ? ' — vướng: ' + vuong[0] : '') + '. Cần duyệt.');
+        + (vuong.length ? ' — vướng: ' + vuong[0] : '') + '. Cần duyệt.', maDon);
     }
     save(); App.closeModal(); App.render();
     App.toast(canDuyet ? 'Đã gửi, chờ quản lý duyệt — app đã báo cho quản lý ✓' : 'Đã ghi nhận lịch nghỉ ✓');
@@ -11779,7 +11780,7 @@ const Nghi = {
     x.duyetBoi = this.toi(); x.duyetLuc = new Date().toISOString(); x._up = Date.now();
     if (typeof CV !== 'undefined') CV.bao(x.staffId, 'nghi',
       'Đơn xin ' + String(x.loai).toLowerCase() + ' ngày ' + fmtD(x.tuNgay)
-      + (ok ? ' đã được DUYỆT.' : ' bị TỪ CHỐI.'));
+      + (ok ? ' đã được DUYỆT.' : ' bị TỪ CHỐI.'), x.id);
     save(); App.render(); App.toast(ok ? 'Đã duyệt ✓' : 'Đã từ chối');
   },
   xoa(id){
@@ -11882,7 +11883,7 @@ const Nghi = {
         : `<div class="note-block">Ngày ${fmtD(D)} không ai nghỉ, về sớm hay vào trễ.</div>`;
     }
     return `<div class="card mb"><div class="card-h"><h2>Lịch nghỉ nhân viên</h2>
-        ${cho ? `<span class="pill warn" style="cursor:pointer" onclick="App.state.hrTab='nghiphep';App.go('nhansu')">${cho} đơn chờ duyệt</span>` : ''}
+        ${cho ? `<span class="pill warn" style="cursor:pointer" onclick="App.state.hrTab='nghiphep';App.go('hr')">${cho} đơn chờ duyệt</span>` : ''}
         <span class="spacer"></span>
         <button class="btn small primary" onclick="Nghi.form(null,'${k === 'ngay' ? D : (D >= T ? D : T)}')">${IC.plus} Xin nghỉ</button></div>
       <div class="card-b">
