@@ -146,9 +146,11 @@ const CV = {
     App.closeModal(); this.veChuong();
     const nd = String(x.noiDung || '');
     const loai = x.loai === 'nghi' && /^Chấm công/.test(nd) ? 'chamcong' : x.loai;
-    const tab = (t, cuon) => {
+    /* cuon: danh sách mã phần tử, thử lần lượt — gặp cái nào trước thì cuộn tới giữa màn hình và nhấp nháy nó */
+    const tab = (t, ...cuon) => {
       App.state.hrTab = t; App.go('hr');
-      if (cuon) setTimeout(() => { const e = document.getElementById(cuon); if (e) e.scrollIntoView({block: 'start'}); }, 60);
+      const ma = cuon.filter(Boolean);
+      if (ma.length) setTimeout(() => this.chiToi(ma), 60);
     };
     if (loai === 'nghi') {
       const N = typeof Nghi !== 'undefined' ? Nghi : null;
@@ -163,7 +165,14 @@ const CV = {
       if (don) N.xem(don.id); else if (x.ref) App.toast('Đơn này không còn nữa (có thể đã bị xoá)');
       return;
     }
-    if (loai === 'chamcong') return tab('attendance', 'theChoDuyetCong');
+    if (loai === 'chamcong') {
+      /* Dòng chờ duyệt mang mã cc-<nhân viên>-<ngày>: người chấm là tuAi (thông báo gửi quản lý)
+         hoặc người nhận (thông báo trả kết quả); thông báo cũ thì dò tên ở đầu câu */
+      const ngay = x.ref || '';
+      const theoTen = (db.staff || []).filter(s => s.name && nd.startsWith(s.name + ' ')).map(s => s.id);
+      const ai = [x.tuAi, ...theoTen, x.choAi].filter(Boolean);
+      return tab('attendance', ...(ngay ? ai.map(s => 'cc-' + s + '-' + ngay) : []), 'theChoDuyetCong');
+    }
     if (loai === 'nhansu') return tab('thongtin');
     if (loai === 'baocao') {
       App.state.cvTab = 'bc'; tab('congviec');
@@ -176,6 +185,18 @@ const CV = {
     App.state.cvTab = v && v.giaoCho === this.toi() ? 'toi' : (this.laQL() ? 'all' : 'nv');
     tab('congviec', v ? 'cv-' + v.id : '');
     if (x.ref && !v) App.toast('Việc này không còn nữa (có thể đã bị xoá)');
+  },
+  chiToi(ma){
+    for (const id of ma) {
+      const e = document.getElementById(id); if (!e) continue;
+      if (e.scrollIntoView) e.scrollIntoView({block: 'center', behavior: 'smooth'});
+      if (e.classList) {
+        e.classList.remove('nhay-toi'); void e.offsetWidth; e.classList.add('nhay-toi');
+        setTimeout(() => e.classList.remove('nhay-toi'), 4000);
+      }
+      return id;
+    }
+    return '';
   },
 
   /* ---------- Giao việc ---------- */
