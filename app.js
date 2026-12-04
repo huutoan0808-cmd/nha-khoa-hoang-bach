@@ -3447,13 +3447,6 @@ SCREENS.benhan = () => {
   const r = c.record || {};
   const ds = Dot.cua(c.id);
   const ep = Dot.dangChon(c);
-  const thieu = [];
-  if (!r.lyDo) thieu.push('lý do đến khám');
-  if (!r.chanDoan) thieu.push('chẩn đoán');
-  if (!c.dob) thieu.push('ngày sinh');
-  if (!fullAddr(c)) thieu.push('địa chỉ');
-  if (!c.cccd) thieu.push('số CCCD');
-
   return `
   <div class="page-head"><h1>Bệnh án điện tử</h1><span class="spacer"></span>
     <span style="min-width:300px;flex:2;max-width:620px">${Combo.html('cbBACust','baCust', custLabel(c), custOptions(),
@@ -3468,21 +3461,12 @@ SCREENS.benhan = () => {
     <button class="btn small" onclick="App.chonKhach('${c.id}');App.go('customers')">Sửa thông tin hành chính →</button>
   </div></div>
 
-  ${thieu.length ? `<div class="note-block warn-block mb">Bệnh án còn thiếu <b>${h(thieu.join(', '))}</b>.
-    Những mục này lấy từ hồ sơ khách và phần khám — điền bên tab <b>Khách hàng</b> thì ở đây tự có.</div>`
-   : `<div class="note-block mb">Đủ các mục bắt buộc của bệnh án. Dữ liệu lấy thẳng từ hồ sơ khách và đợt điều trị, không nhập lại.</div>`}
-
   ${ds.length > 1 ? `<div class="card mb"><div class="card-h"><h2>Đợt điều trị</h2>
       <span class="hint">bốn phiếu dưới thuộc về đợt đang chọn</span></div>
     <div class="card-b"><select onchange="Dot.chon(this.value);App.render()">
       ${ds.map(e => `<option value="${e.id}"${ep && ep.id === e.id ? ' selected' : ''}>${
         fmtD(e.tuNgay)}${e.denNgay ? ' – ' + fmtD(e.denNgay) : ''}${e.lyDo ? ' · ' + h(e.lyDo) : ''}</option>`).join('')}
     </select></div></div>` : ''}
-
-  <div class="card mb"><div class="card-h"><h2>Chẩn đoán</h2>
-    <span class="hint">vấn đề đứng đầu in vào dòng Bệnh chính của bệnh án</span><span class="spacer"></span>
-    <button class="btn small primary" onclick="Cust.vanDeForm()">${IC.plus} Thêm chẩn đoán</button></div>
-    <div class="card-b">${Cust.vanDeHTML(c)}</div></div>
 
   ${HoSo.cardHTML(c)}`;
 };
@@ -5219,7 +5203,6 @@ const HoSo = {
         </div>
         <div class="hsf-nut">
           <button class="btn small primary" onclick="HoSo.dien('${d.k}')">${daDien?'Sửa':'Điền'}</button>
-          ${d.k === 'ba18' ? `<button class="btn small" onclick="Cust.vanDeBang()">Chẩn đoán</button>` : ''}
           <button class="btn small" onclick="HoSo.in('${d.k}')">${IC.print} In</button>
         </div></div>`;
     };
