@@ -5332,111 +5332,127 @@ const HoSo = {
     App.print(fn.call(this, c, ep || {}) + kyHTML, undefined, this.ten(k) + ' — ' + (c.name || ''));
   },
 
-  /* Danh sách tick, dòng cuối để gõ tự do nếu không dòng nào ở trên hợp.
-     Câu đã lưu được tách theo dấu ; — dòng nào khớp thì tick lại, phần còn lại
-     rơi vào ô "Khác" để sửa tiếp. */
+  /* Mọi mục nhiều tuỳ chọn trong bệnh án dùng chung một kiểu menu sổ: bấm vào ô
+     thì sổ danh sách, gõ để lọc, tick được nhiều dòng. Dòng đã chọn nằm trong ô chữ
+     phía trên — sửa thẳng ở đó (điền số răng vào chỗ "......") hoặc gõ thêm.
+     Ô chữ (name = <mục>Khac) chính là dữ liệu lưu; lúc lưu ghép thành câu ngăn bằng ;
+     y như cách bệnh án vẫn lưu xưa nay, nên bản cũ mở ra vẫn đúng. */
   tachCau(v){ return String(v||'').split(';').map(x => x.trim()).filter(Boolean); },
-  tickDong(id, ten, ds, daLuu, nhan, ghiChu){
-    const cau = this.tachCau(daLuu);
-    const co = new Set(ds.map(x => Combo.norm(x)));
-    const chon = new Set(cau.filter(x => co.has(Combo.norm(x))).map(x => Combo.norm(x)));
-    const khac = cau.filter(x => !co.has(Combo.norm(x))).join('; ');
-    return `<div class="f full"><label>${nhan}</label>
-      <div class="tick-ds" id="${id}">${ds.map(x => `<label class="tick-d">
-        <input type="checkbox" name="${ten}Tick" value="${h(x)}"${chon.has(Combo.norm(x))?' checked':''}
-          ${ten==='lyDo'?` onchange="HoSo.doiLyDo()"`:''}> <span>${h(x)}</span></label>`).join('')
-        || '<span class="sub-line">Chọn lý do vào viện ở trên để thấy gợi ý.</span>'}</div>
-      <div class="tick-khac"><span>Khác:</span>
-        <input name="${ten}Khac" value="${h(khac)}" placeholder="gõ tay nếu không dòng nào ở trên hợp"></div>
-      ${ghiChu?`<div class="combo-hint">${ghiChu}</div>`:''}</div>`;
-  },
-  /* Ô nhiều dòng -> một câu ngăn bằng ; (đúng cách bệnh án vẫn lưu xưa nay) */
+  /* Ô nhiều dòng -> một câu ngăn bằng ; */
   motDong(v){ return String(v || '').split(/\s*[\n;]\s*/).map(x => x.trim()).filter(Boolean).join('; '); },
-
-  /* Lý do vào viện dạng menu sổ: bấm vào ô thì sổ danh sách, gõ để lọc, tick được
-     nhiều dòng. Dòng đã chọn nằm trong ô chữ phía trên — sửa thẳng ở đó (điền số
-     răng vào chỗ "......") hoặc gõ thêm lý do khác. Ô chữ chính là dữ liệu lưu. */
-  lyDoMenu(ds, daLuu, nhan){
-    const dong = this.tachCau(daLuu);
-    this._lyDoDs = ds;
-    return `<div class="f full ldm" id="ldm"><label>${nhan}</label>
+  _mDs: {},
+  menuChon(ten, ds, dong, o){
+    o = o || {};
+    this._mDs[ten] = ds;
+    return `<div class="ldm" id="mn_${ten}"${o.bat ? ' data-bat="1"' : ''}>
       <div class="ldm-o">
-        <textarea name="lyDoKhac" id="ldmTxt" rows="${Math.max(2, dong.length)}"
-          placeholder="Bấm vào đây để chọn lý do — chọn được nhiều dòng, sửa hoặc gõ thêm thẳng vào ô này"
-          onfocus="HoSo.ldmMo(true)" onclick="HoSo.ldmMo(true)" oninput="HoSo.ldmGo()">${h(dong.join('\n'))}</textarea>
-        <button type="button" class="ldm-mui" title="Mở / đóng danh sách" onclick="HoSo.ldmMo()">▾</button>
+        <textarea name="${ten}Khac" id="mnTxt_${ten}" rows="${Math.max(2, dong.length)}"
+          placeholder="${h(o.goiY || 'Bấm vào đây để chọn — chọn được nhiều dòng, sửa hoặc gõ thêm thẳng vào ô này')}"
+          onfocus="HoSo.mnMo('${ten}',true)" onclick="HoSo.mnMo('${ten}',true)" oninput="HoSo.mnGo('${ten}')">${h(dong.join('\n'))}</textarea>
+        <button type="button" class="ldm-mui" title="Mở / đóng danh sách" onclick="HoSo.mnMo('${ten}')">▾</button>
       </div>
-      <div class="ldm-menu" id="ldmMenu" hidden>
-        <input type="search" id="ldmTim" placeholder="Gõ để tìm: sâu, nhổ, implant, niềng…" autocomplete="off"
-          oninput="HoSo.ldmLoc()" onkeydown="HoSo.ldmPhim(event)">
-        <div class="ldm-ds" id="ldmDs">${ds.map((x, i) => `<label class="tick-d" data-i="${i}">
-          <input type="checkbox" onchange="HoSo.ldmChon(${i}, this.checked)"> <span>${h(x)}</span></label>`).join('')}</div>
+      <div class="ldm-menu" id="mnMenu_${ten}" hidden>
+        <input type="search" id="mnTim_${ten}" placeholder="${h(o.tim || 'Gõ để tìm…')}" autocomplete="off"
+          oninput="HoSo.mnLoc('${ten}')" onkeydown="HoSo.mnPhim(event,'${ten}')">
+        <div class="ldm-ds" id="mnDs_${ten}">${this.mnDsHTML(ten)}</div>
         <div class="ldm-chan"><span class="sub-line">Chỗ "......" (số răng) điền thẳng vào ô phía trên.</span>
-          <button type="button" class="btn small" onclick="HoSo.ldmMo(false)">Xong</button></div>
+          <button type="button" class="btn small" onclick="HoSo.mnMo('${ten}',false)">Xong</button></div>
       </div></div>`;
   },
+  mnDsHTML(ten){
+    return (this._mDs[ten] || []).map((x, i) => `<label class="tick-d" data-i="${i}">
+      <input type="checkbox" onchange="HoSo.mnChon('${ten}',${i},this.checked)"> <span>${h(x)}</span></label>`).join('')
+      || '<span class="sub-line">Chưa có gợi ý — chọn lý do vào viện ở trên, hoặc gõ thẳng vào ô phía trên.</span>';
+  },
+  /* Lý do vào viện đổi -> thay danh sách gợi ý, giữ nguyên những dòng đã chọn trong ô chữ */
+  mnDoiDs(ten, ds){
+    this._mDs[ten] = ds;
+    const b = document.getElementById('mnDs_' + ten); if (!b) return;
+    b.innerHTML = this.mnDsHTML(ten);
+    this.mnLoc(ten); this.mnDanhDau(ten);
+  },
   /* Dòng trong ô chữ có ứng với mục mẫu i không — "......" khớp với bất cứ gì đã điền */
-  ldmKhop(i, dongs){
-    const m = Combo.norm(this._lyDoDs[i] || '');
+  mnKhop(ten, i, dongs){
+    const m = Combo.norm((this._mDs[ten] || [])[i] || '');
     const re = new RegExp('^' + m.split(/\.{3,}|…+/).map(x => x.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?') + '$');
     return dongs.findIndex(d => re.test(Combo.norm(d)));
   },
-  ldmDong(){ const t = document.getElementById('ldmTxt'); return t ? t.value.split('\n') : []; },
-  ldmGhi(dongs){
-    const t = document.getElementById('ldmTxt'); if (!t) return;
+  mnDong(ten){ const t = document.getElementById('mnTxt_' + ten); return t ? t.value.split('\n') : []; },
+  mnBao(ten){
+    if (ten === 'lyDo') this.doiLyDo();
+    const w = document.getElementById('mn_' + ten);
+    if (w && w.dataset.bat) this.coBenh('', ten);
+  },
+  mnGhi(ten, dongs){
+    const t = document.getElementById('mnTxt_' + ten); if (!t) return;
     t.value = dongs.filter(x => x.trim()).join('\n');
     t.rows = Math.max(2, t.value.split('\n').length);
-    this.doiLyDo();
+    this.mnBao(ten);
   },
-  ldmDanhDau(){
-    const dongs = this.ldmDong();
-    document.querySelectorAll('#ldmDs [data-i]').forEach(l =>
-      l.querySelector('input').checked = this.ldmKhop(+l.dataset.i, dongs) >= 0);
+  mnDanhDau(ten){
+    const dongs = this.mnDong(ten);
+    document.querySelectorAll(`#mnDs_${ten} [data-i]`).forEach(l =>
+      l.querySelector('input').checked = this.mnKhop(ten, +l.dataset.i, dongs) >= 0);
   },
-  ldmMo(mo){
-    const m = document.getElementById('ldmMenu'); if (!m) return;
+  mnMo(ten, mo){
+    const m = document.getElementById('mnMenu_' + ten); if (!m) return;
     if (mo === undefined) mo = m.hidden;
     if (mo === !m.hidden) return;
+    if (mo) document.querySelectorAll('.ldm-menu:not([hidden])').forEach(x => x.hidden = true);
     m.hidden = !mo;
-    if (mo) {
-      this.ldmDanhDau();
-      if (!this._ldmNghe) {
-        this._ldmNghe = true;
-        document.addEventListener('mousedown', e => {
-          const w = document.getElementById('ldm');
-          if (w && !w.contains(e.target)) HoSo.ldmMo(false);
+    if (!mo) return;
+    this.mnDanhDau(ten);
+    if (!this._mnNghe) {
+      this._mnNghe = true;
+      /* Bấm ra ngoài thì đóng menu đang mở */
+      document.addEventListener('mousedown', e => {
+        document.querySelectorAll('.ldm-menu:not([hidden])').forEach(x => {
+          const w = x.closest('.ldm');
+          if (w && !w.contains(e.target)) x.hidden = true;
         });
-      }
+      });
     }
   },
-  ldmGo(){
-    const t = document.getElementById('ldmTxt');
+  mnGo(ten){
+    const t = document.getElementById('mnTxt_' + ten);
     t.rows = Math.max(2, t.value.split('\n').length);
-    this.ldmDanhDau(); this.doiLyDo();
+    this.mnDanhDau(ten); this.mnBao(ten);
   },
-  ldmChon(i, co){
-    const dongs = this.ldmDong().filter(x => x.trim());
-    const k = this.ldmKhop(i, dongs);
-    if (co && k < 0) dongs.push(this._lyDoDs[i]);
+  mnChon(ten, i, co){
+    const dongs = this.mnDong(ten).filter(x => x.trim());
+    const k = this.mnKhop(ten, i, dongs);
+    if (co && k < 0) dongs.push(this._mDs[ten][i]);
     if (!co && k >= 0) dongs.splice(k, 1);
-    this.ldmGhi(dongs);
+    this.mnGhi(ten, dongs);
   },
-  ldmLoc(){
-    const q = Combo.norm(document.getElementById('ldmTim').value).split(/\s+/).filter(Boolean);
-    document.querySelectorAll('#ldmDs [data-i]').forEach(l => {
-      const t = Combo.norm(this._lyDoDs[+l.dataset.i]);
+  mnLoc(ten){
+    const s = document.getElementById('mnTim_' + ten); if (!s) return;
+    const q = Combo.norm(s.value).split(/\s+/).filter(Boolean);
+    document.querySelectorAll(`#mnDs_${ten} [data-i]`).forEach(l => {
+      const t = Combo.norm(this._mDs[ten][+l.dataset.i]);
       l.hidden = !q.every(w => t.includes(w));
     });
   },
-  /* Enter: tick dòng đầu tiên đang hiện. Esc: đóng menu. */
-  ldmPhim(e){
-    if (e.key === 'Escape') { e.preventDefault(); this.ldmMo(false); return; }
+  /* Enter: tick/bỏ dòng đầu tiên đang hiện. Esc: đóng menu. */
+  mnPhim(e, ten){
+    if (e.key === 'Escape') { e.preventDefault(); this.mnMo(ten, false); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const l = [...document.querySelectorAll('#ldmDs [data-i]')].find(x => !x.hidden);
+    const l = [...document.querySelectorAll(`#mnDs_${ten} [data-i]`)].find(x => !x.hidden);
     if (!l) return;
-    const o = l.querySelector('input'); o.checked = !o.checked; this.ldmChon(+l.dataset.i, o.checked);
+    const o = l.querySelector('input'); o.checked = !o.checked; this.mnChon(ten, +l.dataset.i, o.checked);
     e.target.select();
+  },
+
+  lyDoMenu(ds, daLuu, nhan){
+    return `<div class="f full"><label>${nhan}</label>${this.menuChon('lyDo', ds, this.tachCau(daLuu), {
+      goiY: 'Bấm vào đây để chọn lý do — chọn được nhiều dòng, sửa hoặc gõ thêm thẳng vào ô này',
+      tim: 'Gõ để tìm: sâu, nhổ, implant, niềng…'})}</div>`;
+  },
+  /* Mục chọn nhiều dòng thường (quá trình bệnh lý, chẩn đoán theo mẫu, dặn dò) */
+  tickDong(id, ten, ds, daLuu, nhan, ghiChu){
+    return `<div class="f full"><label>${nhan}</label>${this.menuChon(ten, ds, this.tachCau(daLuu))}
+      ${ghiChu?`<div class="combo-hint">${ghiChu}</div>`:''}</div>`;
   },
 
   /* Đổi lý do thì đổi luôn danh sách gợi ý quá trình bệnh lý bên dưới */
@@ -5471,12 +5487,7 @@ const HoSo = {
   },
   /* Vẽ lại một danh sách tick, giữ nguyên những dòng người dùng đã tick */
   veLaiTick(id, ten, ds, giuDongKhong){
-    const box = document.getElementById(id); if (!box) return;
-    const cu = new Set([...box.querySelectorAll(`[name="${ten}"]:checked`)].map(x => Combo.norm(x.value)));
-    box.innerHTML = ds.filter(x => !this.laKhong(x)).map(x => `<label class="tick-d">
-      <input type="checkbox" name="${ten}" value="${h(x)}"${cu.has(Combo.norm(x)) ? ' checked' : ''}
-        ${giuDongKhong ? ` onchange="HoSo.coBenh('${id}','${ten.replace(/Tick$/, '')}')"` : ''}> <span>${h(x)}</span></label>`).join('')
-      || '<span class="sub-line">Chọn lý do vào viện ở trên để thấy gợi ý.</span>';
+    this.mnDoiDs(ten.replace(/Tick$/, ''), giuDongKhong ? ds.filter(x => !this.laKhong(x)) : ds);
   },
 
   /* Hai ô riêng: "Bình thường" và "Bất thường" (hoặc "Không" / "Có") — theo đúng
@@ -5492,9 +5503,6 @@ const HoSo = {
     const khong = daLuu ? this.laKhong(daLuu) : (macDinhBT !== false);
     const bat = daLuu ? !this.laKhong(daLuu) : false;
     const cau = khong ? [] : this.tachCau(daLuu);
-    const co = new Set(ds.map(x => Combo.norm(x)));
-    const chon = new Set(cau.filter(x => co.has(Combo.norm(x))).map(x => Combo.norm(x)));
-    const ro = cau.filter(x => !co.has(Combo.norm(x))).join('; ');
     return `<div class="f full"><label>${nhan}</label>
       <div class="tick-doi">
         <label class="tick-d tick-khong"><input type="checkbox" name="${ten}Khong" data-nhan="${h(nhanKhong)}"${khong ? ' checked' : ''}
@@ -5502,14 +5510,8 @@ const HoSo = {
         <label class="tick-d tick-bat"><input type="checkbox" name="${ten}Bat" data-nhan="${h(nBat)}"${bat ? ' checked' : ''}
           onchange="HoSo.doiBat('${id}','${ten}',this.checked)"> <span>${h(nBat)}, ghi rõ:</span></label>
       </div>
-      <div class="tick-ds" id="${id}">
-        ${ds.filter(x => !this.laKhong(x)).map(x => `<label class="tick-d">
-          <input type="checkbox" name="${ten}Tick" value="${h(x)}"${chon.has(Combo.norm(x)) ? ' checked' : ''}
-            onchange="HoSo.coBenh('${id}','${ten}')"> <span>${h(x)}</span></label>`).join('')}
-      </div>
-      <div class="tick-khac"><span>Ghi rõ:</span>
-        <input name="${ten}Khac" value="${h(ro)}" placeholder="gõ tay nếu không dòng nào ở trên hợp"
-          oninput="HoSo.coBenh('${id}','${ten}')"></div>
+      ${this.menuChon(ten, ds.filter(x => !this.laKhong(x)), cau, { bat: 1,
+        goiY: 'Bấm vào đây để chọn dòng ' + nBat.toLowerCase() + ' — chọn được nhiều dòng, sửa hoặc gõ thêm thẳng vào ô này' })}
       ${ghiChu ? `<div class="combo-hint">${ghiChu}</div>` : ''}</div>`;
   },
   /* Tick ô bình thường -> bỏ hết dòng bất thường và xóa ô ghi rõ */
@@ -5519,7 +5521,8 @@ const HoSo = {
     if (!bat) return;
     if (oBat) oBat.checked = false;
     f.querySelectorAll(`[name="${ten}Tick"]`).forEach(x => x.checked = false);
-    const o = f.querySelector(`[name="${ten}Khac"]`); if (o) o.value = '';
+    const o = f.querySelector(`[name="${ten}Khac"]`); if (o) { o.value = ''; o.rows = 2; }
+    this.mnDanhDau(ten);
   },
   /* Tick ô bất thường -> bỏ ô bình thường */
   doiBat(id, ten, bat){
@@ -5578,31 +5581,17 @@ const HoSo = {
     const tuSoDo = Object.keys(c.teethKH || {}).map(Number).filter(n => !isNaN(n))
       .sort((a,b)=>a-b).map(n => (c.teethKH[n].dichVu||'') + ' — R' + n).filter(x => x.trim()[0] !== '—');
     const mau = GY.khCho(this.lyDoDang(c, ep));
-    const ds = [...new Set(tuDot.concat(tuSoDo).concat(mau).concat(cau))];
-    const co = new Set(ds.map(x => Combo.norm(x)));
-    const chon = new Set(cau.map(x => Combo.norm(x)));
-    return `<div class="f full"><label>V. Kế hoạch điều trị</label>
-      <div class="tick-ds" id="tkKH">${ds.length ? ds.map(x => `<label class="tick-d">
-        <input type="checkbox" name="keHoachTick" value="${h(x)}"${chon.has(Combo.norm(x))||!cau.length?' checked':''}> <span>${h(x)}</span></label>`).join('')
-        : '<span class="sub-line">Chưa có dịch vụ nào — chọn ở ô bên dưới để thêm vào kế hoạch.</span>'}</div>
-      <div style="margin-top:8px">${Combo.html('gy_kh','', '', Svc.goiY(), 'Gõ tên dịch vụ để thêm vào kế hoạch',
-        v => HoSo.themKeHoach(v), 'Gợi ý lấy từ bảng giá phòng khám — chỉ tên dịch vụ, không kèm giá.')}</div>
-      <div class="tick-khac"><span>Ghi thêm:</span>
-        <input name="keHoachKhac" placeholder="ghi chú kế hoạch, thứ tự làm, hẹn tái khám…"></div></div>`;
-  },
-  themKeHoach(v){
-    v = String(v || '').trim(); if (!v) return;
-    const box = document.getElementById('tkKH'); if (!box) return;
-    const co = [...box.querySelectorAll('[name="keHoachTick"]')].some(x => Combo.norm(x.value) === Combo.norm(v));
-    if (co) { App.toast('Đã có trong kế hoạch rồi'); }
-    else {
-      const l = document.createElement('label');
-      l.className = 'tick-d';
-      l.innerHTML = `<input type="checkbox" name="keHoachTick" value="${h(v)}" checked> <span>${h(v)}</span>`;
-      const trong = box.querySelector('.sub-line'); if (trong) trong.remove();
-      box.appendChild(l);
-    }
-    const inp = document.querySelector('#gy_kh .combo-input'); if (inp) inp.value = '';
+    const goiY = tuDot.concat(tuSoDo).concat(mau);
+    /* Danh sách sổ ra = gợi ý theo đợt/sơ đồ/lý do + toàn bộ tên dịch vụ trong bảng giá
+       (chỉ tên, không giá). Chưa lưu lần nào thì điền sẵn các gợi ý như trước. */
+    const daCo = new Set();
+    const ds = goiY.concat(Svc.goiY().map(x => x[0])).filter(x => {
+      const k = Combo.norm(x || ''); if (!k || daCo.has(k)) return false; daCo.add(k); return true; });
+    return `<div class="f full"><label>V. Kế hoạch điều trị</label>${this.menuChon('keHoach', ds,
+      cau.length ? cau : [...new Set(goiY)], {
+        goiY: 'Bấm vào đây để chọn dịch vụ — chọn được nhiều dòng, ghi thêm thứ tự làm, hẹn tái khám… thẳng vào ô này',
+        tim: 'Gõ tên dịch vụ: trám, nhổ, implant, cạo vôi…' })}
+      <div class="combo-hint">Danh sách lấy từ bảng giá phòng khám — chỉ tên dịch vụ, không kèm giá.</div></div>`;
   },
 
   /* VII. Thời gian điều trị — từ ngày đầu tiên đến ngày kết thúc.
