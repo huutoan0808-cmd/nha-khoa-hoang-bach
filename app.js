@@ -7,6 +7,10 @@ const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;'
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const money = n => (Math.round(n) || 0).toLocaleString('vi-VN') + ' ₫';
 const todayISO = () => isoOf(new Date());
+/* Tài khoản demo (mã demo…, tên "Demo - …") và tài khoản "Quản lý hệ thống" chỉ để đăng nhập/quản trị,
+   không phải người làm — không cho hiện trong ô chọn người (bác sĩ, trợ thủ, nhân viên…). */
+const laDemo = s => { const id = String(s&&s.id||''), ten = String(s&&s.name||'').trim().toLowerCase();
+  return /^demo/i.test(id) || /^demo/.test(ten) || ten === 'quản lý hệ thống'; };
 /* Cộng ngày theo giờ địa phương. Không dùng toISOString() vì ở múi giờ Việt Nam
    nó quy về UTC và trả về sai 1 ngày. */
 const isoOf = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -3037,10 +3041,10 @@ const Cust = {
         <div class="combo-hint">Mặc định hôm nay — ghi bù cho buổi trước thì đổi sang ngày khác.</div></div>
       <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">
         <option value="">— chưa ghi —</option>
-        ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${v&&v.doctorId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.doctorId===s.id)).map(s=>`<option value="${s.id}"${v&&v.doctorId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
       <div class="f"><label>Người phụ (trợ thủ)</label><select name="assistantId">
         <option value="">— không có —</option>
-        ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${v&&v.assistantId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.assistantId===s.id)).map(s=>`<option value="${s.id}"${v&&v.assistantId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
       ${(() => {
         /* Đợt điều trị đi theo dịch vụ chứ không chọn riêng — một dịch vụ chỉ nằm trong
            đúng một đợt, cho chọn tay chỉ tạo cơ hội gắn lệch. */
@@ -3557,11 +3561,11 @@ const Cal = {
         ${Combo.html('cbApptSvc','service', a.service||'', Svc.goiY(),
           'Gõ tên dịch vụ, vd: cao voi, implant', null,
           'Gợi ý lấy từ bảng giá phòng khám. Gõ tự do cũng được.')}</div>
-      <div class="f"><label>Bác sĩ</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && (s.active!==false || s.id===a.doctorId)).map(s=>`<option value="${s.id}"${a.doctorId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+      <div class="f"><label>Bác sĩ</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && (s.active!==false&&!laDemo(s) || s.id===a.doctorId)).map(s=>`<option value="${s.id}"${a.doctorId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Trạng thái</label><select name="status">${APPT_STATUS.map(s=>`<option${a.status===s?' selected':''}>${s}</option>`).join('')}</select></div>
       <div class="f full"><label>Người đặt hẹn</label><select name="nguoiHenId">
         <option value="">— khách tự đặt / không rõ —</option>
-        ${db.staff.filter(s=>s.active!==false || s.id===nguoiHen).map(s=>`<option value="${s.id}"${nguoiHen===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select>
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s) || s.id===nguoiHen).map(s=>`<option value="${s.id}"${nguoiHen===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select>
         <div class="combo-hint">Người trực tiếp gọi điện, nhắn tin hẹn khách. Dùng để tính thưởng khách mới cho lễ tân (Điều 19 Quy chế lương, thưởng).</div></div>
       <div class="f full"><label>Chờ hàng lab (nếu có)</label><select name="labOrderId"><option value="">— không —</option>${labOpts}</select></div>
       <div class="form-actions full">
@@ -4226,9 +4230,9 @@ const Treat = {
           ghi sai ngày là doanh thu lệch với sổ tiền.</div></div>
       <div class="f"><label>Số tiền (₫)</label>${Tien.o('amount', debt, 'required')}</div>
       <div class="f"><label>Hình thức</label><select name="method">${PAY_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div>
-      <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && s.active!==false).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
+      <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Người thu tiền</label><select name="staffId">
-        ${db.staff.filter(s=>s.active!==false).map(s=>{const me=Att.myStaff();
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>{const me=Att.myStaff();
           return `<option value="${s.id}"${me&&me.id===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`;}).join('')}</select></div>
       <div class="note-block full">Công nợ hiện tại của khách: <b>${money(debt)}</b>. Phiếu thu sẽ vào sổ quỹ và bảng hoa hồng tự động.</div>
       <div class="form-actions full"><button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lập phiếu thu</button></div>
@@ -4292,7 +4296,7 @@ const Treat = {
         ${PAY_METHODS.map(m=>`<option${r.method===m?' selected':''}>${m}</option>`).join('')}</select></div>
       <div class="f"><label>Người thu tiền</label><select name="staffId">
         <option value="">— chưa ghi —</option>
-        ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${r.staffId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}"${r.staffId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
       <div class="f full"><label>Lý do sửa</label>
         <input name="lyDoSua" required placeholder="Vd: gõ nhầm số tiền, nhập bù phiếu ngày 14/11"
                value="${h(r.lyDoSua||'')}">
@@ -5028,7 +5032,7 @@ const Dot = {
       <div class="f"><label>Đến ngày (để trống nếu đang làm)</label><input type="date" name="denNgay" value="${h(e.denNgay||'')}"></div>
       <div class="f"><label>Bác sĩ phụ trách</label><select name="doctorId">
         <option value="">— chưa phân —</option>
-        ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${e.doctorId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}"${e.doctorId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Trạng thái</label><select name="status">
         ${['Đang điều trị','Hoàn tất','Tạm dừng'].map(x=>`<option${e.status===x?' selected':''}>${x}</option>`).join('')}</select></div>
       <div class="f full"><label>Lý do vào viện</label>
@@ -5915,10 +5919,10 @@ Object.assign(HoSo, {
     <div class="f"><label>Tính chất</label><select name="tinhChat">
       ${GY.tinhChat.map(x=>`<option${(d.tinhChat||'Chương trình/Phiên')===x?' selected':''}>${x}</option>`).join('')}</select></div>
     <div class="f"><label>Bác sĩ thực hiện</label><select name="bsId">
-      ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${(d.bsId||(bs&&bs.id))===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+      ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}"${(d.bsId||(bs&&bs.id))===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
     <div class="f"><label>Bác sĩ gây mê (nếu có)</label><select name="bsGmId">
       <option value="">— không có —</option>
-      ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${d.bsGmId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+      ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}"${d.bsGmId===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
     <div class="f full"><label>Chẩn đoán</label>
       ${Combo.html('gy_ckdx','chanDoan', icdName(d.chanDoan || ep.chanDoan || r.chanDoan)||'', icdOptions(), 'Gõ tên bệnh hoặc mã ICD')}</div>
     ${this.tickMuc(ep, 'camket')}
@@ -6011,7 +6015,7 @@ Object.assign(HoSo, {
     <div class="f"><label>Ngày lập phiếu</label><input type="date" name="ngay" value="${h(d.ngay||todayISO())}"></div>
     <div class="f"><label>Nơi lập</label><input name="noi" value="${h(d.noi||(db.clinic.addr||CFG('tinh','An Giang')).split(',').pop().trim())}"></div>
     <div class="f"><label>Người thu tiền</label><select name="thuId">
-      ${db.staff.filter(s=>s.active!==false).map(s=>{const me=Att.myStaff();
+      ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>{const me=Att.myStaff();
         return `<option value="${s.id}"${(d.thuId||(me&&me.id))===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`;}).join('')}</select></div>
     ${this.tickMuc(ep, 'phieuthu', t => t.status !== 'Báo giá')}
     <div class="f full"><label>Ghi chú thêm cuối phiếu</label><input name="ghiChu" value="${h(d.ghiChu||'')}" placeholder="Vd: đã giảm 10% cho khách quen"></div>
@@ -6058,10 +6062,10 @@ Object.assign(HoSo, {
     <div class="f"><label>Ngày tư vấn</label><input type="date" name="ngay" value="${h(d.ngay||todayISO())}"></div>
     <div class="f"><label>Giờ</label><input type="time" name="gio" value="${h(d.gio||'')}"></div>
     <div class="f"><label>Người tư vấn 1</label><select name="bs1Id">
-      ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${(d.bs1Id||(bs&&bs.id))===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+      ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}"${(d.bs1Id||(bs&&bs.id))===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
     <div class="f"><label>Người tư vấn 2</label><select name="bs2Id">
       <option value="">— không có —</option>
-      ${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}"${d.bs2Id===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
+      ${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}"${d.bs2Id===s.id?' selected':''}>${h(s.name)}</option>`).join('')}</select></div>
     <div class="f full"><label>Chẩn đoán</label>
       ${Combo.html('gy_tvdx','chanDoan', icdName(d.chanDoan || ep.chanDoan || r.chanDoan)||'', icdOptions(), 'Gõ tên bệnh hoặc mã ICD')}</div>
     <div class="f full"><label>Phương pháp điều trị</label>
@@ -7905,7 +7909,7 @@ const Att = {
         <div id="scanMsg" class="note-block" style="margin-top:10px">Đang mở camera…</div>
       </div>
       <div class="f" style="margin-top:12px"><label>Hoặc nhập mã nhân viên bằng tay</label>
-        <select id="scanManual">${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
+        <select id="scanManual">${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
       <div class="form-actions">
         <button type="button" class="btn" onclick="Att.stopScan();App.closeModal()">Đóng</button>
         <button type="button" class="btn primary" onclick="Att.record(document.getElementById('scanManual').value,false)">Chấm công thủ công</button>
@@ -10055,7 +10059,7 @@ const HR = {
   bonusForm(){
     App.modal('Thêm thưởng / phạt', `
     <form class="form-grid" onsubmit="HR.bonusSave(event)">
-      <div class="f full"><label>Nhân viên</label><select name="staffId">${db.staff.filter(s=>s.active!==false).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
+      <div class="f full"><label>Nhân viên</label><select name="staffId">${db.staff.filter(s=>s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Loại</label><select name="kind"><option value="1">Thưởng (+)</option><option value="-1">Phạt (−)</option></select></div>
       <div class="f"><label>Số tiền (₫)</label>${Tien.o('amount', '', 'required')}</div>
       <div class="f full"><label>Lý do</label><input name="reason" required></div>
@@ -10468,7 +10472,7 @@ SCREENS.hr = () => {
 
   if (tab === 'kpi') body = `
     <div class="card mb"><div class="card-h"><h2>KPI doanh thu bác sĩ — tháng ${M.slice(5)}</h2></div><div class="card-b hbars" style="gap:16px">
-      ${db.staff.filter(s=>s.kpiTarget>0 && s.active!==false).map(st => { const rev = HR.revenueOf(st, M); const pct = Math.min(100, Math.round(rev/st.kpiTarget*100));
+      ${db.staff.filter(s=>s.kpiTarget>0 && s.active!==false&&!laDemo(s)).map(st => { const rev = HR.revenueOf(st, M); const pct = Math.min(100, Math.round(rev/st.kpiTarget*100));
         return `<div class="hbar"><div class="hb-top"><b>${h(st.name)}</b><span class="num">${money(rev)} / ${money(st.kpiTarget)} · ${pct}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${pct}%"></div></div></div>`;}).join('')}
     </div></div>
     <div class="card"><div class="card-h"><h2>Thưởng & phạt tháng này</h2><span class="spacer"></span><button class="btn small" onclick="HR.bonusForm()">${IC.plus} Thêm</button></div>
