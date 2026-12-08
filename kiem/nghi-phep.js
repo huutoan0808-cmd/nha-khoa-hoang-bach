@@ -171,5 +171,29 @@ gui('t3@vi-du.test',{staffId:'t3',loai:'Về sớm',tuNgay:'2026-12-09',gio:'15:
 kiem('gio khac trong cung ngay van ghi nhan luon', don()[2].trangThai==='Đã duyệt', don()[2].trangThai);
 kiem('van chi mot thong bao', tb().length===1, tb().length+'');
 
+console.log('\n--- 13. Ve som / vao tre cung tinh vao "it nhat 2 tro thu" (ngay 10 + 14/12) ---');
+nen();
+const N10=ISO(10), N14=ISO(14);
+const gio19=()=>vm.runInContext("db.clinic.caChieuRa='19:00';",ctx); gio19();
+gui('t3@vi-du.test',{staffId:'t3',loai:'Về sớm',tuNgay:N10,gio:'17:00',lyDo:'x'});
+kiem('mot nguoi ve som rieng thi khong vuong', don()[0].trangThai==='Đã duyệt', don()[0].trangThai);
+kiem('ngay chi 1 nguoi ve som: lich KHONG to cam', Nghi.canhBaoNgay(N10, don())==='', Nghi.canhBaoNgay(N10, don()));
+gui('t2@vi-du.test',{staffId:'t2',loai:'Buổi chiều',tuNgay:N10,lyDo:'x'});
+kiem('nghi chieu + nguoi khac ve som 17:00 -> cho duyet', don()[1].trangThai==='Chờ duyệt', don()[1].trangThai);
+kiem('noi ro khung sau 17:00', /sau 17:00 chỉ còn 1 trợ thủ/.test((don()[1].vuong||[]).join(' ')), (don()[1].vuong||[]).join(' '));
+kiem('lich to cam ngay do', /chỉ còn 1 trợ thủ sau 17:00/.test(Nghi.canhBaoNgay(N10, don())), Nghi.canhBaoNgay(N10, don()));
+nen();
+gio19();
+gui('t2@vi-du.test',{staffId:'t2',loai:'Cả ngày',tuNgay:N14,lyDo:'x'});
+gui('t1@vi-du.test',{staffId:'t1',loai:'Về sớm',tuNgay:N14,gio:'17:00',lyDo:'x'});
+kiem('nghi ca ngay + nguoi khac ve som -> nguoi sau cho duyet', don()[0].trangThai==='Đã duyệt' && don()[1].trangThai==='Chờ duyệt',
+     don().map(x=>x.trangThai).join(','));
+nen();
+gio19();
+gui('t2@vi-du.test',{staffId:'t2',loai:'Cả ngày',tuNgay:N14,lyDo:'x'});
+gui('t1@vi-du.test',{staffId:'t1',loai:'Vào trễ',tuNgay:N14,gio:'09:00',lyDo:'x'});
+kiem('vao tre cung tinh', don()[1].trangThai==='Chờ duyệt' && /trước 09:00/.test((don()[1].vuong||[]).join(' ')),
+     (don()[1].vuong||[]).join(' '));
+
 console.log('\n' + bai.filter(Boolean).length + '/' + bai.length + ' dat');
 process.exit(bai.every(Boolean) ? 0 : 1);

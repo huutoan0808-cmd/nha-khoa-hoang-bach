@@ -304,6 +304,10 @@ input[type=checkbox],input[type=radio]{
 .np-ngay{flex:none;width:96px;display:flex;gap:6px;align-items:baseline;font-size:13px}
 .np-ngay span{color:var(--muted);font-size:12px}
 .np-ds{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
+.np-thieu,.np-dong.np-thieu{outline:2px solid #f08c00;outline-offset:-2px;background:#fff4e6}
+.np-thieu-ghi{font-size:10.5px;font-weight:600;color:#c2410c;line-height:1.25}
+.np-dong .np-thieu-ghi{font-size:12px}
+.np-thieu-mau{display:inline-block;border:2px solid #f08c00;border-radius:4px;padding:0 4px;font-size:11px}
 @media (max-width:767px){
   .np-o .np-chip span{display:none}
   .np-o .np-chip{font-size:9.5px;padding:1px 2px}
