@@ -11761,6 +11761,52 @@ const Nghi = {
     return ra;
   },
   nghiCaNgay(x){ return x.loai === 'Cả ngày'; },
+  dsTroThu(){ return (db.staff || []).filter(s => s.active !== false && Perm.rolesOf(s).includes('trothu')); },
+  laTroThu(id){ return this.dsTroThu().some(s => s.id === id); },
+  /* Khoảng vắng mặt (phút trong ngày) của một đơn, theo giờ ca của chính ngày đó */
+  khoangVang(x, ngay){
+    const ca = Att.ca(ngay), dau = ca[0].s, cuoi = ca[1].e, g = x.gio ? hm2m(x.gio) : NaN;
+    if (x.loai === 'Cả ngày') return [dau, cuoi];
+    if (x.loai === 'Buổi sáng') return [ca[0].s, ca[0].e];
+    if (x.loai === 'Buổi chiều') return [ca[1].s, ca[1].e];
+    if (x.loai === 'Về sớm' && !isNaN(g)) return [g, cuoi];
+    if (x.loai === 'Vào trễ' && !isNaN(g)) return [dau, g];
+    return null;
+  },
+  /* Những khung giờ trong ngày mà số trợ thủ còn trong phòng < tối thiểu.
+     ds: các đơn đang tính (đơn đã duyệt, hoặc mọi đơn chưa bị từ chối để hiện lịch).
+     Trả về [{tu, den, cuoiCa, con, vang:[đơn]}], các khung liền nhau cùng người vắng thì gộp. */
+  thieuTroThu(ngay, ds){
+    const tt = this.dsTroThu();
+    if (tt.length < NP_TOI_THIEU_TROTHU) return [];   /* biên chế đã thiếu sẵn: không báo mỗi ngày */
+    const vang = ds.filter(x => x.trangThai !== 'Từ chối' && this.phu(x, ngay) && tt.some(s => s.id === x.staffId))
+      .map(x => ({x, k: this.khoangVang(x, ngay)})).filter(o => o.k && o.k[1] > o.k[0]);
+    if (!vang.length) return [];
+    const ca = Att.ca(ngay).filter(c => c.e > c.s), cuoiCa = Math.max(...ca.map(c => c.e)), dauCa = Math.min(...ca.map(c => c.s));
+    const moc = new Set();
+    ca.forEach(c => { moc.add(c.s); moc.add(c.e); });
+    vang.forEach(o => { moc.add(o.k[0]); moc.add(o.k[1]); });
+    const ms = [...moc].sort((a, b) => a - b), ra = [];
+    let lien = false;   /* khung trước (bỏ qua nghỉ trưa) cũng thiếu người → gộp được */
+    for (let i = 0; i < ms.length - 1; i++) {
+      const a = ms[i], b = ms[i + 1];
+      if (!ca.some(c => a >= c.s && b <= c.e)) continue;     /* nghỉ trưa / ngoài giờ */
+      const o = vang.filter(o => o.k[0] <= a && o.k[1] >= b);
+      const nguoi = new Set(o.map(z => z.x.staffId));
+      const con = tt.length - nguoi.size;
+      if (con >= NP_TOI_THIEU_TROTHU) { lien = false; continue; }
+      const khoa = [...nguoi].sort().join(','), truoc = ra[ra.length - 1];
+      if (lien && truoc && truoc.khoa === khoa) { truoc.den = b; continue; }
+      lien = true;
+      ra.push({tu: a, den: b, dauCa, cuoiCa, con, khoa, vang: o.map(z => z.x)});
+    }
+    return ra;
+  },
+  moTaKhung(k){
+    if (k.tu <= k.dauCa && k.den >= k.cuoiCa) return 'cả ngày';
+    if (k.tu <= k.dauCa) return 'trước ' + m2hm(k.den);
+    return k.den >= k.cuoiCa ? 'sau ' + m2hm(k.tu) : 'từ ' + m2hm(k.tu) + ' đến ' + m2hm(k.den);
+  },
 
   /* ---------- Soát điều kiện ----------
      Trả về danh sách vướng mắc bằng lời người đọc hiểu, không phải mã lỗi. */
@@ -11778,18 +11824,16 @@ const Nghi = {
       });
     }
 
-    /* 2. Trong phòng phải còn ít nhất 2 trợ thủ */
-    const tt = (db.staff || []).filter(s => s.active !== false && Perm.rolesOf(s).includes('trothu'));
-    const laTroThu = tt.some(s => s.id === don.staffId);
-    if (laTroThu && (this.nghiCaNgay(don) || don.loai === 'Buổi sáng' || don.loai === 'Buổi chiều')) {
+    /* 2. Trong phòng phải còn ít nhất 2 trợ thủ — tính theo TỪNG KHUNG GIỜ, gồm cả
+       về sớm / vào trễ. Trước đây chỉ đếm nghỉ cả buổi, nên một người nghỉ chiều + một
+       người về sớm 17:00 lọt qua dù từ 17:00 chỉ còn một trợ thủ (ngày 10 và 14/12/2026). */
+    if (this.laTroThu(don.staffId)) {
       this.ngayCua(don).forEach(ngay => {
-        const nghiRoi = cu.filter(x => this.phu(x, ngay) && tt.some(s => s.id === x.staffId)
-          && (this.nghiCaNgay(x) || x.loai === don.loai)).map(x => x.staffId);
-        const conLai = tt.length - new Set(nghiRoi.concat([don.staffId])).size;
-        if (conLai < NP_TOI_THIEU_TROTHU)
-          v.push('Ngày ' + fmtD(ngay) + ' chỉ còn ' + conLai + ' trợ thủ trong phòng'
-                 + (nghiRoi.length ? ' (' + nghiRoi.map(i => this.ten(i)).join(', ') + ' đã nghỉ)' : '')
-                 + ' — quy định phải còn ít nhất ' + NP_TOI_THIEU_TROTHU + '.');
+        const ds = cu.filter(x => this.phu(x, ngay)).concat([don]);
+        this.thieuTroThu(ngay, ds).filter(k => k.vang.some(x => x.staffId === don.staffId))
+          .forEach(k => v.push('Ngày ' + fmtD(ngay) + ' ' + this.moTaKhung(k) + ' chỉ còn ' + k.con
+            + ' trợ thủ trong phòng (' + k.vang.map(x => this.tenNgan(x.staffId) + ' ' + this.nhanNgan(x)).join(', ')
+            + ') — quy định phải còn ít nhất ' + NP_TOI_THIEU_TROTHU + '.'));
       });
     }
     /* 3. Hạn mức lượt về sớm mỗi tuần của từng người.
@@ -11970,6 +12014,11 @@ const Nghi = {
       onclick="event.stopPropagation();Nghi.xem('${x.id}')">${h(dai ? this.ten(x.staffId) : this.tenNgan(x.staffId))}
       <span>${h(this.nhanNgan(x))}</span></button>`;
   },
+  /* Ghi chú ngắn cho ô lịch khi ngày đó thiếu trợ thủ, vd "chỉ còn 1 trợ thủ sau 17:00" */
+  canhBaoNgay(ngay, ds){
+    const k = this.thieuTroThu(ngay, ds);
+    return k.map(z => 'chỉ còn ' + z.con + ' trợ thủ ' + this.moTaKhung(z)).join('; ');
+  },
   lichKieu(k){ App.state.npView = k; App.render(); },
   lichNgay(d){ App.state.npView = 'ngay'; App.state.npDate = d; App.render(); },
   lichHomNay(){ App.state.npDate = todayISO(); App.render(); },
@@ -12017,25 +12066,28 @@ const Nghi = {
       than = `<div class="thang-lich np-lich">
         ${['T2','T3','T4','T5','T6','T7','CN'].map(t => `<div class="thang-dau">${t}</div>`).join('')}
         ${'<div class="thang-o trong"></div>'.repeat(lui)}
-        ${ngays.map(d => { const l = this.lichDs(d);
-          return `<div class="thang-o np-o${d === T ? ' hom-nay' : ''}" onclick="Nghi.lichNgay('${d}')">
+        ${ngays.map(d => { const l = this.lichDs(d), cb = this.canhBaoNgay(d, l);
+          return `<div class="thang-o np-o${d === T ? ' hom-nay' : ''}${cb ? ' np-thieu' : ''}"${cb ? ` title="${h(cb)}"` : ''} onclick="Nghi.lichNgay('${d}')">
             <span class="thang-so num">${+d.slice(8)}</span>
+            ${cb ? `<span class="np-thieu-ghi">${h(cb)}</span>` : ''}
             ${l.slice(0, 3).map(x => this.chip(x)).join('')}
             ${l.length > 3 ? `<span class="thang-dem">+${l.length - 3}</span>` : ''}</div>`; }).join('')}
       </div>`;
     } else if (k === 'tuan') {
-      than = `<div class="np-tuan">${Cal.cacNgay(kh.tu, kh.den).map(d => { const l = this.lichDs(d);
+      than = `<div class="np-tuan">${Cal.cacNgay(kh.tu, kh.den).map(d => { const l = this.lichDs(d), cb = this.canhBaoNgay(d, l);
         const t = new Date(d + 'T00:00').getDay();
-        return `<div class="np-dong${d === T ? ' hom-nay' : ''}" onclick="Nghi.lichNgay('${d}')">
+        return `<div class="np-dong${d === T ? ' hom-nay' : ''}${cb ? ' np-thieu' : ''}" onclick="Nghi.lichNgay('${d}')">
           <div class="np-ngay"><b>${t === 0 ? 'CN' : 'T' + (t + 1)}</b><span class="num">${fmtD(d).slice(0, 5)}</span></div>
-          <div class="np-ds">${l.length ? l.map(x => this.chip(x, true)).join('') : '<span class="sub-line">đủ người</span>'}</div>
+          <div class="np-ds">${l.length ? l.map(x => this.chip(x, true)).join('') : '<span class="sub-line">đủ người</span>'}
+            ${cb ? `<span class="np-thieu-ghi">⚠ ${h(cb)}</span>` : ''}</div>
         </div>`; }).join('')}</div>`;
     } else {
-      const l = this.lichDs(D);
-      than = l.length ? `<div class="np-tuan">${l.map(x => `<div class="np-dong" onclick="Nghi.xem('${x.id}')">
+      const l = this.lichDs(D), cb = this.canhBaoNgay(D, l);
+      than = (cb ? `<div class="note-block np-thieu mb"><b>⚠ Thiếu trợ thủ:</b> ${h(cb)} — quy định phải còn ít nhất ${NP_TOI_THIEU_TROTHU}.</div>` : '')
+        + (l.length ? `<div class="np-tuan">${l.map(x => `<div class="np-dong" onclick="Nghi.xem('${x.id}')">
           <div class="np-ngay"><b>${h(this.ten(x.staffId))}</b></div>
           <div class="np-ds">${this.chip(x)}${x.lyDo ? `<span class="sub-line">${h(x.lyDo)}</span>` : ''}</div></div>`).join('')}</div>`
-        : `<div class="note-block">Ngày ${fmtD(D)} không ai nghỉ, về sớm hay vào trễ.</div>`;
+        : `<div class="note-block">Ngày ${fmtD(D)} không ai nghỉ, về sớm hay vào trễ.</div>`);
     }
     return `<div class="card mb"><div class="card-h"><h2>Lịch nghỉ nhân viên</h2>
         ${cho ? `<span class="pill warn" style="cursor:pointer" onclick="App.state.hrTab='nghiphep';App.go('hr')">${cho} đơn chờ duyệt</span>` : ''}
@@ -12053,7 +12105,8 @@ const Nghi = {
         ${than}
         <div class="sub-line" style="margin-top:8px"><span class="np-chip nghi">đỏ</span> nghỉ (cả ngày / buổi) ·
           <span class="np-chip ok">xanh</span> về sớm / vào trễ đã duyệt ·
-          <span class="np-chip warn">vàng</span> chờ duyệt · bấm vào tên để xem / sửa / duyệt, bấm vào ngày để xem chi tiết ngày đó.</div>
+          <span class="np-chip warn">vàng</span> chờ duyệt ·
+          <span class="np-thieu-mau">viền cam</span> ngày thiếu trợ thủ (dưới ${NP_TOI_THIEU_TROTHU} người ở một khung giờ) · bấm vào tên để xem / sửa / duyệt, bấm vào ngày để xem chi tiết ngày đó.</div>
       </div></div>`;
   },
 };
