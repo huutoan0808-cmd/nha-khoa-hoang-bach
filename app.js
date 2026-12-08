@@ -5612,18 +5612,20 @@ const HoSo = {
   khoiKeHoach(c, ep, daLuu){
     const cau = this.tachCau(daLuu);
     /* Dịch vụ đã gắn vào đợt và dịch vụ đã vạch trên sơ đồ kế hoạch — gợi ý sẵn */
-    const tuDot = Dot.mucCua(ep).map(t => t.name + (t.tooth ? ' — R' + t.tooth : ''));
+    /* Bỏ dòng công nợ (điều chỉnh / chuyển sổ cũ) — không phải dịch vụ điều trị */
+    const tuDot = Dot.mucCua(ep).filter(t => !/công nợ/i.test(t.name || ''))
+      .map(t => t.name + (t.tooth ? ' — R' + String(t.tooth).replace(/^R/i, '') : ''));
     const tuSoDo = Object.keys(c.teethKH || {}).map(Number).filter(n => !isNaN(n))
       .sort((a,b)=>a-b).flatMap(n => Cust.dvRang(c, n).map(x => x.ten + ' — R' + n));
     const mau = GY.khCho(this.lyDoDang(c, ep));
     const goiY = tuDot.concat(tuSoDo).concat(mau);
-    /* Danh sách sổ ra = gợi ý theo đợt/sơ đồ/lý do + toàn bộ tên dịch vụ trong bảng giá
-       (chỉ tên, không giá). Chưa lưu lần nào thì điền sẵn các gợi ý như trước. */
+    /* Danh sách sổ ra = gợi ý theo đợt/sơ đồ/lý do (đứng đầu) + toàn bộ tên dịch vụ trong
+       bảng giá (chỉ tên, không giá). Ô để trống như các mục trên — bấm vào thì sổ menu ra chọn;
+       không điền sẵn cả loạt nữa (cũ: ô dài cả chục dòng, trông như danh sách chứ không như menu). */
     const daCo = new Set();
     const ds = goiY.concat(Svc.goiY().map(x => x[0])).filter(x => {
       const k = Combo.norm(x || ''); if (!k || daCo.has(k)) return false; daCo.add(k); return true; });
-    return `<div class="f full"><label>V. Kế hoạch điều trị</label>${this.menuChon('keHoach', ds,
-      cau.length ? cau : [...new Set(goiY)], {
+    return `<div class="f full"><label>V. Kế hoạch điều trị</label>${this.menuChon('keHoach', ds, cau, {
         goiY: 'Bấm vào đây để chọn dịch vụ — chọn được nhiều dòng, ghi thêm thứ tự làm, hẹn tái khám… thẳng vào ô này',
         tim: 'Gõ tên dịch vụ: trám, nhổ, implant, cạo vôi…' })}
       <div class="combo-hint">Danh sách lấy từ bảng giá phòng khám — chỉ tên dịch vụ, không kèm giá.</div></div>`;
@@ -5698,9 +5700,9 @@ Object.assign(HoSo, {
       ['2. Ngày sinh', c.dob ? fmtD(c.dob) + (this.tuoi(c) ? ' · ' + this.tuoi(c) + ' tuổi' : '') : ''],
       ['3. Giới tính', c.gender],
       ['4. Điện thoại', c.phone],
-      ['5. Nghề nghiệp', r.job || c.job],
-      ['6. Dân tộc', r.danToc || c.danToc],
-      ['7. Quốc tịch', r.quocTich || 'Việt Nam'],
+      ['5. Nghề nghiệp', c.job || r.job],
+      ['6. Dân tộc', c.ethnic || r.danToc],
+      ['7. Quốc tịch', c.nation || r.quocTich || 'Việt Nam'],
       ['8. Địa chỉ', fullAddr(c)],
       ['9. Đối tượng', c.doiTuong],
       ['10. Số thẻ BHYT', c.bhyt],
@@ -5730,9 +5732,6 @@ Object.assign(HoSo, {
       'Mặc định tick <b>Không</b>. Tick một dị nguyên hoặc gõ vào ô Ghi rõ thì <b>Không</b> tự bỏ.')}
     ${this.tickKhong('tkTSBT','tienSuBanThan', GY.tienSu, g('tienSuBanThan', r.tienSuBanThan), 'Tiền sử bản thân')}
     ${this.tickKhong('tkTSGD','tienSuGiaDinh', GY.tienSu, g('tienSuGiaDinh', r.tienSuGiaDinh), 'Tiền sử gia đình')}
-    ${this.oGY('nghe','job', g('job', c.job), GY.ngheNghiep, 'Nghề nghiệp')}
-    ${this.oGY('dt','danToc', g('danToc', c.danToc || 'Kinh'), GY.danToc, 'Dân tộc')}
-    <div class="f"><label>Quốc tịch</label><input name="quocTich" value="${h(g('quocTich', c.quocTich || 'Việt Nam'))}"></div>
     <div class="f"><label>Mạch (lần/phút)</label><input name="mach" value="${h(g('mach'))}" placeholder="Vd: 78"></div>
     <div class="f"><label>Nhiệt độ (°C)</label><input name="nhietDo" value="${h(g('nhietDo'))}" placeholder="Vd: 37"></div>
     <div class="f"><label>Huyết áp (mmHg)</label><input name="huyetAp" value="${h(g('huyetAp'))}" placeholder="Vd: 120/80"></div>
@@ -5840,8 +5839,8 @@ Object.assign(HoSo, {
     <div class="ba-r">${f('2. Ngày sinh:', c.dob ? fmtD(c.dob) : '', 'flex:0 0 42%')}
       <span class="ba-f" style="flex:0 0 20%"><span class="ba-n">Tuổi:</span><span class="ba-o">${h(tuoi.padStart(2, ' ').slice(-3, -2) || '')}</span><span class="ba-o">${h(tuoi.slice(-2, -1))}</span><span class="ba-o">${h(tuoi.slice(-1))}</span></span>
       <span>3. Giới tính: ${tick(c.gender === 'Nam', 'Nam')} &nbsp; ${tick(c.gender === 'Nữ', 'Nữ')}</span></div>
-    <div class="ba-r">${f('4. Điện thoại:', c.phone, 'flex:0 0 48%')}${f('5. Nghề nghiệp:', g('job', c.job))}</div>
-    <div class="ba-r">${f('6. Dân tộc:', g('danToc', c.danToc), 'flex:0 0 48%')}${f('7. Quốc tịch:', g('quocTich', c.quocTich || 'Việt Nam'))}</div>
+    <div class="ba-r">${f('4. Điện thoại:', c.phone, 'flex:0 0 48%')}${f('5. Nghề nghiệp:', c.job || g('job'))}</div>
+    <div class="ba-r">${f('6. Dân tộc:', c.ethnic || g('danToc'), 'flex:0 0 48%')}${f('7. Quốc tịch:', c.nation || g('quocTich') || 'Việt Nam')}</div>
     <div class="ba-r">${f('8. Địa chỉ: Số nhà, thôn, phố:', c.street || c.addr, 'flex:0 0 58%')}${f('Xã, phường:', c.ward)}</div>
     <div class="ba-r">${f('Huyện (Q, Tx):', c.district || '', 'flex:0 0 48%')}${f('Tỉnh, thành phố:', c.province)}</div>
     <div class="ba-r"><span>9. Đối tượng: &nbsp; ${tick(dt === 'BHYT', 'BHYT')} &nbsp; ${tick(dt === 'Thu phí' || dt === 'Dịch vụ', 'Thu phí')} &nbsp; ${tick(dt === 'Miễn', 'Miễn')} &nbsp; ${tick(dt === 'Khác', 'Khác')}</span></div>
