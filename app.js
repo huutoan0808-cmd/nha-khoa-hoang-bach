@@ -5781,12 +5781,31 @@ Object.assign(HoSo, {
         <button type="button" class="link-btn" onclick="Cust.form('${c.id}')">Sửa hồ sơ khách</button></div></div>`;
   },
 
+  /* Các dịch vụ khách đã làm — chỉ để bác sĩ nhìn khi điền, nằm ở form f_ba18
+     nên không bao giờ lên bản in (bản in là p_ba18). Không tính dòng "Báo giá". */
+  khoiDVDaLam(c, ep){
+    const ds = (db.treatments || []).filter(t => t.customerId === c.id && t.status !== 'Báo giá')
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const dong = ds.map(t => `<tr${ep && t.episodeId === ep.id ? ' style="background:var(--accent-soft,rgba(14,126,107,.08))"' : ''}>
+        <td class="num">${t.date ? fmtD(t.date) : '—'}</td>
+        <td><b>${h(t.name || 'Dịch vụ')}</b>${t.group ? `<br><span class="sub-line">${h(t.group)}</span>` : ''}</td>
+        <td class="num">${h(t.tooth || '—')}</td>
+        <td><span class="pill ${trangThaiMau(t.status)}">${h(t.status || '')}</span></td></tr>`).join('');
+    return `<div class="f full"><label>Dịch vụ khách đã làm
+        <span class="sub-line">chỉ để xem · không in vào bệnh án${ds.length ? ' · ' + ds.length + ' dịch vụ' : ''}${ep ? ' · dòng tô màu thuộc đợt này' : ''}</span></label>
+      ${ds.length ? `<div class="tbl-wrap" style="max-height:240px;overflow:auto"><table class="tbl">
+        <thead><tr><th>Ngày</th><th>Dịch vụ</th><th>Răng</th><th>Trạng thái</th></tr></thead>
+        <tbody>${dong}</tbody></table></div>`
+        : '<div class="note-block">Khách này chưa có dịch vụ nào (không tính báo giá).</div>'}</div>`;
+  },
+
   f_ba18(c, ep){
     const d = c.record || {}, r = d;
     const g = (k, fb) => d[k] != null ? d[k] : (fb || '');
     const dv = this.dvDang(c, ep, g('keHoach', ep.keHoach || r.keHoach));
     return `
     ${this.khoiA(c)}
+    ${this.khoiDVDaLam(c, ep)}
     ${this.lyDoMenu(GY.lyDoMN(dv), g('lyDo', ep.lyDo || r.lyDo), 'I. Lý do vào viện, vấn đề sức khỏe')}
     ${this.tickDong('tkQT','quaTrinh', GY.qtCho(g('lyDo', ep.lyDo || r.lyDo), dv), g('quaTrinh', r.quaTrinh),
       'II.1. Quá trình bệnh lý và diễn biến lâm sàng', 'Danh sách này <b>đổi theo lý do vào viện</b> đã tick ở trên.')}
