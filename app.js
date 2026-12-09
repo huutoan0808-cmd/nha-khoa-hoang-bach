@@ -2342,15 +2342,19 @@ const Cust = {
       return;
     }
     const dv = (db.services || []).find(x => Combo.norm(x.name || '') === Combo.norm(ten));
-    const donGia = gia.donGia || (dv ? (dv.price || 0) : 0);
+    /* Bảo hành: làm lại không tính phí — đơn giá, giảm giá, thành tiền đều về 0 để công
+       nợ, phiếu thu, doanh thu, liên thông chỗ nào tính lại cũng ra 0. */
+    const bh = ('baoHanh' in gia) ? !!gia.baoHanh : !!(cu && cu.baoHanh);
+    const donGia = bh ? 0 : (gia.donGia || (dv ? (dv.price || 0) : 0));
     const sl = Math.max(1, gia.sl || 1);
-    const giamPct = Math.min(100, Math.max(0, gia.giamPct || 0));
-    const giamTien = gia.giamTien || 0;
+    const giamPct = bh ? 0 : Math.min(100, Math.max(0, gia.giamPct || 0));
+    const giamTien = bh ? 0 : (gia.giamTien || 0);
     const o = Object.assign({}, khoa, {
       name: dv ? dv.name : ten, group: dv ? dv.group : 'Khác', serviceId: dv ? dv.id : '',
       tooth: gia.tooth || '', donGia, sl, giamPct, giamTien,
       price: Treat.thanhTien(donGia, sl, giamPct, giamTien),
       status: gia.status || 'Báo giá'});
+    if ('baoHanh' in gia) o.baoHanh = bh ? 1 : 0;
     if (cu) Object.assign(cu, o, {_up: Date.now()});
     else {
       const ep = Dot.dangChon(c);
@@ -3847,6 +3851,7 @@ const Treat = {
       <div class="f full"><label>Dịch vụ</label>
         ${Combo.html('cbKHDv', 'dichVu', '', Inv.themTon(Svc.goiY(1)).concat(Inv.goiYBan()), 'Gõ tên dịch vụ hoặc hàng bán, vd: cao voi, vide',
           v => Treat.khChonDV(v), 'Chọn dịch vụ là tự điền giá. Hàng bán lẻ cũng gõ ở đây — chọn xong phần mềm trừ kho luôn.')}</div>
+      ${Treat.oBaoHanh(false, 'Treat.khTinhTien()')}
       <div class="f"><label>Đơn giá / răng (₫)</label>
         ${Tien.o('donGia', '', 'oninput="Treat.khTinhTien()"')}</div>
       <div class="f"><label>Số lượng</label>
@@ -3890,7 +3895,25 @@ const Treat = {
     const f = document.querySelector('#modalBody form'); if (!f) return;
     const g = k => (f.querySelector('[name="' + k + '"]') || {}).value;
     const o = document.getElementById('khTien');
-    if (o) o.textContent = money(this.thanhTien(num(g('donGia')), +g('sl') || 1, +g('giamPct') || 0, num(g('giamTien'))));
+    if (o) o.textContent = this.dangBaoHanh(f) ? '0 ₫ (bảo hành, không tính phí)'
+      : money(this.thanhTien(num(g('donGia')), +g('sl') || 1, +g('giamPct') || 0, num(g('giamTien'))));
+  },
+  /* Ô tick "Bảo hành" dùng chung cho hộp Thêm dịch vụ và hộp Sửa dịch vụ */
+  oBaoHanh(dang, tinh){
+    return `<div class="f full"><label class="check-row" style="display:flex;gap:8px;align-items:center;cursor:pointer">
+        <input type="checkbox" name="baoHanh" value="1"${dang ? ' checked' : ''}
+          onchange="Treat.doiBaoHanh(this);${tinh}" style="width:auto">
+        <b>Bảo hành</b> <span class="sub-line">— làm lại theo bảo hành, không tính phí (thành tiền 0 ₫)</span></label></div>`;
+  },
+  dangBaoHanh(f){ const o = f && f.querySelector('[name="baoHanh"]'); return !!(o && o.checked); },
+  /* Tick bảo hành thì khoá mấy ô tiền lại cho khỏi gõ nhầm; bỏ tick thì mở ra */
+  doiBaoHanh(cb){
+    const f = cb.form; if (!f) return;
+    ['donGia', 'giamPct', 'giamTien'].forEach(k => {
+      const o = f.querySelector('[name="' + k + '"]'); if (!o) return;
+      o.disabled = cb.checked;
+      o.style.opacity = cb.checked ? '.5' : '';
+    });
   },
   khThemSave(ev){
     ev.preventDefault();
@@ -3910,7 +3933,7 @@ const Treat = {
       if (thieu) { App.toast('Kho chỉ còn ' + (slBan - thieu) + ' ' + (hb.unit||'') + ' ' + hb.name + ' — không bán được ' + slBan); return; }
     }
     const gia = {donGia: num(d.donGia), sl: +d.sl || 1, giamPct: +d.giamPct || 0,
-                 giamTien: num(d.giamTien), status: d.tinhTrangDT || 'Báo giá'};
+                 giamTien: num(d.giamTien), status: d.tinhTrangDT || 'Báo giá', baoHanh: d.baoHanh === '1'};
     if (ds.length) {
       /* Gắn vào răng thì lấy sẵn tình trạng bên sơ đồ khám làm nền, giống khi bấm vào
          răng. Chẩn đoán ghi bên trang Khám nên ở đây giữ nguyên, không đụng tới. */
@@ -4135,10 +4158,11 @@ const Treat = {
       <div class="f full"><label>Răng / vị trí</label>
         ${Tooth.chonSoHTML('tooth', {giaTri: t.tooth || '', khach: App.state.treatCust, onchon: 'Treat.tinhLai()'})}
         <div class="combo-hint">Ghi nhiều răng thì <b>số lượng tự đếm theo số răng</b>. Ghi kiểu "2 hàm" thì số lượng để 1.</div></div>
-      <div class="f"><label>Đơn giá / răng (₫)</label>${Tien.o('donGia', t.donGia != null ? t.donGia : t.price, 'required oninput="Treat.tinhLai()"')}</div>
+      ${Treat.oBaoHanh(!!t.baoHanh, 'Treat.tinhLai()')}
+      <div class="f"><label>Đơn giá / răng (₫)</label>${Tien.o('donGia', t.donGia != null ? t.donGia : t.price, 'required oninput="Treat.tinhLai()"' + (t.baoHanh ? ' disabled style="opacity:.5"' : ''))}</div>
       <div class="f"><label>Số lượng</label><input type="number" name="sl" min="1" step="1" value="${t.sl||1}" oninput="Treat.tinhLai()"></div>
-      <div class="f"><label>Giảm giá (%)</label><input type="number" name="giamPct" min="0" max="100" step="0.5" value="${t.giamPct||''}" placeholder="0" oninput="Treat.tinhLai()"></div>
-      <div class="f"><label>Giảm thêm (₫)</label>${Tien.o('giamTien', t.giamTien, 'oninput="Treat.tinhLai()"')}</div>
+      <div class="f"><label>Giảm giá (%)</label><input type="number" name="giamPct" min="0" max="100" step="0.5" value="${t.giamPct||''}" placeholder="0" oninput="Treat.tinhLai()"${t.baoHanh ? ' disabled style="opacity:.5"' : ''}></div>
+      <div class="f"><label>Giảm thêm (₫)</label>${Tien.o('giamTien', t.giamTien, 'oninput="Treat.tinhLai()"' + (t.baoHanh ? ' disabled style="opacity:.5"' : ''))}</div>
       <div class="f full"><div class="note-block" id="thanhTien"></div></div>
       <div class="f"><label>Trạng thái</label><select name="status">${TREAT_STATUS.map(s=>`<option${t.status===s?' selected':''}>${s}</option>`).join('')}</select></div>
       <div class="form-actions full">
@@ -4186,6 +4210,7 @@ const Treat = {
     const pct = +g('giamPct') || 0, tien = num(g('giamTien'));
     const goc = donGia * sl, tt = this.thanhTien(donGia, sl, pct, tien);
     const o = document.getElementById('thanhTien');
+    if (o && this.dangBaoHanh(f)) { o.innerHTML = 'Thành tiền: <b style="font-size:15px">0 ₫</b> <span class="sub-line">(bảo hành, không tính phí)</span>'; return; }
     if (o) o.innerHTML = `Thành tiền: <b style="font-size:15px">${money(tt)}</b>`
       + (goc !== tt ? ` <span class="sub-line">(${money(donGia)} × ${sl} = ${money(goc)}, giảm ${money(goc - tt)})</span>`
                     : (sl > 1 ? ` <span class="sub-line">(${money(donGia)} × ${sl} răng)</span>` : ''));
@@ -4201,6 +4226,9 @@ const Treat = {
     d.sl = Math.max(1, +d.sl || this.demRang(d.tooth) || 1);
     d.giamPct = Math.min(100, Math.max(0, +d.giamPct || 0));
     d.giamTien = num(d.giamTien);
+    /* Bảo hành: không tính phí, mọi ô tiền về 0 (ô bị khoá nên không có trong FormData) */
+    d.baoHanh = d.baoHanh === '1' ? 1 : 0;
+    if (d.baoHanh) { d.donGia = 0; d.giamPct = 0; d.giamTien = 0; }
     /* price là THÀNH TIỀN — mọi chỗ khác (công nợ, hoa hồng, phiếu thu) đều đọc ô này */
     d.price = this.thanhTien(d.donGia, d.sl, d.giamPct, d.giamTien);
     d.name = d.name || 'Dịch vụ'; d.group = s ? s.group : (d.group || 'Khác');
@@ -4489,7 +4517,7 @@ SCREENS.treatment = () => {
     const phu = staffById(t.assistantId);
     const q = QT.cua(t), xong = (t.cd||[]).length;
     const kq = CDHA.cua(t);
-    return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b><br><span class="sub-line">${h(t.group)}</span>${kq ? CDHA.dong(kq) : ''}</td>
+    return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b>${t.baoHanh ? ' <span class="pill" style="background:#fdecc8;color:#8a5a00">Bảo hành</span>' : ''}<br><span class="sub-line">${h(t.group)}</span>${kq ? CDHA.dong(kq) : ''}</td>
     <td class="num">${h(t.tooth||'—')}</td>
     <td>${(() => {
       /* Ai làm thì lấy từ công đoạn đã ghi — form hạng mục không còn hỏi bác sĩ nữa.
