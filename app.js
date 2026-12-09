@@ -3199,7 +3199,11 @@ const Cust = {
       return '<span class="sub-line">Dịch vụ này chưa gắn quy trình công đoạn nào — đặt trong Cài đặt → Quy trình.</span>';
     const cua = new Set(this.maBuoc((v && v.congDoan) || []));
     const rang = ds.map(t => t.tooth ? 'R' + t.tooth : t.name).join(', ');
-    return `<div class="check-row">${q.buoc.map(b => {
+    const du = q.buoc.every(b => cua.has(b.b));
+    return `<div class="check-row" style="margin-bottom:4px"><label style="font-weight:600">
+        <input type="checkbox" id="cdTatCa"${du ? ' checked' : ''} onchange="Cust.cdChonTatCa(this.checked)">
+        Chọn tất cả</label></div>
+      <div class="check-row" onchange="Cust.cdDongBoTatCa()">${q.buoc.map(b => {
       /* Răng nào đã làm bước này rồi thì nói rõ mấy trên mấy — ba răng mà mới làm hai
          thì tick vào là làm nốt răng còn lại, không phải ghi đè. */
       const daLam = ds.filter(t => (t.cd || []).some(x => x.b === b.b));
@@ -3210,6 +3214,19 @@ const Cust = {
     }).join('')}</div>
     <div class="combo-hint">Tick một lần là ghi cho <b>cả ${ds.length} răng</b>: ${h(rang)}.
       Tiền công cộng dồn theo từng răng.</div>`;
+  },
+  /* Ô "Chọn tất cả" công đoạn: tick một cái là đủ mọi bước, bỏ tick là bỏ hết */
+  cdChonTatCa(dang){
+    const f = document.querySelector('#modalBody form'); if (!f) return;
+    f.querySelectorAll('[name="congDoan"]').forEach(x => { x.checked = dang; });
+    this.tinhTrangThaiDV();
+  },
+  cdDongBoTatCa(){
+    const f = document.querySelector('#modalBody form'); if (!f) return;
+    const o = f.querySelector('#cdTatCa'); if (!o) return;
+    const ds = [...f.querySelectorAll('[name="congDoan"]')], co = ds.filter(x => x.checked).length;
+    o.checked = !!ds.length && co === ds.length;
+    o.indeterminate = co > 0 && co < ds.length;
   },
   /* Bỏ phần mã dịch vụ nếu có. Bản v178 từng lưu "mãDịchVụ|mãBước"; nay mọi dịch vụ
      chọn chung đều cùng quy trình nên chỉ cần mã bước. */
