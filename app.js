@@ -3404,6 +3404,8 @@ const Cust = {
 
   del(id){
     const c = custById(id);
+    if (typeof HD !== 'undefined' && db.receipts.some(r => r.customerId === id && HD.khoa(r))) {
+      App.toast('Khách này có phiếu thu đã xuất hoá đơn điện tử — không xoá hồ sơ được'); return; }
     if (!confirm('Xóa hồ sơ khách hàng "' + c.name + '"? Toàn bộ điều trị, phiếu thu, đơn thuốc liên quan sẽ bị xóa. Không thể hoàn tác.')) return;
     db.customers = db.customers.filter(x=>x.id!==id);
     db.treatments = db.treatments.filter(x=>x.customerId!==id);
@@ -4346,14 +4348,15 @@ const Treat = {
     if (!Perm.can('thu')) { App.toast('Bạn không có quyền sửa phiếu thu'); return; }
     const r = db.receipts.find(x => x.id === rid); if (!r) { App.toast('Không tìm thấy phiếu thu'); return; }
     const c = custById(r.customerId);
+    const khoa = (typeof HD !== 'undefined' && HD.khoa(r));
     App.modal('Sửa phiếu thu ' + (r.no || ''), `
     <form class="form-grid" onsubmit="Treat.phieuLuu(event,'${rid}')">
       <div class="note-block full">Phiếu của <b>${h(c ? c.name : '(khách đã xóa)')}</b> ·
         lập ngày <b>${fmtD(r.date)}</b> · số tiền hiện tại <b>${money(r.amount)}</b>.
-        ${r.invoice ? '<br><span class="pill danger">Đã phát hành HĐĐT ' + h(r.invoice.no) + '</span> — sửa phiếu thì hóa đơn đã xuất không còn khớp, phải xử lý hóa đơn theo quy định thuế.' : ''}
+        ${khoa ? '<br><span class="pill danger">Đã xuất HĐĐT ' + h(r.invoice.no) + '</span> — <b>số tiền khoá</b>, không huỷ phiếu được. Sai thì lập hoá đơn điều chỉnh/thay thế trên web SInvoice.' : ''}
         ${r.old ? '<br><span class="pill mutedp">Phiếu nhập từ sổ giấy cũ</span>' : ''}</div>
       <div class="f"><label>Ngày lập phiếu</label><input type="date" name="date" value="${h(r.date||'')}" required></div>
-      <div class="f"><label>Số tiền (₫)</label>${Tien.o('amount', r.amount, 'required')}</div>
+      <div class="f"><label>Số tiền (₫)</label>${khoa ? `<input value="${money(r.amount)}" readonly>` : Tien.o('amount', r.amount, 'required')}</div>
       <div class="f full"><label>Nội dung</label><input name="desc" required value="${h(r.desc||'')}"></div>
       <div class="f"><label>Hình thức</label><select name="method">
         ${PAY_METHODS.map(m=>`<option${r.method===m?' selected':''}>${m}</option>`).join('')}</select></div>
@@ -4371,7 +4374,7 @@ const Treat = {
       <div class="note-block full">Lần sửa này được ghi vào <b>Nhật ký lưu vết</b>: ai sửa, sửa lúc nào,
         trường nào đổi từ giá trị cũ sang giá trị mới. Nhật ký chỉ thêm, không xóa hay sửa được.</div>
       <div class="form-actions full">
-        ${r.huy
+        ${khoa ? '' : r.huy
           ? `<button type="button" class="btn" onclick="Treat.phieuBoHuy('${rid}')">Bỏ đánh dấu hủy</button>`
           : `<button type="button" class="btn danger" onclick="Treat.phieuHuy('${rid}')">Đánh dấu hủy phiếu</button>`}
         <span class="spacer"></span>
@@ -4384,6 +4387,7 @@ const Treat = {
   phieuHuy(rid){
     if (!Perm.can('thu')) { App.toast('Bạn không có quyền hủy phiếu thu'); return; }
     const r = db.receipts.find(x => x.id === rid); if (!r) return;
+    if (typeof HD !== 'undefined' && HD.khoa(r)) { App.toast('Phiếu đã xuất hoá đơn điện tử — không huỷ được, xử lý trên web SInvoice'); return; }
     const f = document.querySelector('#modalBody form');
     const lyDo = ((f && (f.querySelector('[name="lyDoSua"]')||{}).value) || '').trim();
     if (!lyDo) { App.toast('Ghi lý do vào ô "Lý do sửa" trước khi hủy phiếu'); return; }
@@ -4420,7 +4424,8 @@ const Treat = {
     const chuan = x => [x.date, x.amount, x.desc, x.method, x.staffId, !!x.old].join('|');
     const truoc = chuan(r);
     if (d.old) r.old = true; else delete r.old;
-    Object.assign(r, {date: ngay, amount: num(d.amount), desc: d.desc, method: d.method,
+    const khoa = (typeof HD !== 'undefined' && HD.khoa(r));
+    Object.assign(r, {date: ngay, amount: khoa ? r.amount : num(d.amount), desc: d.desc, method: d.method,
       staffId: d.staffId, lyDoSua: (d.lyDoSua || '').trim(),
       suaBoi: (me ? me.name : (Cloud.who ? Cloud.who() : '')) || '', suaLuc: new Date().toISOString(), _up: Date.now()});
     /* Không phải gọi Vet thêm: Vet.quet() chạy ngay trong save(), tự so bản cũ với bản
@@ -4431,11 +4436,8 @@ const Treat = {
     App.closeModal(); App.render();
     App.toast(doi ? 'Đã sửa phiếu thu ✓ — đã ghi vào nhật ký lưu vết' : 'Không có gì thay đổi');
   },
-  invoice(rid){
-    const r = db.receipts.find(x=>x.id===rid);
-    r.invoice = {no:CFG('hdPrefix','1C26THB')+'-'+String(db.seq.receipt+8000).padStart(8,'0'), code:Math.random().toString(16).slice(2,8).toUpperCase(), date:todayISO()};
-    save(); App.render(); App.toast('Đã phát hành HĐĐT qua Viettel SInvoice ✓ (mô phỏng — bản thật cần tài khoản SInvoice)');
-  },
+  /* Xuất hoá đơn điện tử Viettel — xem hoadon.js */
+  invoice(rid){ if (typeof HD !== 'undefined') HD.mo(rid); },
   printReceipt(rid){
     const r = db.receipts.find(x=>x.id===rid); if (!r) { App.toast('Không tìm thấy phiếu thu'); return; }
     const c = custById(r.customerId);
@@ -4459,7 +4461,7 @@ const Treat = {
       <tr><td>Bằng chữ:</td><td><i>${h(docTien(r.amount))}</i></td></tr>
       <tr><td>Hình thức thanh toán:</td><td>${h(r.method)}</td></tr>
       <tr><td>Còn lại sau phiếu này:</td><td><b>${money(conNo)}</b>${conNo?'':' <i>(đã thanh toán đủ)</i>'}</td></tr>
-      ${r.invoice?`<tr><td>Hóa đơn điện tử:</td><td>${h(r.invoice.no)} — mã tra cứu ${h(r.invoice.code)}</td></tr>`:''}
+      ${r.invoice && typeof HD !== 'undefined' && HD.that(r.invoice)?`<tr><td>Hóa đơn điện tử:</td><td>${h(r.invoice.no)} — mã tra cứu ${h(r.invoice.code)}</td></tr>`:''}
       ${r.suaLuc?`<tr><td>Đã sửa:</td><td>${h(r.suaBoi||'')} · ${h((() => {
         /* suaLuc là giờ UTC — in thẳng ra là lệch bảy tiếng so với giờ người ta sửa */
         const d = new Date(r.suaLuc), p = n => String(n).padStart(2,'0');
@@ -4561,9 +4563,7 @@ SCREENS.treatment = () => {
       (r.suaLuc && ptSong(r)) ? `<br><span class="sub-line">✎ ${h(r.suaBoi||'')} sửa ${h(fmtD(r.suaLuc.slice(0,10)))}${
         r.lyDoSua ? ' — ' + h(r.lyDoSua) : ''}</span>` : ''}</td>
     <td class="r num" style="font-weight:600">${money(r.amount)}</td>
-    <td>${r.invoice
-      ? `<span class="pill ok">Đã phát hành</span><br><span class="rx-code num">${h(r.invoice.no)} · tra cứu ${h(r.invoice.code)}</span>`
-      : `<button class="btn small" onclick="Treat.invoice('${r.id}')">Phát hành HĐĐT</button>`}</td>
+    <td>${typeof HD !== 'undefined' ? HD.o(r) : ''}</td>
     <td style="white-space:nowrap">${Perm.can('thu') ? `<button class="btn small" onclick="Treat.phieuSua('${r.id}')">Sửa</button> ` : ''}
       <button class="btn small" onclick="Treat.printReceipt('${r.id}')">${IC.print} In</button></td></tr>`).join('') || '<tr><td colspan="5" class="sub-line">Chưa có phiếu thu.</td></tr>';
 
@@ -11607,6 +11607,15 @@ SCREENS.settings = () => {
         `<button class="btn small" onclick="DT.hopChuaGui()">Xem danh sách</button>`)}
     </div></div>`}
 
+  ${typeof HD === 'undefined' ? '' : `
+  <div class="card mb"><div class="card-h"><h2>Hoá đơn điện tử</h2>
+    <span class="hint">Viettel SInvoice</span></div>
+    <div class="card-b">
+      ${the('Máy chủ hoá đơn', HD.moTa(),
+        `<button class="btn small primary" onclick="HD.hopCaiDat()"${khoa}>Khai</button>${
+          HD.mayChu() ? ` <button class="btn small" onclick="HD.thuKetNoi()">Thử kết nối</button>` : ''}`)}
+    </div></div>`}
+
   <div class="card"><div class="card-h"><h2>Dữ liệu</h2></div>
     <div class="card-b">
       ${the('Đồng bộ đám mây', (() => { const st = Sync.status(); return `<span class="pill ${st.k}">${h(st.t)}</span>`; })(),
@@ -12483,7 +12492,7 @@ SCREENS.reports = () => {
   const recsCo = recs.filter(ptSong), soHuy = recs.length - recsCo.length;
   const tienHuy = recs.filter(r=>!ptSong(r)).reduce((s,r)=>s+r.amount,0);
   const total = recsCo.reduce((s,r)=>s+r.amount,0);
-  const invCount = recsCo.filter(r=>r.invoice).length;
+  const invCount = recsCo.filter(r=>typeof HD !== 'undefined' && HD.that(r.invoice)).length;
   const khNgay = Rep.khachTheoNgay(from, to);
   const khKy = new Set(); khNgay.forEach(([, o]) => o.ds.forEach(x => khKy.add(x.cid)));
   const newCust = khNgay.reduce((s, [, o]) => s + o.moi, 0);
