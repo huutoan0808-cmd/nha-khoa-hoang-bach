@@ -6,7 +6,7 @@ const CACHE = 'nkhb-app-gq-v75';
    phải có với bệnh án điện tử. */
 const ASSETS = ['.', 'index.html', 'cdha.html', 'app.css',
   'qrcode.lib.js', 'qr.js', 'kho.js', 'config.js', 'cloud.js', 'wards.js', 'vatlieu.js',
-  'banggia.js', 'banglab.js', 'vet.js', 'ky.js', 'lienthong.js', 'donthuoc.js',
+  'banggia.js', 'banglab.js', 'vet.js', 'ky.js', 'lienthong.js', 'donthuoc.js', 'hoadon.js',
   'pdf.js', 'saoluu.js', 'khoagio.js', 'mahoa.js', 'sync.js', 'importer.js',
   'danhgia.js', 'luong.js', 'minhchung.js', 'congviec.js', 'app.js',
   'manifest.webmanifest', 'apple-touch-icon.png', 'icon-gq-192.png', 'icon-gq-512.png'];
