@@ -3866,7 +3866,7 @@ const Treat = {
     App.modal('Thêm dịch vụ — ' + c.name, `
     <form class="form-grid" onsubmit="Treat.khThemSave(event)">
       <div class="f full"><label>Chọn răng trên sơ đồ</label>
-        ${Tooth.chonSoHTML('rang', {khach: c.id})}</div>
+        ${Tooth.chonSoHTML('rang', {khach: c.id, onchon: 'Treat.khTinhTien()'})}</div>
       <div class="f full"><label>Dịch vụ</label>
         ${Combo.html('cbKHDv', 'dichVu', '', Inv.themTon(Svc.goiY(1)).concat(Inv.goiYBan()), 'Gõ tên dịch vụ hoặc hàng bán, vd: cao voi, vide',
           v => Treat.khChonDV(v), 'Chọn dịch vụ là tự điền giá. Hàng bán lẻ cũng gõ ở đây — chọn xong phần mềm trừ kho luôn.')}</div>
@@ -3916,13 +3916,57 @@ const Treat = {
     const o = document.getElementById('khTien');
     if (o) o.textContent = this.dangBaoHanh(f) ? '0 ₫ (bảo hành, không tính phí)'
       : money(this.thanhTien(num(g('donGia')), +g('sl') || 1, +g('giamPct') || 0, num(g('giamTien'))));
+    this.veBhGoc(f);
   },
   /* Ô tick "Bảo hành" dùng chung cho hộp Thêm dịch vụ và hộp Sửa dịch vụ */
-  oBaoHanh(dang, tinh){
+  oBaoHanh(dang, tinh, w){
     return `<div class="f full"><label class="check-row" style="display:flex;gap:8px;align-items:center;cursor:pointer">
         <input type="checkbox" name="baoHanh" value="1"${dang ? ' checked' : ''}
           onchange="Treat.doiBaoHanh(this);${tinh}" style="width:auto">
-        <b>Bảo hành</b> <span class="sub-line">— làm lại theo bảo hành, không tính phí (thành tiền 0 ₫)</span></label></div>`;
+        <b>Bảo hành</b> <span class="sub-line">— làm lại theo bảo hành, không tính phí (thành tiền 0 ₫)</span></label>
+        <div id="bhGocInfo" data-chon="${w ? '1' : ''}" data-w="${h(w && w.id || '')}" data-goc="${h(w && w.bhGoc || '')}"></div></div>`;
+  },
+  /* Vùng kế bên ô Bảo hành: lần làm trước trên răng này là ai làm, ngày nào, và tiền công
+     sẽ chuyển ra sao. Hộp Sửa có ô chọn (đổi lần trước hoặc "không nối"); hộp Thêm tự nối. */
+  veBhGoc(f){
+    const o = document.getElementById('bhGocInfo'); if (!o || !f) return;
+    if (!this.dangBaoHanh(f)) { o.innerHTML = ''; return; }
+    const g = k => (f.querySelector('[name="' + k + '"]') || {}).value || '';
+    const sel = f.querySelector('[name="bhGoc"]');
+    const giu = sel ? sel.value : o.dataset.goc;
+    const cu = o.dataset.w ? db.treatments.find(t => t.id === o.dataset.w) : null;
+    const w = Object.assign({}, cu || {}, {
+      customerId: (cu && cu.customerId) || App.state.treatCust || App.state.custSel,
+      tooth: f.querySelector('[name="tooth"]') ? g('tooth') : g('rang'),
+      name: g('name') || g('dichVu') || (cu && cu.name) || '', baoHanh: 1});
+    const tenBS = id => { const s = staffById(id); return s ? s.name : 'chưa ghi BS'; };
+    const nhan = t => `${t.name || 'Dịch vụ'}${t.tooth ? ' R' + t.tooth : ''} — ${QT.bsLam(t).map(tenBS).join(', ') || 'chưa ghi BS'} · ${fmtD(QT.ngayLam(t))}`;
+    const ds = QT.ungVienBaoHanh(w);
+    if (!ds.length) {
+      o.innerHTML = `<div class="note-block" style="margin:6px 0 0;padding:8px 12px">${Tooth.rangCua(w).length
+        ? 'Chưa thấy lần làm trước trên răng này của khách — không chuyển tiền công.'
+        : 'Chọn răng để phần mềm tìm lần làm trước.'}</div>`;
+      if (sel) sel.value = '';
+      return;
+    }
+    const chon = giu === '-' ? null : (ds.find(t => t.id === giu) || ds[0]);
+    const lam = cu ? QT.nguoiBaoHanh(cu) : {s: '', d: ''};
+    let ghiChu = 'Không nối — tiền công lần trước giữ nguyên.';
+    if (chon) {
+      const bs = QT.bsLam(chon);
+      if (lam.s && bs.length && bs.every(x => x === lam.s)) ghiChu = `Cùng bác sĩ (${h(tenBS(lam.s))}) làm bảo hành — không đổi gì.`;
+      else ghiChu = `Nếu bác sĩ <b>khác</b> ${h(bs.map(tenBS).join(', ') || '')} làm bảo hành: tiền công bác sĩ cũ đã hưởng ở lần trước
+        bị <b>trừ</b> và <b>chuyển</b> sang bác sĩ làm bảo hành, tính vào tháng làm bảo hành (xem ở Công đoạn & hoa hồng).
+        Cùng bác sĩ thì không đổi gì.`;
+    }
+    const khoi = `<div class="note-block" style="margin:6px 0 0;padding:8px 12px">
+      Lần làm trước: <b>${chon ? h(nhan(chon)) : '—'}</b><br><span class="sub-line">${ghiChu}</span></div>`;
+    if (o.dataset.chon === '1') {
+      o.innerHTML = `<label style="margin-top:6px">Nối với lần làm trước</label>
+        <select name="bhGoc" onchange="Treat.veBhGoc(this.form)">
+          ${ds.map(t => `<option value="${h(t.id)}"${chon && chon.id === t.id ? ' selected' : ''}>${h(nhan(t))}</option>`).join('')}
+          <option value="-"${!chon ? ' selected' : ''}>Không nối (không chuyển tiền công)</option></select>${khoi}`;
+    } else o.innerHTML = khoi;
   },
   dangBaoHanh(f){ const o = f && f.querySelector('[name="baoHanh"]'); return !!(o && o.checked); },
   /* Tick bảo hành thì khoá mấy ô tiền lại cho khỏi gõ nhầm; bỏ tick thì mở ra */
@@ -4177,7 +4221,7 @@ const Treat = {
       <div class="f full"><label>Răng / vị trí</label>
         ${Tooth.chonSoHTML('tooth', {giaTri: t.tooth || '', khach: App.state.treatCust, onchon: 'Treat.tinhLai()'})}
         <div class="combo-hint">Ghi nhiều răng thì <b>số lượng tự đếm theo số răng</b>. Ghi kiểu "2 hàm" thì số lượng để 1.</div></div>
-      ${Treat.oBaoHanh(!!t.baoHanh, 'Treat.tinhLai()')}
+      ${Treat.oBaoHanh(!!t.baoHanh, 'Treat.tinhLai()', t)}
       <div class="f"><label>Đơn giá / răng (₫)</label>${Tien.o('donGia', t.donGia != null ? t.donGia : t.price, 'required oninput="Treat.tinhLai()"' + (t.baoHanh ? ' disabled style="opacity:.5"' : ''))}</div>
       <div class="f"><label>Số lượng</label><input type="number" name="sl" min="1" step="1" value="${t.sl||1}" oninput="Treat.tinhLai()"></div>
       <div class="f"><label>Giảm giá (%)</label><input type="number" name="giamPct" min="0" max="100" step="0.5" value="${t.giamPct||''}" placeholder="0" oninput="Treat.tinhLai()"${t.baoHanh ? ' disabled style="opacity:.5"' : ''}></div>
@@ -4190,6 +4234,7 @@ const Treat = {
         <span id="moTinh" style="display:none"></span>
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
     </form>`);
+    if (t.baoHanh) setTimeout(() => Treat.veBhGoc(document.querySelector('#modalBody form')), 0);
   },
   onServicePick(v, inp){
     const s = db.services.find(x => x.name === v); if (!s) return;
@@ -4229,6 +4274,7 @@ const Treat = {
     const pct = +g('giamPct') || 0, tien = num(g('giamTien'));
     const goc = donGia * sl, tt = this.thanhTien(donGia, sl, pct, tien);
     const o = document.getElementById('thanhTien');
+    this.veBhGoc(f);
     if (o && this.dangBaoHanh(f)) { o.innerHTML = 'Thành tiền: <b style="font-size:15px">0 ₫</b> <span class="sub-line">(bảo hành, không tính phí)</span>'; return; }
     if (o) o.innerHTML = `Thành tiền: <b style="font-size:15px">${money(tt)}</b>`
       + (goc !== tt ? ` <span class="sub-line">(${money(donGia)} × ${sl} = ${money(goc)}, giảm ${money(goc - tt)})</span>`
@@ -4248,6 +4294,8 @@ const Treat = {
     /* Bảo hành: không tính phí, mọi ô tiền về 0 (ô bị khoá nên không có trong FormData) */
     d.baoHanh = d.baoHanh === '1' ? 1 : 0;
     if (d.baoHanh) { d.donGia = 0; d.giamPct = 0; d.giamTien = 0; }
+    /* bhGoc: lần làm trước được nối (để chuyển tiền công BS); bỏ tick bảo hành thì xoá nối */
+    d.bhGoc = d.baoHanh ? (d.bhGoc || '') : '';
     /* price là THÀNH TIỀN — mọi chỗ khác (công nợ, hoa hồng, phiếu thu) đều đọc ô này */
     d.price = this.thanhTien(d.donGia, d.sl, d.giamPct, d.giamTien);
     d.name = d.name || 'Dịch vụ'; d.group = s ? s.group : (d.group || 'Khác');
@@ -9250,12 +9298,92 @@ const QT = {
         if (q.khongChia) return;
         const buoc = this.buocCua(q, x.b); if (!buoc) return;
         const st = staffById(x.s);
-        ra.push({t, q, buoc, staffId: x.s, date: x.d, tien: this.tienBuoc(t, q, buoc, st)});
+        /* Hạng mục bảo hành tự nó không có tiền công (kể cả bước đặt tiền cố định) —
+           BS làm bảo hành chỉ nhận phần chuyển từ lần làm trước, ở dưới. */
+        ra.push({t, q, buoc, staffId: x.s, date: x.d, tien: t.baoHanh ? 0 : this.tienBuoc(t, q, buoc, st)});
       });
+    });
+    /* Bảo hành do BS khác làm: trừ BS cũ, cộng BS làm bảo hành, tính vào tháng làm bảo hành */
+    this.chuyenBaoHanh().forEach(x => {
+      if (!x.date || monthOf(x.date) !== month) return;
+      if (staffId && x.staffId !== staffId) return;
+      ra.push(x);
     });
     return ra.sort((a,b) => a.date < b.date ? 1 : -1);
   },
   hoaHong(staffId, month){ return this.congThang(month, staffId).reduce((s,x) => s + x.tien, 0); },
+
+  /* ---------- Bảo hành: nối với lần làm trước, chuyển tiền công giữa bác sĩ ----------
+     Hạng mục tick Bảo hành (giá 0) được nối với hạng mục làm trước trên CÙNG RĂNG của
+     cùng khách. Cùng bác sĩ làm lại thì không đổi gì. Bác sĩ khác làm bảo hành thì phần
+     tiền công bác sĩ cũ đã hưởng ở lần trước bị trừ, chuyển sang bác sĩ làm bảo hành —
+     ghi vào tháng làm bảo hành (tháng cũ đã chốt lương thì không sửa lại). Phụ tá giữ
+     nguyên. Bảo hành nhiều lần thì tiền đi theo người làm gần nhất. */
+  laBS(st){ return !!st && /bác sĩ/i.test(st.role || ''); },
+  ngayLam(t){
+    const ds = (t.cd || []).map(x => x.d).filter(Boolean).sort();
+    return ds.length ? ds[ds.length - 1] : (t.date || '');
+  },
+  /* Bác sĩ đã làm hạng mục: lấy theo công đoạn; chưa ghi công đoạn thì lấy BS điều trị */
+  bsLam(t){
+    const ds = [];
+    (t.cd || []).forEach(x => { if (x.s && this.laBS(staffById(x.s)) && !ds.includes(x.s)) ds.push(x.s); });
+    if (!ds.length && t.doctorId) ds.push(t.doctorId);
+    return ds;
+  },
+  /* Các hạng mục có thể là "lần trước" của một hạng mục bảo hành — gần nhất, cùng tên trước */
+  ungVienBaoHanh(w){
+    const rang = Tooth.rangCua(w);
+    if (!w || !w.customerId || !rang.length) return [];
+    const moc = w.date || todayISO();
+    const ten = (w.name || '').trim().toLowerCase();
+    const diem = t => ((t.name || '').trim().toLowerCase() === ten ? 2 : 0) + (t.group && t.group === w.group ? 1 : 0);
+    return db.treatments.filter(t => t.id !== w.id && t.customerId === w.customerId && !t.baoHanh
+        && t.status !== 'Báo giá' && (t.date || '') <= moc
+        && Tooth.rangCua(t).some(n => rang.includes(n)))
+      .sort((a, b) => diem(b) - diem(a) || (this.ngayLam(a) < this.ngayLam(b) ? 1 : -1));
+  },
+  /* bhGoc: id hạng mục gốc do người dùng chọn; '-' là cố ý không nối; trống thì tự tìm */
+  gocBaoHanh(w){
+    if (!w || !w.baoHanh || w.bhGoc === '-') return null;
+    if (w.bhGoc) { const o = db.treatments.find(t => t.id === w.bhGoc); if (o) return o; }
+    return this.ungVienBaoHanh(w)[0] || null;
+  },
+  /* Ai làm bảo hành, ngày nào: BS ghi ở công đoạn; chưa ghi thì BS điều trị + ngày hạng mục */
+  nguoiBaoHanh(w){
+    const x = (w.cd || []).filter(x => x.s && x.d && this.laBS(staffById(x.s))).sort((a, b) => a.d < b.d ? -1 : 1)[0];
+    if (x) return {s: x.s, d: x.d};
+    return {s: w.doctorId || '', d: w.date || ''};
+  },
+  /* Mọi dòng chuyển tiền bảo hành (mọi tháng), cùng dạng với dòng của congThang */
+  chuyenBaoHanh(){
+    const ra = [], theoGoc = {};
+    db.treatments.forEach(w => {
+      if (!w.baoHanh || w.status === 'Báo giá') return;
+      const o = this.gocBaoHanh(w); if (!o) return;
+      (theoGoc[o.id] = theoGoc[o.id] || {o, ws: []}).ws.push(w);
+    });
+    Object.values(theoGoc).forEach(({o, ws}) => {
+      const q = this.cua(o); if (!q || q.khongChia) return;
+      /* Mỗi công đoạn bác sĩ đã làm ở lần trước là một khoản, nhớ ai đang giữ khoản đó */
+      const khoan = (o.cd || []).map(x => {
+        const st = staffById(x.s), buoc = this.buocCua(q, x.b);
+        if (!buoc || !this.laBS(st)) return null;
+        return {buoc, giu: x.s, tien: this.tienBuoc(o, q, buoc, st)};
+      }).filter(k => k && k.tien);
+      if (!khoan.length) return;
+      ws.map(w => ({w, n: this.nguoiBaoHanh(w)})).filter(x => x.n.s && x.n.d)
+        .sort((a, b) => a.n.d < b.n.d ? -1 : 1)
+        .forEach(({w, n}) => khoan.forEach(k => {
+          if (k.giu === n.s) return;                       /* cùng bác sĩ: không đổi gì */
+          const bh = {w, goc: o, tu: k.giu, sang: n.s};
+          ra.push({t: o, q, buoc: k.buoc, staffId: k.giu, date: n.d, tien: -k.tien, bh});
+          ra.push({t: o, q, buoc: k.buoc, staffId: n.s,   date: n.d, tien:  k.tien, bh});
+          k.giu = n.s;
+        }));
+    });
+    return ra;
+  },
 
   /* ---------- Ghi công đoạn đã làm trên một hạng mục ---------- */
   ghi(tid){
@@ -9889,6 +10017,17 @@ const QT = {
       <thead><tr><th>Ngày</th><th>Người làm</th><th>Khách · hạng mục</th><th>Công đoạn</th><th class="r">Tỷ lệ</th><th class="r">Khách đã trả</th><th class="r">Tiền công</th></tr></thead>
       <tbody>${ds.map(x => {
         const st = staffById(x.staffId), c = custById(x.t.customerId);
+        if (x.bh) {
+          const ten = id => { const s = staffById(id); return s ? s.name : '?'; };
+          return `<tr><td class="num">${fmtD(x.date)}</td>
+          <td><b>${h(st?st.name:'?')}</b></td>
+          <td>${h(c?c.name:'?')}<br><span class="sub-line">Bảo hành ${h(x.bh.w.name)}${x.bh.w.tooth?' — R'+h(x.bh.w.tooth):''}
+            · lần trước ${h(x.t.name)} ${fmtD(this.ngayLam(x.t))}</span></td>
+          <td>${h(x.buoc.t)}<br><span class="sub-line">${x.tien < 0 ? 'Trừ — chuyển cho ' + h(ten(x.bh.sang)) + ' làm bảo hành'
+            : 'Nhận từ ' + h(ten(x.bh.tu)) + ' (bảo hành)'}</span></td>
+          <td class="r num">—</td><td class="r num">—</td>
+          <td class="r num" style="font-weight:600${x.tien < 0 ? ';color:var(--danger,#c0392b)' : ''}">${money(x.tien)}</td></tr>`;
+        }
         const p = this.pctCua(st, x.buoc);
         return `<tr><td class="num">${fmtD(x.date)}</td>
           <td><b>${h(st?st.name:'?')}</b></td>
@@ -10815,7 +10954,7 @@ SCREENS.hr = () => {
       <tbody>${db.staff.filter(st => st.active !== false || QT.congThang(M, st.id).length || HR.commissionOf(st, M)).map(st => {
         const ds = QT.congThang(M, st.id);
         return `<tr><td><b>${h(st.name)}</b><br><span class="sub-line">${h(st.role||'')}</span></td>
-          <td class="r num">${ds.length}</td>
+          <td class="r num">${ds.filter(x => !x.bh).length}</td>
           <td class="r num">${money(QT.hoaHong(st.id, M))}</td>
           <td class="r num" style="font-weight:700">${money(HR.commissionOf(st, M))}</td>
           <td>${Perm.only('caidat', `<button class="btn small" onclick="HR.staffForm('${st.id}')">${QT.mucCua(st)}%</button>`)}</td></tr>`;
