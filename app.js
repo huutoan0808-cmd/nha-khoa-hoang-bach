@@ -7876,6 +7876,9 @@ const Att = {
       if (ra >= ca[0].e - cho && ra <= ca[1].s + cho) r.veTrua = true;
       else if (ra < ca[0].e - cho) r.som = ca[0].e - ra;
       else if (ra > ca[1].s && ra < ca[1].e - cho) r.som = ca[1].e - ra;
+      /* Về trễ = chấm ra sau giờ đóng cửa buổi chiều (quá mức tha). Chỉ để báo cáo,
+         KHÔNG cộng vào công — công vẫn tính tới giờ đóng cửa như cũ. */
+      if (ra > ca[1].e + cho) r.veTre = ra - ca[1].e;
     }
     return r;
   },
@@ -8326,7 +8329,7 @@ const Att = {
   /* Tổng hợp tháng từ nhật ký quét — dùng cho bảng lương */
   summary(staffId, month){
     const logs = (db.attLog||[]).filter(x => x.staffId===staffId && monthOf(x.date)===month);
-    let days = 0, late = 0, outside = 0, phut = 0, cong = 0, veTrua = 0, som = 0, phutTre = 0, kia = 0;
+    let days = 0, late = 0, outside = 0, phut = 0, cong = 0, veTrua = 0, som = 0, phutTre = 0, kia = 0, veTre = 0, phutVeTre = 0;
     logs.forEach(l => {
       if (!l.inAt) return;
       days++;
@@ -8339,8 +8342,68 @@ const Att = {
       if (t.tre) { late++; phutTre += t.tre; }
       if (t.som) som++;
       if (t.veTrua) veTrua++;
+      if (t.veTre) { veTre++; phutVeTre += t.veTre; }
     });
-    return {days, late, outside, logs, phut, cong, veTrua, som, phutTre, kia};
+    return {days, late, outside, logs, phut, cong, veTrua, som, phutTre, kia, veTre, phutVeTre};
+  },
+  /* ---------- Ngày nghỉ trong tháng ----------
+     Phòng khám mở cửa mọi ngày, nhân viên nghỉ luân phiên, nên ngày nghỉ = ngày KHÔNG
+     chấm vào (và không đánh dấu công tác chi nhánh kia). Chỉ đếm những ngày người đó
+     đáng lẽ đã có mặt trên app:
+       - từ ngày vào làm (hồ sơ) và từ lần chấm công ĐẦU TIÊN của người đó — trước đó
+         phòng khám chưa dùng chấm công trên app, đếm vào là ra cả tháng "nghỉ" oan;
+       - tới hôm qua (hôm nay chưa hết ngày, chưa chấm thì chưa chắc là nghỉ);
+       - người đã nghỉ việc: tới lần chấm công cuối cùng.
+     Có phép = có đơn nghỉ ĐÃ DUYỆT phủ ngày đó. Đơn nửa buổi = 0,5 ngày. */
+  nghiThang(st, month){
+    const tatCa = (db.attLog || []).filter(x => x.staffId === st.id && (x.inAt || x.coSoKia)).map(x => x.date).sort();
+    const r = {coPhep: 0, khongPhep: 0, ngay: []};
+    if (!tatCa.length) return r;
+    const T = todayISO();
+    let tu = month + '-01';
+    const ngayVao = ((st.hs || {}).ngayVao || '').slice(0, 10);
+    if (ngayVao > tu) tu = ngayVao;
+    if (tatCa[0] > tu) tu = tatCa[0];
+    let den = isoAdd(isoAdd(month + '-01', 32).slice(0, 7) + '-01', -1);
+    const homQua = isoAdd(T, -1);
+    if (den > homQua) den = homQua;
+    if (st.active === false && tatCa[tatCa.length - 1] < den) den = tatCa[tatCa.length - 1];
+    const coMat = new Set(tatCa);
+    const don = (typeof Nghi !== 'undefined' ? Nghi.ds() : []).filter(x => x.staffId === st.id && x.trangThai === 'Đã duyệt');
+    for (let d = tu, i = 0; d <= den && i < 40; d = isoAdd(d, 1), i++) {
+      const phu = don.filter(x => x.tuNgay <= d && (x.denNgay || x.tuNgay) >= d);
+      const ca = phu.some(x => x.loai === 'Cả ngày');
+      const nua = Math.min(1, phu.filter(x => x.loai === 'Buổi sáng' || x.loai === 'Buổi chiều').length * 0.5);
+      if (coMat.has(d)) {
+        /* Có đi làm nhưng có đơn nghỉ một buổi đã duyệt: nửa ngày nghỉ có phép */
+        if (!ca && nua) { r.coPhep += 0.5; r.ngay.push({d, n: 0.5, phep: true}); }
+        continue;
+      }
+      const phep = ca ? 1 : nua;
+      if (phep) { r.coPhep += phep; r.ngay.push({d, n: phep, phep: true}); }
+      if (phep < 1) { r.khongPhep += 1 - phep; r.ngay.push({d, n: 1 - phep, phep: false}); }
+    }
+    return r;
+  },
+  /* Bảng tổng hợp một tháng cho mọi nhân viên: người đã nghỉ việc chỉ hiện nếu tháng đó có đi làm */
+  baoCaoThang(month){
+    return db.staff.map(st => ({st, s: this.summary(st.id, month), ng: this.nghiThang(st, month)}))
+      .filter(x => x.st.active !== false || x.s.days);
+  },
+  xuatThang(month){
+    const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const so = n => String(Math.round(n * 100) / 100).replace('.', ',');
+    const rows = [['Nhân viên','Số công','Tổng giờ','Ngày có mặt','Ngày nghỉ','Nghỉ có phép','Nghỉ không phép','Các ngày nghỉ','Đi trễ (lần)','Đi trễ (phút)','Về trễ (lần)','Về trễ (phút)','Về sớm','Về trưa']];
+    this.baoCaoThang(month).forEach(({st, s, ng}) => rows.push([
+      st.name + (st.active === false ? ' (đã nghỉ)' : ''), so(s.cong || 0), gioPhut(s.phut), s.days,
+      so(ng.coPhep + ng.khongPhep), so(ng.coPhep), so(ng.khongPhep),
+      ng.ngay.map(x => fmtD(x.d) + (x.n < 1 ? ' ½' : '') + (x.phep ? ' CP' : ' KP')).join('; '),
+      s.late, s.phutTre || 0, s.veTre || 0, s.phutVeTre || 0, s.som, s.veTrua]));
+    const csv = '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+    a.download = 'cham-cong-' + month + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
   },
   /* ---------- Link mời: nhân viên bấm vào là máy tự cấu hình ---------- */
   inviteUrl(){
@@ -10601,14 +10664,19 @@ SCREENS.hr = () => {
     /* Bảng tổng tháng thì KHÔNG bỏ hẳn người đã nghỉ: ai nghỉ giữa tháng vẫn có công
        thật trong tháng đó, bỏ đi là bảng lương thiếu người. Chỉ giấu người đã nghỉ mà
        tháng này không đi ngày nào, và đánh dấu rõ ai đã nghỉ. */
-    const sum = db.staff.map(st => ({st, s: Att.summary(st.id, M)}))
-      .filter(x => x.st.active !== false || x.s.days)
-      .map(({st, s}) => {
+    /* Chọn được tháng để xem lại tháng cũ (trước chỉ xem được tháng hiện tại) */
+    const MC = /^\d{4}-\d{2}$/.test(App.state.ccThang || '') ? App.state.ccThang : M;
+    const so = n => String(Math.round(n * 10) / 10).replace('.', ',');
+    const sum = Att.baoCaoThang(MC).map(({st, s, ng}) => {
+      const tongNghi = ng.coPhep + ng.khongPhep;
+      const dsNgay = ng.ngay.map(x => fmtD(x.d).slice(0, 5) + (x.n < 1 ? ' (½)' : '') + (x.phep ? ' có phép' : ' không phép')).join('\n');
       return `<tr><td><b>${h(st.name)}</b>${st.active === false ? ' <span class="pill mutedp">đã nghỉ</span>' : ''}</td>
         <td class="r num" style="font-weight:700">${s.cong ? s.cong.toFixed(2).replace(/\.?0+$/,'') : '0'}</td>
         <td class="r num">${gioPhut(s.phut)}</td>
         <td class="r num">${s.days}</td>
+        <td class="r num" ${tongNghi ? `title="${h(dsNgay)}" style="cursor:help"` : ''}>${tongNghi ? `<b>${so(tongNghi)}</b><br><span class="sub-line">${ng.coPhep ? so(ng.coPhep) + ' có phép' : ''}${ng.coPhep && ng.khongPhep ? ' · ' : ''}${ng.khongPhep ? `<span style="color:var(--danger)">${so(ng.khongPhep)} không phép</span>` : ''}</span>` : '0'}</td>
         <td class="r num" ${s.late?'style="color:var(--warn);font-weight:700"':''}>${s.late?s.late+' ('+gioPhut(s.phutTre)+')':'0'}</td>
+        <td class="r num">${s.veTre ? `<b>${gioPhut(s.phutVeTre)}</b><br><span class="sub-line">${s.veTre} ngày</span>` : '0'}</td>
         <td class="r num" ${s.som?'style="color:var(--warn)"':''}>${s.som}</td>
         <td class="r num">${s.veTrua}</td>
         <td class="r num">${s.kia || ''}</td>
@@ -10629,10 +10697,16 @@ SCREENS.hr = () => {
       <div class="tbl-wrap"><table style="min-width:780px">
         <thead><tr><th>Nhân viên</th><th>Giờ vào</th><th>Giờ ra</th><th>Làm được</th><th>Ghi nhận</th><th></th></tr></thead>
         <tbody>${today}</tbody></table></div></div>
-    <div class="card"><div class="card-h"><h2>Tổng hợp tháng ${M.slice(5)}/${M.slice(0,4)}</h2><span class="hint">tự cộng từ nhật ký chấm công</span></div>
-      <div class="tbl-wrap"><table style="min-width:760px">
-        <thead><tr><th>Nhân viên</th><th class="r">Số công</th><th class="r">Tổng giờ</th><th class="r">Ngày có mặt</th><th class="r">Đi trễ</th><th class="r">Về sớm</th><th class="r">Về trưa</th><th class="r">Công tác ${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'CN kia')}</th><th class="r">Chấm ngoài PK</th></tr></thead>
-        <tbody>${sum}</tbody></table></div></div>
+    <div class="card"><div class="card-h"><h2>Tổng hợp tháng ${MC.slice(5)}/${MC.slice(0,4)}</h2>
+        <input type="month" value="${MC}" max="${M}" onchange="App.state.ccThang=this.value;App.render()" style="margin-left:8px">
+        <span class="spacer"></span>
+        <button class="btn small" onclick="Att.xuatThang('${MC}')">Tải Excel (CSV)</button></div>
+      <div class="tbl-wrap"><table style="min-width:900px">
+        <thead><tr><th>Nhân viên</th><th class="r">Số công</th><th class="r">Tổng giờ</th><th class="r">Ngày có mặt</th><th class="r">Ngày nghỉ</th><th class="r">Đi trễ</th><th class="r" title="Chấm ra sau giờ đóng cửa">Về trễ</th><th class="r">Về sớm</th><th class="r">Về trưa</th><th class="r">Công tác ${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'CN kia')}</th><th class="r">Chấm ngoài PK</th></tr></thead>
+        <tbody>${sum}</tbody></table></div>
+      <div class="card-b sub-line"><b>Ngày nghỉ</b> = ngày không chấm công (tính tới hôm qua, kể từ lần chấm công đầu tiên của người đó trên app);
+        <b>có phép</b> là có đơn nghỉ đã duyệt, đơn nghỉ một buổi tính ½ ngày. Rê chuột vào số ngày nghỉ để xem từng ngày.
+        <b>Đi trễ</b> = vào sau giờ bắt đầu ca. <b>Về trễ</b> = chấm ra sau giờ đóng cửa (quá ${+(db.clinic.treCho ?? 5)} phút), chỉ để theo dõi, không cộng công.</div></div>
     <div class="note-block" style="margin-top:12px">Hôm nào nhân viên sang làm ở <b>${h(typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia')}</b>
       thì lễ tân bấm nút tên chi nhánh đó ở dòng của bạn ấy. Ngày đó tính là đi làm bình thường và
       <b>không bị báo đỏ "ngoài mạng phòng khám"</b> — người ở chi nhánh kia thì mạng lạ là đương nhiên.
@@ -12149,7 +12223,7 @@ const Nghi = {
   lichHomNay(){ App.state.npDate = todayISO(); App.render(); },
   lichDat(d){ if (d) { App.state.npDate = d; App.render(); } },
   lichDoi(buoc){
-    const k = App.state.npView || 'tuan', D = App.state.npDate || todayISO();
+    const k = App.state.npView || 'thang', D = App.state.npDate || todayISO();
     const kh = Cal.khoang(D, k);
     App.state.npDate = k === 'ngay' ? isoAdd(D, buoc)
       : k === 'tuan' ? isoAdd(buoc < 0 ? kh.tu : kh.den, buoc < 0 ? -7 : 1)
@@ -12179,7 +12253,7 @@ const Nghi = {
       </div>`);
   },
   theTongQuan(){
-    const k = App.state.npView || 'tuan';
+    const k = App.state.npView || 'thang';
     const D = App.state.npDate || (App.state.npDate = todayISO());
     const T = todayISO(), kh = Cal.khoang(D, k);
     const cho = this.laQL() ? this.ds().filter(x => x.trangThai === 'Chờ duyệt').length : 0;
