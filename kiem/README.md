@@ -231,3 +231,8 @@ dịch vụ thứ hai cho răng đã có dịch vụ thì **đè mất dòng cũ
 chỉ theo số răng. Nay tìm theo số răng + tên dịch vụ. Bài kiểm đòi: thêm dịch vụ khác là
 dòng mới; thêm lại đúng dịch vụ cũ là sửa dòng cũ (không nhân đôi); tổng tiền tính cầu
 răng gộp nhiều răng đúng một lần; khung bấm vào răng kể đủ mọi dịch vụ.
+
+## hoa-don-nhap-usb.js
+
+Luồng HĐĐT Viettel ký bằng USB token (v279): xuất → nháp "Chờ ký", phiếu bị khoá,
+Tra lại gửi tổng tiền + tên + các số đã dùng, ký xong nhận số, Bỏ nháp mở khoá.

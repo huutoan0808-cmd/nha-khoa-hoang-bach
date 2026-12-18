@@ -7,6 +7,11 @@
 
    Mã giao dịch gửi Viettel là id phiếu thu, nên bấm xuất hai lần (hoặc mạng rớt giữa
    chừng rồi bấm lại) vẫn chỉ ra MỘT hoá đơn — Apps Script tra theo mã đó trước khi tạo.
+
+   Ký bằng USB token (Apps Script đặt KY=usb): bấm xuất chỉ đẩy hoá đơn NHÁP, phiếu ở
+   trạng thái r.hdTT.tt = 'nhap' ("Chờ ký"), số tiền bị khoá. Cuối ngày cắm USB ký cả
+   loạt trên web SInvoice, rồi bấm "Tra lại" — Viettel không báo số về, Apps Script tự
+   tìm theo mã phiếu, không ra thì theo tổng tiền + tên người mua.
    ============================================================ */
 const HD = {
   THUE: [[-2, 'Không chịu thuế'], [0, '0%'], [5, '5%'], [8, '8%'], [10, '10%']],
@@ -18,7 +23,12 @@ const HD = {
      Bản giả lập cũ (trước v277) chỉ có no/code/date — không phải hoá đơn. */
   that(inv){ return !!(inv && inv.uuid && !inv.thuNghiem); },
   gia(inv){ return !!(inv && !inv.uuid); },
-  khoa(r){ return !!r && this.that(r.invoice); },
+  choKy(r){ return !!r && !this.that(r.invoice) && !!r.hdTT && r.hdTT.tt === 'nhap'; },
+  khoa(r){ return !!r && (this.that(r.invoice) || this.choKy(r)); },
+  khoaChu(r){
+    return this.that(r.invoice) ? '<span class="pill danger">Đã xuất HĐĐT ' + h(r.invoice.no) + '</span> — <b>số tiền khoá</b>, không huỷ phiếu được. Sai thì lập hoá đơn điều chỉnh/thay thế trên web SInvoice.'
+      : '<span class="pill warn">HĐĐT nháp chờ ký</span> — <b>số tiền khoá</b>. Muốn sửa thì xoá nháp trên web SInvoice trước, rồi bấm "Bỏ nháp" ở bảng phiếu thu.';
+  },
 
   maGD(r){
     if (/^[A-Za-z0-9_-]{6,60}$/.test(String(r.id || ''))) return r.id;
@@ -81,6 +91,7 @@ const HD = {
     const r = db.receipts.find(x => x.id === rid); if (!r) { App.toast('Không tìm thấy phiếu thu'); return; }
     if (!ptSong(r)) { App.toast('Phiếu đã huỷ — không xuất hoá đơn'); return; }
     if (this.that(r.invoice)) { App.toast('Phiếu này đã có hoá đơn ' + r.invoice.no); return; }
+    if (this.choKy(r)) { App.toast('Phiếu này đã đẩy nháp, đang chờ ký USB — ký trên web SInvoice rồi bấm Tra lại'); return; }
     if (!this.mayChu()) {
       App.modal('Chưa nối hoá đơn điện tử', `
         <div class="note-block">Chưa khai <b>máy chủ hoá đơn</b> (Apps Script giữ tài khoản Viettel SInvoice).
@@ -102,8 +113,10 @@ const HD = {
     <form class="form-grid" onsubmit="HD.gui(event,'${rid}')">
       <div class="note-block full">Phiếu <b>${h(r.no || '')}</b> ngày <b>${fmtD(r.date)}</b> ·
         <b>${money(r.amount)}</b> · ${h(r.method || '')}.
-        Hoá đơn ký số và gửi cơ quan thuế ngay — <b>xuất rồi không sửa, không xoá được</b>,
-        sai thì phải lập hoá đơn điều chỉnh/thay thế trên web SInvoice.</div>
+        ${this.cfg().usb ? `Ký bằng <b>USB token</b>: app đẩy hoá đơn <b>nháp</b> sang Viettel, chưa có số. Cuối ngày cắm USB
+        ký cả loạt trên web SInvoice rồi bấm <b>Tra lại</b> ở phiếu. Đã đẩy nháp thì số tiền phiếu bị khoá.`
+        : `Hoá đơn ký số và gửi cơ quan thuế ngay — <b>xuất rồi không sửa, không xoá được</b>,
+        sai thì phải lập hoá đơn điều chỉnh/thay thế trên web SInvoice.`}</div>
       <div class="f"><label>Người mua (họ tên)</label><input name="ten" value="${h(mua.ten || '')}"></div>
       <div class="f"><label>Điện thoại</label><input name="dt" value="${h(mua.dt || '')}"></div>
       <div class="f full"><label>Tên đơn vị (nếu lấy hoá đơn công ty)</label><input name="cty" value="${h(mua.cty || '')}"></div>
@@ -117,7 +130,7 @@ const HD = {
           chịu thuế — thuế suất chọn ở đây được nhớ cho lần sau.</div></div>
       <div class="form-actions full"><button type="button" class="btn" onclick="App.closeModal()">Huỷ</button>
         <span class="spacer"></span>
-        <button class="btn primary">Xuất hoá đơn</button></div>
+        <button class="btn primary">${this.cfg().usb ? 'Đẩy hoá đơn nháp' : 'Xuất hoá đơn'}</button></div>
     </form>`);
   },
 
@@ -133,7 +146,8 @@ const HD = {
     const dong = (this._dong || []).map((x, i) => ({ten: (d['ten' + i] || x.ten).trim(), dvt: x.dvt, sl: x.sl,
       tien: x.tien, thue: Number(d['thue' + i]), svc: x.svc}));
     if (!dong.length || dong.reduce((s, x) => s + x.tien, 0) !== r.amount) { App.toast('Dòng hàng không khớp số tiền phiếu — mở lại hộp xuất'); return; }
-    if (!confirm('Xuất hoá đơn ' + money(r.amount) + ' cho "' + (mua.cty || mua.ten) + '"?\n\nĐã xuất thì không xoá được.')) return;
+    if (!confirm((this.cfg().usb ? 'Đẩy hoá đơn NHÁP ' : 'Xuất hoá đơn ') + money(r.amount) + ' cho "' + (mua.cty || mua.ten) + '"?\n\n'
+      + (this.cfg().usb ? 'Cuối ngày cắm USB ký trên web SInvoice rồi bấm Tra lại.' : 'Đã xuất thì không xoá được.'))) return;
 
     /* Nhớ thuế suất cho dịch vụ để lần sau khỏi chọn lại */
     dong.forEach(x => { if (!x.svc) return;
@@ -148,13 +162,18 @@ const HD = {
     App.closeModal(); App.render();
     if (kq.tt === 'ok') App.toast((kq.cu ? 'Phiếu này đã có hoá đơn từ trước: ' : 'Đã xuất hoá đơn ') + r.invoice.no
       + (r.invoice.thuNghiem ? ' (THỬ NGHIỆM)' : '') + ' ✓');
+    else if (kq.tt === 'nhap') {
+      if (!this.cfg().usb) { db.clinic.hd = Object.assign({}, db.clinic.hd, {usb: true}); db.clinic._up = Date.now(); save(); App.render(); }
+      App.toast('Đã đẩy hoá đơn nháp — chờ ký USB trên web SInvoice ✓'); }
     else this.baoLoi(kq);
   },
 
   /* Ghi kết quả vào phiếu. Lỗi/chờ cũng ghi, để bảng phiếu thu hiện ra cho người sau thấy. */
   ghi(r, kq){
     if (kq.tt === 'ok' && kq.inv) { r.invoice = kq.inv; delete r.hdTT; }
-    else r.hdTT = {tt: kq.tt, msg: kq.msg || '', luc: new Date().toISOString(), boi: Cloud.who ? Cloud.who() : ''};
+    else if (kq.tt === 'nhap' && !kq.nhap && this.choKy(r)) r.hdTT = Object.assign({}, r.hdTT, {msg: kq.msg || '', traLuc: new Date().toISOString()});
+    else r.hdTT = Object.assign({tt: kq.tt, msg: kq.msg || '', luc: new Date().toISOString(), boi: Cloud.who ? Cloud.who() : ''},
+      kq.tt === 'nhap' && kq.nhap ? {nhap: kq.nhap} : {});
     r._up = Date.now();
     save();
   },
@@ -169,7 +188,12 @@ const HD = {
   async traLai(rid){
     const r = db.receipts.find(x => x.id === rid); if (!r) return;
     App.toast('Đang tra Viettel…');
-    const kq = await this.goiMayChu({a: 'tra', uuid: this.maGD(r)});
+    const q = {a: 'tra', uuid: this.maGD(r)};
+    const n = this.choKy(r) && r.hdTT.nhap;
+    if (n) q.nhap = {tu: n.tu, tong: n.tong, ten: n.ten,
+      bo: (db.receipts || []).filter(x => x.id !== r.id && this.that(x.invoice)).map(x => x.invoice.no)};
+    const kq = await this.goiMayChu(q);
+    if (kq.tt === 'nhap') { this.ghi(r, kq); App.render(); App.toast(kq.msg); return; }
     if (kq.tt === 'chua') {
       r.hdTT = {tt: 'loi', msg: 'Viettel chưa có hoá đơn cho phiếu này — xuất lại được.', luc: new Date().toISOString()};
       r._up = Date.now(); save(); App.render();
@@ -205,6 +229,15 @@ const HD = {
     save(); App.render(); App.toast('Đã gỡ — phiếu xuất hoá đơn thật được');
   },
 
+  /* Nháp đã xoá trên web SInvoice (để sửa phiếu) thì gỡ trạng thái chờ ký trong app */
+  boNhap(rid){
+    const r = db.receipts.find(x => x.id === rid); if (!this.choKy(r)) return;
+    if (!confirm('Bỏ trạng thái "Chờ ký" của phiếu ' + (r.no || '') + '?\n\nCHỈ bấm khi đã XOÁ hoá đơn nháp này trên web SInvoice. '
+      + 'Nếu nháp vẫn còn mà lỡ ký, phiếu sẽ không nhận được số hoá đơn.')) return;
+    delete r.hdTT; r._up = Date.now();
+    save(); App.render(); App.toast('Đã bỏ nháp — phiếu sửa được, xuất lại được');
+  },
+
   /* Ô "Hoá đơn" trong bảng phiếu thu */
   o(r){
     const inv = r.invoice, quyen = Perm.can('thu');
@@ -216,6 +249,8 @@ const HD = {
       inv.thuNghiem && quyen ? ` <button class="btn small" onclick="HD.go('${r.id}')">Gỡ</button>` : ''}`;
     if (!ptSong(r) || !quyen) return '';
     const tt = r.hdTT;
+    if (tt && tt.tt === 'nhap') return `<span class="pill warn" title="${h(tt.msg)}">Chờ ký</span><br>
+      <button class="btn small" onclick="HD.traLai('${r.id}')">Tra lại</button> <button class="btn small" onclick="HD.boNhap('${r.id}')">Bỏ nháp</button>`;
     if (tt && tt.tt === 'cho') return `<span class="pill warn" title="${h(tt.msg)}">Chưa rõ</span><br>
       <button class="btn small" onclick="HD.traLai('${r.id}')">Tra lại</button>`;
     return `${tt ? `<span class="pill danger" title="${h(tt.msg)}">Lỗi</span><br>` : ''}<button class="btn small" onclick="HD.mo('${r.id}')">Xuất HĐĐT</button>`;
@@ -225,7 +260,10 @@ const HD = {
   moTa(){
     if (!this.mayChu()) return 'Chưa khai — chưa xuất được hoá đơn. Cài Apps Script theo hoadon-viettel/HUONG-DAN.md';
     const cho = (db.receipts || []).filter(r => !r.invoice && r.hdTT && r.hdTT.tt === 'cho' && ptSong(r)).length;
-    return 'Đã khai Apps Script' + (cho ? ` · <span class="pill warn">${cho} phiếu chưa rõ — bấm Tra lại</span>` : '');
+    const nhap = (db.receipts || []).filter(r => this.choKy(r) && ptSong(r)).length;
+    return 'Đã khai Apps Script' + (this.cfg().usb ? ' · ký bằng USB token' : '')
+      + (nhap ? ` · <span class="pill warn">${nhap} hoá đơn nháp chờ ký USB</span>` : '')
+      + (cho ? ` · <span class="pill warn">${cho} phiếu chưa rõ — bấm Tra lại</span>` : '');
   },
   hopCaiDat(){
     App.modal('Hoá đơn điện tử Viettel', `
@@ -258,9 +296,13 @@ const HD = {
     const kq = await this.goiMayChu({a: 'thu'});
     const mstApp = String(CFG('taxCode', '') || '');
     const lech = tt && tt.mst && mstApp && tt.mst !== mstApp;
+    /* Nhớ cách ký của Apps Script để hộp xuất nói đúng (đẩy nháp hay phát hành ngay) */
+    if (tt && tt.ok && !!tt.usb !== !!this.cfg().usb) {
+      db.clinic.hd = Object.assign({}, db.clinic.hd, {usb: !!tt.usb}); db.clinic._up = Date.now(); save(); App.render(); }
     App.modal('Thử kết nối hoá đơn', `
       ${tt ? `<div class="note-block${lech ? ' warn-block' : ''}">Apps Script của <b>${h(tt.ten || '')}</b> · MST <b>${h(tt.mst || '')}</b>
         · mẫu ${h(tt.mau || '')} ký hiệu ${h(tt.kyHieu || '')}${tt.thuNghiem ? ' · <b>đang chạy THỬ NGHIỆM</b>' : ''}
+        · ${tt.usb ? '<b>ký bằng USB token</b> (app đẩy nháp, ký cả loạt trên web SInvoice)' : 'ký tự động trên máy chủ Viettel'}
         ${lech ? `<br><b>MST khác với công ty trong app (${h(mstApp)}) — dán nhầm đường dẫn của công ty kia!</b>` : ''}</div>` : ''}
       <div class="note-block ${kq.tt === 'ok' ? '' : 'warn-block'}" style="margin-top:8px">${kq.tt === 'ok' ? '✓ ' : '✕ '}${h(kq.msg || '')}</div>
       <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
