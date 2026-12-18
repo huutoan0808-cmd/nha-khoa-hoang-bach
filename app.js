@@ -11796,6 +11796,26 @@ SCREENS.settings = () => {
 const KHOAN_VAN_HANH = ['Bảo hiểm xã hội', 'Thuê bằng', 'Thuê nhà', 'Lương nhân viên',
   'Điện', 'Nước', 'Internet', 'Phần mềm', 'Marketing', 'Thuế', 'Lãi vay', 'Khác'];
 
+/* Đơn vị đóng BHXH của từng chi nhánh, theo cổng Giao dịch điện tử BHXH. "mau" là số
+   của tờ tháng 12/2026, chỉ dùng điền sẵn lần đầu; từ tháng sau app lấy số tháng trước. */
+const BHXH_KHOAN = [['bhxh', 'BHXH'], ['bhyt', 'BHYT'], ['bhtn', 'BH thất nghiệp'], ['tnld', 'BH TNLĐ-BNN']];
+const BHXH_DON_VI = {
+  RG: {nhanNH: 'BIDV', nhanSTK: '7509891004', tuNH: 'BIDV', tuSTK: '8632853888', mauThang: '12/2026',
+    ds: [
+      {ma: '1702345688DNO81', nhan: 'Nhân viên', noiDung: '+BHXH+103+00+1702345688DNO81+091+dong BHXH+',
+        mau: {bhxh: 5184000, bhyt: 0, bhtn: 0, tnld: 0}},
+      {ma: '1702345688DNO81Q6', nhan: 'Giám đốc', noiDung: '+BHXH+103+00+1702345688DNO81+091+dong BHXH+',
+        mau: {bhxh: 750000, bhyt: 135000, bhtn: 0, tnld: 0}},
+    ]},
+  GQ: {nhanNH: 'Agribank', nhanSTK: '7705202933085', tuNH: '', tuSTK: '', mauThang: '12/2026',
+    ds: [
+      {ma: '1702345695DQR86', nhan: 'Nhân viên', noiDung: '+BHXH+103+00+1702345695DQR86+09107+dong BHXH+',
+        mau: {bhxh: 3000000, bhyt: 539999, bhtn: 240000, tnld: 60000}},
+      {ma: '1702345695DQR86Q6', nhan: 'Giám đốc', noiDung: '+BHXH+103+00+1702345695DQR86+09107+dong BHXH+',
+        mau: {bhxh: 750000, bhyt: 135000, bhtn: 0, tnld: 0}},
+    ]},
+};
+
 const Chi = {
   thang(){ return App.state.tcThang || monthOf(todayISO()); },
   datThang(v){ App.state.tcThang = v; App.render(); },
@@ -11888,6 +11908,143 @@ const Chi = {
     x.amount = v; x._up = Date.now();
     save(); App.render();
   },
+  /* ----- Bảng đóng BHXH theo từng đơn vị (chép từ cổng Giao dịch điện tử BHXH) -----
+     Mỗi tháng cổng BHXH ra 2 tờ: một cho nhân viên, một cho giám đốc (mã đơn vị có
+     đuôi riêng). Ở đây ghi 4 khoản của từng tờ, cộng lại thành dòng "Bảo hiểm xã hội"
+     của chi vận hành. Chi nhánh nhận ra theo CLINIC_CFG.id (RG / GQ); id nào không có trong BHXH_DON_VI thì không thấy nút. */
+  bhxhDV(){ return BHXH_DON_VI[CFG('id', '')] || null; },
+  bhxhCT(t){
+    const x = (db.chiVanHanh || []).find(y => y.khoan === 'Bảo hiểm xã hội' && y.thang === t);
+    return x && x.bhxhCT ? x.bhxhCT : null;
+  },
+  /* Số điền sẵn: tháng này đã lưu thì lấy, chưa thì lấy tháng gần nhất có bảng, chưa
+     từng có thì lấy số mẫu ghi trong cấu hình. Luôn là số ĐỀ XUẤT — bấm Lưu mới ghi. */
+  bhxhGoiY(t){
+    const co = this.bhxhCT(t); if (co) return {ct: co, nguon: ''};
+    const cu = (db.chiVanHanh || []).filter(y => y.khoan === 'Bảo hiểm xã hội' && y.bhxhCT && y.thang < t)
+      .sort((a, b) => a.thang < b.thang ? 1 : -1)[0];
+    if (cu) return {ct: cu.bhxhCT, nguon: 'Điền sẵn theo tháng ' + fmtThang(cu.thang) + ' — đối chiếu với cổng BHXH rồi bấm Lưu.'};
+    const dv = this.bhxhDV(), ct = {};
+    dv.ds.forEach(d => ct[d.ma] = Object.assign({}, d.mau));
+    return {ct, nguon: 'Điền sẵn theo tờ ' + dv.mauThang + ' trên cổng BHXH — đối chiếu rồi bấm Lưu.'};
+  },
+  bhxhTong(ct){
+    return Object.values(ct || {}).reduce((a, d) => a + BHXH_KHOAN.reduce((b, [k]) => b + (+(d && d[k]) || 0), 0), 0);
+  },
+  bhxhForm(){
+    const dv = this.bhxhDV(); if (!dv) return;
+    const t = this.thang(), q = Perm.can('luong');
+    const {ct, nguon} = this.bhxhGoiY(t);
+    const the = dv.ds.map((d, i) => {
+      const c = ct[d.ma] || {};
+      const nd = c.noiDung || d.noiDung;
+      return `<div class="card" style="margin:0 0 12px" data-dv="${h(d.ma)}">
+        <div class="card-h"><h2>${h(d.nhan)}</h2><span class="hint num">Mã số BHXH ${h(d.ma)}</span></div>
+        <div class="card-b"><div class="form-grid">
+          ${BHXH_KHOAN.map(([k, nhan]) => `<div class="f"><label>${nhan}</label>
+            ${Tien.o('bh_' + i + '_' + k, c[k] || 0, 'oninput="Chi.bhxhCong()"' + (q ? '' : ' disabled'))}</div>`).join('')}
+          <div class="f full"><label>Nội dung thanh toán (chép y nguyên vào lệnh chuyển)</label>
+            <div style="display:flex;gap:6px"><input name="nd_${i}" value="${h(nd)}" class="num" style="flex:1"${q ? '' : ' disabled'}>
+            <button type="button" class="btn small" onclick="Chi.bhxhChep(this.previousElementSibling.value)">Chép</button></div></div>
+          <div class="f full" style="text-align:right">Cộng tờ này: <b class="num" data-tong="${i}">${money(this.bhxhTong({a: c}))}</b></div>
+        </div></div></div>`;
+    }).join('');
+    App.modal('Đóng BHXH ' + fmtThang(t), `
+      ${nguon ? `<div class="note-block">${h(nguon)}</div>` : ''}
+      <div class="card" style="margin:0 0 12px"><div class="card-b">
+        <div>Chuyển tới: <b>${h(dv.nhanNH)}</b> · số tài khoản
+          <b class="num">${h(dv.nhanSTK)}</b>
+          <button type="button" class="btn small" onclick="Chi.bhxhChep('${h(dv.nhanSTK)}')">Chép</button></div>
+        ${dv.tuSTK ? `<div class="sub-line">Chuyển từ tài khoản công ty: ${h(dv.tuNH)} ${h(dv.tuSTK)}</div>` : ''}
+        <div class="sub-line">Mỗi tờ chuyển <b>một lệnh riêng</b>, đúng số tiền và đúng nội dung của tờ đó.</div>
+      </div></div>
+      ${the}
+      <div class="card kpi" style="margin:0 0 12px"><div class="k-label">Tổng phải đóng tháng này</div>
+        <div class="k-value num" id="bhTong">${money(this.bhxhTong(ct))}</div>
+        <div class="k-note">ghi vào dòng "Bảo hiểm xã hội" của chi vận hành</div></div>
+      <div class="f"><label>Ngày đã chuyển tiền (để trống nếu chưa chuyển)</label>
+        <input type="date" name="bh_ngay" value="${h((this.bhxhCT(t) || {}).ngayNop || '')}"${q ? '' : ' disabled'}></div>
+      <div class="form-actions">
+        <button type="button" class="btn" onclick="App.closeModal()">Đóng</button>
+        ${q ? '<button type="button" class="btn primary" onclick="Chi.luuBhxh()">Lưu</button>' : ''}</div>`);
+  },
+  bhxhDoc(){
+    const dv = this.bhxhDV(), b = $('#modalBody'), ct = {};
+    dv.ds.forEach((d, i) => {
+      const c = {};
+      BHXH_KHOAN.forEach(([k]) => c[k] = num((b.querySelector(`[name="bh_${i}_${k}"]`) || {}).value));
+      c.noiDung = ((b.querySelector(`[name="nd_${i}"]`) || {}).value || '').trim();
+      ct[d.ma] = c;
+    });
+    return ct;
+  },
+  bhxhCong(){
+    const ct = this.bhxhDoc(), dv = this.bhxhDV(), b = $('#modalBody');
+    dv.ds.forEach((d, i) => { const o = b.querySelector(`[data-tong="${i}"]`); if (o) o.textContent = money(this.bhxhTong({a: ct[d.ma]})); });
+    const o = b.querySelector('#bhTong'); if (o) o.textContent = money(this.bhxhTong(ct));
+  },
+  bhxhChep(txt){
+    const xong = () => App.toast('Đã chép ✓');
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(xong, () => prompt('Chép:', txt));
+    else prompt('Chép:', txt);
+  },
+  luuBhxh(){
+    if (!Perm.can('luong')) return;
+    const t = this.thang(), ct = this.bhxhDoc();
+    ct.ngayNop = ($('#modalBody').querySelector('[name="bh_ngay"]') || {}).value || '';
+    const tong = this.bhxhTong(Object.fromEntries(Object.entries(ct).filter(([k]) => k !== 'ngayNop')));
+    let x = (db.chiVanHanh || []).find(y => y.khoan === 'Bảo hiểm xã hội' && y.thang === t);
+    if (!x) { x = {id: uid(), khoan: 'Bảo hiểm xã hội', thang: t, amount: 0}; db.chiVanHanh.push(x); }
+    x.bhxhCT = ct; x.amount = tong; x._up = Date.now();
+    save(); App.closeModal(); App.render(); App.toast('Đã lưu BHXH ' + fmtThang(t) + ': ' + money(tong) + ' ✓');
+  },
+  /* Thẻ "Đóng BHXH tháng này" — lễ tân nhìn vào đây để chuyển tiền. Số tiền mặc định
+     lấy theo tháng trước (bhxhGoiY), lễ tân không sửa được; quản lý đổi số trong
+     "Chi tiết đóng". Lễ tân chỉ bấm "Đã chuyển" sau khi chuyển xong. */
+  bhxhThe(t){
+    const dv = this.bhxhDV(); if (!dv) return '';
+    const {ct} = this.bhxhGoiY(t), luu = this.bhxhCT(t) || {}, ngay = luu.ngayNop || '';
+    const to = dv.ds.map(d => {
+      const c = ct[d.ma] || {}, tong = this.bhxhTong({a: c}), nd = c.noiDung || d.noiDung;
+      if (!tong) return '';
+      return `<tr><td><b>${h(d.nhan)}</b><br><span class="sub-line num">${h(d.ma)}</span></td>
+        <td class="sub-line">${BHXH_KHOAN.filter(([k]) => +c[k]).map(([k, n]) => n + ' ' + money(c[k])).join(' · ')}</td>
+        <td class="r num" style="font-weight:700">${money(tong)}
+          <button class="btn small" onclick="Chi.bhxhChep('${tong}')">Chép số</button></td>
+        <td><span class="num" style="font-size:12px">${h(nd)}</span>
+          <button class="btn small" onclick="Chi.bhxhChep('${h(nd).replace(/'/g, "\\'")}')">Chép nội dung</button></td></tr>`;
+    }).join('');
+    return `<div class="card"><div class="card-h"><h2>Đóng BHXH ${fmtThang(t)}</h2>
+        <span class="hint">${ngay ? '<span class="pill">đã chuyển ' + fmtD(ngay) + '</span>' : '<span class="pill" style="color:var(--danger)">chưa chuyển</span>'}</span></div>
+      <div class="card-b">Chuyển tới <b>${h(dv.nhanNH)}</b> · số tài khoản <b class="num">${h(dv.nhanSTK)}</b>
+        <button class="btn small" onclick="Chi.bhxhChep('${h(dv.nhanSTK)}')">Chép</button>
+        ${dv.tuSTK ? `<div class="sub-line">Chuyển từ tài khoản công ty: ${h(dv.tuNH)} ${h(dv.tuSTK)}</div>` : ''}
+        <div class="sub-line">Mỗi dòng dưới đây là <b>một lệnh chuyển riêng</b>: đúng số tiền, đúng nội dung.
+          Số tiền giữ như tháng trước; có thay đổi thì quản lý sửa.</div></div>
+      <div class="tbl-wrap"><table style="min-width:760px">
+        <thead><tr><th>Tờ</th><th>Gồm</th><th class="r">Số tiền</th><th>Nội dung chuyển khoản</th></tr></thead>
+        <tbody>${to}</tbody>
+        <tfoot><tr style="font-weight:700"><td colspan="2">Tổng</td><td class="r num">${money(this.bhxhTong(ct))}</td><td></td></tr></tfoot></table></div>
+      <div class="card-b">${ngay
+        ? `<button class="btn small" onclick="Chi.bhxhDaChuyen('')">Bỏ đánh dấu đã chuyển</button>`
+        : `<button class="btn primary" onclick="Chi.bhxhDaChuyen(todayISO())">Đã chuyển xong hôm nay</button>`}</div></div>`;
+  },
+  /* Ghi ngày chuyển. Tháng chưa có bản ghi thì tạo theo số mặc định; đã có thì
+     KHÔNG đụng số tiền — chỉ quản lý mới sửa số. */
+  bhxhDaChuyen(ngay){
+    const t = this.thang();
+    if (ngay && !confirm('Xác nhận đã chuyển đủ các lệnh BHXH ' + fmtThang(t) + '?')) return;
+    let x = (db.chiVanHanh || []).find(y => y.khoan === 'Bảo hiểm xã hội' && y.thang === t);
+    if (!x) {
+      if (!ngay) return;
+      const ct = JSON.parse(JSON.stringify(this.bhxhGoiY(t).ct));
+      x = {id: uid(), khoan: 'Bảo hiểm xã hội', thang: t, amount: this.bhxhTong(ct), bhxhCT: ct};
+      db.chiVanHanh.push(x);
+    }
+    if (!x.bhxhCT) x.bhxhCT = JSON.parse(JSON.stringify(this.bhxhGoiY(t).ct));
+    x.bhxhCT.ngayNop = ngay; x._up = Date.now();
+    save(); App.render(); App.toast(ngay ? 'Đã ghi: chuyển BHXH ' + fmtD(ngay) + ' ✓' : 'Đã bỏ đánh dấu');
+  },
   chepThangTruoc(){
     const t = this.thang();
     const truoc = (() => { const [y, m] = t.split('-').map(Number);
@@ -11899,7 +12056,8 @@ const Chi = {
     let n = 0;
     ds.forEach(x => {
       if ((db.chiVanHanh || []).some(y => y.khoan === x.khoan && y.thang === t)) return;
-      db.chiVanHanh.push({id: uid(), khoan: x.khoan, thang: t, amount: x.amount, _up: Date.now()}); n++;
+      db.chiVanHanh.push(Object.assign({id: uid(), khoan: x.khoan, thang: t, amount: x.amount, _up: Date.now()},
+        x.bhxhCT ? {bhxhCT: Object.assign({}, x.bhxhCT, {ngayNop: ''})} : {})); n++;
     });
     save(); App.render(); App.toast(n ? ('Đã chép ' + n + ' khoản ✓') : 'Tháng này đã có đủ, không chép thêm gì');
   },
@@ -11925,6 +12083,7 @@ const Chi = {
       <input type="month" value="${h(t)}" onchange="Chi.datThang(this.value)" style="max-width:170px">
       <button class="btn primary" onclick="Chi.form()">${IC.plus} Ghi khoản chi</button>
       <div class="sub">${fmtThang(t)} · ${ds.length} khoản · ${money(tong)}</div></div>
+    ${this.bhxhThe(t)}
     <div class="card"><div class="card-h"><h2>Chi hàng ngày</h2>
       <span class="hint">${ds.length} khoản · ${money(tong)}</span></div>
       <div class="tbl-wrap"><table style="min-width:760px">
@@ -12551,6 +12710,10 @@ SCREENS.thuchi = () => {
   const khoan = [...new Set(KHOAN_VAN_HANH.concat((db.chiVanHanh || []).map(x => x.khoan)))];
   const vhRows = khoan.map(k => {
     const x = (db.chiVanHanh || []).find(y => y.khoan === k && y.thang === t);
+    if (k === 'Bảo hiểm xã hội' && Chi.bhxhDV()) return `<tr><td>${h(k)}
+        <button class="btn small" style="margin-left:8px" onclick="Chi.bhxhForm()">Chi tiết đóng</button>
+        ${x && x.bhxhCT && x.bhxhCT.ngayNop ? `<span class="pill">đã chuyển ${fmtD(x.bhxhCT.ngayNop)}</span>` : '<span class="pill">chưa chuyển</span>'}</td>
+      <td class="r num" style="width:190px;font-weight:700">${x && +x.amount ? money(x.amount) : '<span class="sub-line">dự kiến ' + money(Chi.bhxhTong(Chi.bhxhGoiY(t).ct)) + '</span>'}</td></tr>`;
     return `<tr><td>${h(k)}</td>
       <td class="r" style="width:190px">${Tien.o('vh_' + h(k), x ? x.amount : '',
         `onchange="Chi.datVanHanh('${h(k).replace(/'/g, "\'")}', this.value)"`)}</td></tr>`;
