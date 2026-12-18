@@ -236,3 +236,8 @@ răng gộp nhiều răng đúng một lần; khung bấm vào răng kể đủ 
 
 Luồng HĐĐT Viettel ký bằng USB token (v279): xuất → nháp "Chờ ký", phiếu bị khoá,
 Tra lại gửi tổng tiền + tên + các số đã dùng, ký xong nhận số, Bỏ nháp mở khoá.
+
+## bhxh-dong.js
+
+Đóng BHXH theo tờ của cổng BHXH (v280): Thời Đại 6.069.000, Gò Quao 4.724.999;
+tháng sau mặc định theo tháng trước; lễ tân chỉ xem + bấm "Đã chuyển", không đổi số.
