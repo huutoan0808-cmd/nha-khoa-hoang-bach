@@ -4401,7 +4401,7 @@ const Treat = {
     <form class="form-grid" onsubmit="Treat.phieuLuu(event,'${rid}')">
       <div class="note-block full">Phiếu của <b>${h(c ? c.name : '(khách đã xóa)')}</b> ·
         lập ngày <b>${fmtD(r.date)}</b> · số tiền hiện tại <b>${money(r.amount)}</b>.
-        ${khoa ? '<br><span class="pill danger">Đã xuất HĐĐT ' + h(r.invoice.no) + '</span> — <b>số tiền khoá</b>, không huỷ phiếu được. Sai thì lập hoá đơn điều chỉnh/thay thế trên web SInvoice.' : ''}
+        ${khoa ? '<br>' + HD.khoaChu(r) : ''}
         ${r.old ? '<br><span class="pill mutedp">Phiếu nhập từ sổ giấy cũ</span>' : ''}</div>
       <div class="f"><label>Ngày lập phiếu</label><input type="date" name="date" value="${h(r.date||'')}" required></div>
       <div class="f"><label>Số tiền (₫)</label>${khoa ? `<input value="${money(r.amount)}" readonly>` : Tien.o('amount', r.amount, 'required')}</div>
@@ -4435,7 +4435,8 @@ const Treat = {
   phieuHuy(rid){
     if (!Perm.can('thu')) { App.toast('Bạn không có quyền hủy phiếu thu'); return; }
     const r = db.receipts.find(x => x.id === rid); if (!r) return;
-    if (typeof HD !== 'undefined' && HD.khoa(r)) { App.toast('Phiếu đã xuất hoá đơn điện tử — không huỷ được, xử lý trên web SInvoice'); return; }
+    if (typeof HD !== 'undefined' && HD.khoa(r)) { App.toast(HD.choKy(r) ? 'Phiếu đang có hoá đơn nháp chờ ký — xoá nháp trên web SInvoice rồi bấm Bỏ nháp trước'
+      : 'Phiếu đã xuất hoá đơn điện tử — không huỷ được, xử lý trên web SInvoice'); return; }
     const f = document.querySelector('#modalBody form');
     const lyDo = ((f && (f.querySelector('[name="lyDoSua"]')||{}).value) || '').trim();
     if (!lyDo) { App.toast('Ghi lý do vào ô "Lý do sửa" trước khi hủy phiếu'); return; }
