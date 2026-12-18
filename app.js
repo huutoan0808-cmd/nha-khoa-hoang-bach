@@ -11807,7 +11807,7 @@ const BHXH_DON_VI = {
       {ma: '1702345688DNO81Q6', nhan: 'Giám đốc', noiDung: '+BHXH+103+00+1702345688DNO81+091+dong BHXH+',
         mau: {bhxh: 750000, bhyt: 135000, bhtn: 0, tnld: 0}},
     ]},
-  GQ: {nhanNH: 'Agribank', nhanSTK: '7705202933085', tuNH: '', tuSTK: '', mauThang: '12/2026',
+  GQ: {nhanNH: 'Agribank', nhanSTK: '7705202933085', tuNH: 'BIDV', tuSTK: '8631441888', mauThang: '12/2026',
     ds: [
       {ma: '1702345695DQR86', nhan: 'Nhân viên', noiDung: '+BHXH+103+00+1702345695DQR86+09107+dong BHXH+',
         mau: {bhxh: 3000000, bhyt: 539999, bhtn: 240000, tnld: 60000}},
