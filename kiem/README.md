@@ -241,3 +241,6 @@ Tra lại gửi tổng tiền + tên + các số đã dùng, ký xong nhận s�
 
 Đóng BHXH theo tờ của cổng BHXH (v280): Thời Đại 6.069.000, Gò Quao 4.724.999;
 tháng sau mặc định theo tháng trước; lễ tân chỉ xem + bấm "Đã chuyển", không đổi số.
+
+## cccd.js
+Quét mã QR căn cước (v285). Đọc chuỗi QR giả (số CCCD|CMND|tên|ngày sinh|giới tính|địa chỉ|ngày cấp): tên viết hoa, ngày đổi ISO, giới tính; địa chỉ 3 cấp cũ ở Kiên Giang được quy đổi sang An Giang + phường mới theo bảng Importer, tỉnh khác đã gộp thì đổi tỉnh nhưng để trống phường và giữ nguyên chuỗi cũ; địa chỉ 2 cấp mới không sinh địa chỉ cũ; QR không phải căn cước, số sai, chuỗi rỗng đều bị từ chối. Chạy: `node kiem/cccd.js`.
