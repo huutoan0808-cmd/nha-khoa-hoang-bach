@@ -7,7 +7,7 @@ const CACHE = 'nkhb-app-gq-v82';
 const ASSETS = ['.', 'index.html', 'cdha.html', 'app.css',
   'qrcode.lib.js', 'qr.js', 'kho.js', 'config.js', 'cloud.js', 'wards.js', 'vatlieu.js',
   'banggia.js', 'banglab.js', 'vet.js', 'ky.js', 'lienthong.js', 'donthuoc.js', 'hoadon.js',
-  'pdf.js', 'saoluu.js', 'khoagio.js', 'mahoa.js', 'sync.js', 'importer.js',
+  'pdf.js', 'saoluu.js', 'khoagio.js', 'mahoa.js', 'sync.js', 'importer.js', 'cccd.js',
   'danhgia.js', 'luong.js', 'minhchung.js', 'congviec.js', 'app.js',
   'manifest.webmanifest', 'apple-touch-icon.png', 'icon-gq-192.png', 'icon-gq-512.png'];
 self.addEventListener('install', e => {
