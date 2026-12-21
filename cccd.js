@@ -5,7 +5,10 @@
    thẻ cấp sau ghi hai cấp ("Ấp X, Xã Y, An Giang"). Thẻ cũ vẫn còn hạn nên phải đọc được cả hai.
 
    Đọc được bằng hai cách, cùng chạy trong form khách:
-   - camera điện thoại/máy tính bảng (BarcodeDetector — Chrome Android, Safari iOS 17+);
+   - camera (điện thoại, máy tính bảng, webcam máy tính): dùng BarcodeDetector có sẵn của trình duyệt
+     nếu có (Chrome Android), không thì nạp jsqr.js (thư viện jsQR 1.4.0, Apache-2.0) lúc cần.
+     Chrome trên Windows và Safari iPhone KHÔNG có BarcodeDetector — v288 trở về trước nút quét
+     ở đó chỉ hiện dòng "không hỗ trợ";
    - máy quét mã cầm tay cắm USB: máy "gõ" cả chuỗi vào ô nhập rồi bấm Enter.
    Không mở modal riêng vì App.modal thay luôn form đang nhập dở. */
 const CCCD = {
@@ -129,20 +132,21 @@ const CCCD = {
     const k = document.getElementById('cccdKhung'); if (!k) return;
     k.style.display = '';
     const nhap = document.getElementById('cccdNhap');
-    if (nhap) { nhap.value = ''; nhap.focus(); }
-    if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      this.bao('Máy này không quét QR bằng camera được (cần <b>Chrome trên Android</b> hoặc <b>Safari iPhone iOS 17+</b>). '
-        + 'Dùng máy quét cầm tay quét vào ô trên, hoặc dán chuỗi mã vào.');
+    /* Máy cảm ứng thì không đặt con trỏ vào ô nhập, kẻo bàn phím ảo bật lên che camera */
+    if (nhap) { nhap.value = ''; if (!matchMedia('(pointer: coarse)').matches) nhap.focus(); }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.bao('Trình duyệt này không cho mở camera. Dùng máy quét cầm tay quét vào ô trên, hoặc dán chuỗi mã vào.');
       return;
     }
     this.dung();
     try {
+      this.bao('Đang mở camera…');
+      const doc = await this.boDoc();
       this.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1080}}});
       const v = document.getElementById('cccdVideo');
       if (!v) { this.dung(); return; }
       v.style.display = ''; v.srcObject = this.stream; await v.play();
       this.bao('Đưa mã QR góc trên bên phải mặt trước căn cước vào giữa khung, giữ yên 1–2 giây.');
-      const det = new BarcodeDetector({formats: ['qr_code']});
       let ban = false;
       this.timer = setInterval(async () => {
         /* Form bị đóng hoặc thay bằng màn khác thì tắt camera, kẻo đèn camera sáng mãi */
@@ -150,8 +154,7 @@ const CCCD = {
         if (ban) return;
         ban = true;
         try {
-          const codes = await det.detect(v);
-          const raw = codes.length ? (codes[0].rawValue || '') : '';
+          const raw = await doc(v);
           if (raw) {
             const r = this.parse(raw);
             if (r.loi) this.bao('⚠ ' + h(r.loi) + ' Hãy quét mã QR trên căn cước.');
@@ -164,6 +167,46 @@ const CCCD = {
       this.dung();
       this.bao('Không mở được camera (' + h(e.name || e.message || e) + '). Hãy cho phép camera, hoặc dùng máy quét cầm tay quét vào ô trên.');
     }
+  },
+  /* Trả về hàm đọc(video) → chuỗi QR ('' nếu chưa thấy). */
+  async boDoc(){
+    if ('BarcodeDetector' in window) {
+      try {
+        const f = await BarcodeDetector.getSupportedFormats();
+        if (f.includes('qr_code')) {
+          const det = new BarcodeDetector({formats: ['qr_code']});
+          return async v => { const c = await det.detect(v); return c.length ? (c[0].rawValue || '') : ''; };
+        }
+      } catch (e) { /* rơi xuống jsQR */ }
+    }
+    await this.napJsQR();
+    const cv = document.createElement('canvas');
+    const ctx = cv.getContext('2d', {willReadFrequently: true});
+    const td = new TextDecoder('utf-8');
+    return async v => {
+      const w = v.videoWidth, hh = v.videoHeight;
+      if (!w || !hh) return '';
+      /* Chỉ cắt phần giữa khung (người dùng đưa mã vào giữa) và giữ độ phân giải gốc:
+         mã QR trên CCCD dày đặc, thu nhỏ ảnh là jsQR không đọc ra. */
+      const c = Math.min(w, hh, 1000), x = (w - c) / 2, y = (hh - c) / 2;
+      cv.width = c; cv.height = c;
+      ctx.drawImage(v, x, y, c, c, 0, 0, c, c);
+      const img = ctx.getImageData(0, 0, c, c);
+      const r = jsQR(img.data, c, c, {inversionAttempts: 'dontInvert'});
+      if (!r) return '';
+      /* Tự giải UTF-8 từ byte thô để giữ đúng dấu tiếng Việt */
+      try { return td.decode(new Uint8Array(r.binaryData)); } catch (e) { return r.data || ''; }
+    };
+  },
+  napJsQR(){
+    if (window.jsQR) return Promise.resolve();
+    if (!this._napJsQR) this._napJsQR = new Promise((ok, loi) => {
+      const s = document.createElement('script');
+      s.src = 'jsqr.js?v=1.4.0'; s.onload = () => ok();
+      s.onerror = () => { this._napJsQR = null; loi(new Error('không tải được bộ đọc QR — kiểm tra mạng')); };
+      document.head.appendChild(s);
+    });
+    return this._napJsQR;
   },
   dung(){
     clearInterval(this.timer); this.timer = null;
