@@ -1683,6 +1683,7 @@ const Cust = {
           : 'Đã điền sẵn mã kế tiếp — sửa được nếu phòng khám đánh số theo cách riêng.'}</div></div>
       <div class="f"><label>Ngày lập hồ sơ</label>
         <input type="date" name="createdAt" value="${h(c.createdAt || todayISO())}"></div>
+      ${CCCD.khung(id)}
       <div class="f full"><label>1. Họ và tên (IN HOA)</label><input name="name" required value="${h(c.name||'')}" style="text-transform:uppercase"
           oninput="Cust.doTrung('${id||''}')"></div>
       ${f('2. Ngày sinh','dob',c.dob,'','date')}
