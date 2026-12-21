@@ -619,6 +619,23 @@ function migrate() {
   QT.MAU.forEach(m => {
     if (!db.quyTrinh.some(q => q.id === m.id)) db.quyTrinh.push(JSON.parse(JSON.stringify(m)));
   });
+  /* v284: kỹ thuật nào chưa có công đoạn Tư vấn thì thêm vào ĐẦU, mức 10% tỷ trọng
+     (1% nhóm 10, 3% nhóm 30) như các kỹ thuật khác. Chạy một lần; bỏ qua kỹ thuật đã ẩn,
+     kỹ thuật không chia (CĐHA) và kỹ thuật chưa có công đoạn nào. Sau đó quản lý tự xoá
+     hay sửa % thì giữ nguyên, không thêm lại. */
+  if (!db.clinic.tuVan1) {
+    (db.quyTrinh || []).forEach(q => {
+      if (q.an || q.khongChia || !(q.buoc || []).length) return;
+      if (q.buoc.some(b => Combo.norm(b.t || '').includes('tu van'))) return;
+      const m = QT.MAU.find(x => x.id === q.id);
+      const goc = m && m.buoc[0] && Combo.norm(m.buoc[0].t).includes('tu van') ? m.buoc[0] : null;
+      let b = goc ? goc.b : q.id + '_tv';
+      if (q.buoc.some(x => x.b === b)) b = 'b' + uid();
+      q.buoc.unshift(Object.assign({tt:10, p10:1, p30:3}, goc || {}, {b, t:'Tư vấn'}));
+      q._up = Date.now();
+    });
+    db.clinic.tuVan1 = 1;
+  }
   /* Danh sách 15 dịch vụ cơ bản trước đây được TỰ THÊM LẠI mỗi lần mở app nếu thiếu.
      Nay đã có bảng giá chính thức 140 món thay thế, nên bỏ hẳn việc tự thêm — không thì
      mỗi lần mở app nó lại dựng lại 15 món giá 0 trùng tên với bảng giá, làm ô gợi ý
@@ -9076,6 +9093,7 @@ const QT = {
      khongChia:true, labGY:[], buoc:[]},
     {id:'qt_caovoi', ten:'Cạo vôi răng', nhom:['Nha chu'], truLab:false, labGY:[],
      buoc:[
+      {b:'cv_tv', t:'Tư vấn', tt:10, p10:1, p30:3},
       {b:'cv_l1', t:'Lần 1', tt:50, p10:5, p30:15},
       {b:'cv_l2', t:'Lần 2', tt:50, p10:5, p30:15},
      ]},
@@ -9086,6 +9104,7 @@ const QT = {
      ]},
     {id:'qt_duphong', ten:'Dự phòng', nhom:[], truLab:false, labGY:[],
      buoc:[
+      {b:'dp_tv',    t:'Tư vấn',      tt:10, p10:1, p30:3},
       {b:'dp_fluor', t:'Vecni Fluor',           p10:5, p30:10},
       {b:'dp_hot',   t:'Gắn hột (mỗi lần)', tt:50, p10:5, p30:10},
      ]},
@@ -9100,7 +9119,7 @@ const QT = {
       {b:'im_phu', t:'Phụ implant (mỗi trụ)',   tien:50000},
      ]},
     {id:'qt_tieuphau', ten:'Tiểu phẫu', nhom:[], truLab:false, labGY:[],
-     buoc:[{b:'tp_phu', t:'Phụ tiểu phẫu', p10:1, p30:1}]},
+     buoc:[{b:'tp_tv', t:'Tư vấn', tt:10, p10:1, p30:3}, {b:'tp_phu', t:'Phụ tiểu phẫu', p10:1, p30:1}]},
 
     /* ---- Răng trẻ em ----
        Nhóm này KHÔNG dùng một bộ công đoạn chung: gói chăm sóc, vệ sinh dự phòng,
@@ -9113,10 +9132,10 @@ const QT = {
      buoc:[{b:'tg_tv', t:'Tư vấn', p10:1, p30:1}]},
     {id:'qt_tre_dp', ten:'Vệ sinh & dự phòng răng trẻ em', nhom:[], truLab:false, labGY:[],
      dv:['Vệ sinh răng trẻ em','Phủ vecni fluor'],
-     buoc:[{b:'td_lam', t:'Thực hiện', p10:10, p30:10}]},
+     buoc:[{b:'td_tv', t:'Tư vấn', tt:10, p10:1, p30:3}, {b:'td_lam', t:'Thực hiện', p10:10, p30:10}]},
     {id:'qt_tre_mao', ten:'Bọc mão răng sữa', nhom:[], truLab:true, labGY:[],
      dv:['Bọc mão kim loại răng sữa'],
-     buoc:[{b:'tm_lam', t:'Thực hiện', p10:10, p30:10}]},
+     buoc:[{b:'tm_tv', t:'Tư vấn', tt:10, p10:1, p30:3}, {b:'tm_lam', t:'Thực hiện', p10:10, p30:10}]},
   ],
 
   /* ---------- Nhóm lương và các mức bị trừ ----------
