@@ -198,6 +198,19 @@ input[type=checkbox],input[type=radio]{
   flex:0 0 auto;max-width:100%;white-space:nowrap}
 /* Màn hình hẹp thì cho nhãn dài xuống dòng lại, thà nhiều dòng còn hơn tràn ra ngoài */
 @media (max-width:520px){.check-row label{white-space:normal}}
+/* Bảng công đoạn: máy tính là bảng; điện thoại xếp mỗi công đoạn thành một khối
+   để ô Người làm không bị đẩy khuất sang phải. */
+.bang-cd{min-width:560px}
+select.can-chon{border-color:var(--danger,#c0392b);box-shadow:0 0 0 2px rgba(192,57,43,.25)}
+@media (max-width:600px){
+  .bang-cd{min-width:0;width:100%}
+  .bang-cd thead{display:none}
+  .bang-cd tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .bang-cd td{display:block;padding:0;border:0;text-align:left}
+  .bang-cd td:first-child,.bang-cd td:nth-child(2),.bang-cd td:nth-child(3){grid-column:1/-1}
+  .bang-cd td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
+  .bang-cd td label input[type=checkbox]{width:22px;height:22px}
+}
 
 /* iPhone tự PHÓNG TO cả trang khi chạm vào ô nhập có cỡ chữ dưới 16px, và không thu
    lại sau khi gõ xong — đăng nhập một lần là cả app phóng to tràn ra ngoài màn hình,

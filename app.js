@@ -9421,16 +9421,16 @@ const QT = {
       const thuc = day == null ? null : day * ty;
       return `<tr>
         <td><label style="display:flex;gap:8px;align-items:center;cursor:pointer">
-          <input type="checkbox" name="lam" value="${b.b}"${x.s?' checked':''}> <b>${h(b.t)}</b></label>
+          <input type="checkbox" name="lam" value="${b.b}"${x.s?' checked':''} onchange="QT.tickBuoc(this,'${tid}')"> <b>${h(b.t)}</b></label>
           <span class="sub-line" id="ty_${b.b}">${st ? this.moTaBuocCho(b, st) + ' · ' + this.mucCua(st) + '%'
                                       : this.moTaBuoc(b) + ' (10% · 30%)'}</span></td>
-        <td><select name="ng_${b.b}" onchange="QT.tinhLai('${tid}')">
+        <td data-l="Người làm"><select name="ng_${b.b}" onchange="QT.doiNguoi(this,'${b.b}','${tid}')">
           <option value="">— chọn người làm —</option>
           ${nv.map(s=>`<option value="${s.id}"${x.s===s.id?' selected':''}>${h(s.name)}${
             s.nhomHH != null && s.nhomHH !== '' ? ' — ' + QT.mucCua(s) + '%' : ''}</option>`).join('')}</select></td>
-        <td><input type="date" name="ngay_${b.b}" value="${h(x.d||todayISO())}"></td>
-        <td class="r num" id="day_${b.b}">${day==null?'—':money(day)}</td>
-        <td class="r num" style="font-weight:600" id="thuc_${b.b}">${thuc==null?'—':money(thuc)}</td></tr>`;
+        <td data-l="Ngày"><input type="date" name="ngay_${b.b}" value="${h(x.d||todayISO())}"></td>
+        <td class="r num" data-l="Đủ 100%" id="day_${b.b}">${day==null?'—':money(day)}</td>
+        <td class="r num" data-l="Thực nhận" style="font-weight:600" id="thuc_${b.b}">${thuc==null?'—':money(thuc)}</td></tr>`;
     }).join('');
     const goc = Math.max(0, (+t.price||0) - (q.truLab ? (+t.tienLab||0) : 0));
     App.modal('Công đoạn — ' + t.name + (t.tooth ? ' (R' + t.tooth + ')' : ''), `
@@ -9463,7 +9463,7 @@ const QT = {
           <button type="button" class="btn" onclick="QT.boTatCa('${tid}')">Bỏ chọn hết</button></div>
         <div class="combo-hint">Ca làm gọn trong một buổi thì chọn người rồi bấm <b>Chọn tất cả</b> —
           khỏi tick từng dòng. Chọn xong vẫn sửa lại từng dòng được.</div></div>
-      <div class="full"><div class="tbl-wrap"><table style="min-width:560px">
+      <div class="full"><div class="tbl-wrap"><table class="bang-cd">
         <thead><tr><th>Công đoạn</th><th>Người làm</th><th>Ngày</th><th class="r">Đủ 100%</th><th class="r">Thực nhận</th></tr></thead>
         <tbody>${rows}</tbody></table></div></div>
       <div class="f full"><label>Đổi quy trình áp dụng</label>
@@ -9483,6 +9483,39 @@ const QT = {
     this.tinhLai(tid);
     App.toast('Đã gán cả ' + f.querySelectorAll('[name="lam"]').length + ' công đoạn cho '
       + ((staffById(ai) || {}).name || ''));
+  },
+  /* Tick một công đoạn: chưa có người làm thì tự điền (người ở ô "làm tất cả",
+     không thì người của dòng gần nhất đã chọn). Không có ai để điền thì đưa ô
+     người làm ra giữa màn hình — trên điện thoại ô này dễ nằm khuất, lễ tân tick
+     xong bấm lưu là công đoạn bị bỏ qua vì thiếu người. */
+  tickBuoc(cb, tid){
+    const f = cb.form; if (!f) return;
+    const sel = f.querySelector('[name="ng_' + cb.value + '"]');
+    if (cb.checked && sel && !sel.value) {
+      let ai = (document.getElementById('nguoiTatCa') || {}).value || '';
+      if (!ai) {
+        const ds = [...f.querySelectorAll('select[name^="ng_"]')];
+        const i = ds.indexOf(sel);
+        const truoc = ds.slice(0, i).reverse().find(x => x.value);
+        const sau = ds.slice(i + 1).find(x => x.value);
+        ai = (truoc || sau || {}).value || '';
+      }
+      if (ai) sel.value = ai;
+      else {
+        sel.scrollIntoView({block: 'center', behavior: 'smooth'});
+        sel.classList.add('can-chon');
+        App.toast('Chọn người làm cho công đoạn này');
+      }
+    }
+    if (sel && sel.value) sel.classList.remove('can-chon');
+    this.tinhLai(tid);
+  },
+  /* Chọn người làm thì tự tick công đoạn đó; bỏ người thì bỏ tick */
+  doiNguoi(sel, b, tid){
+    const cb = sel.form && sel.form.querySelector('[name="lam"][value="' + b + '"]');
+    if (cb) cb.checked = !!sel.value;
+    sel.classList.remove('can-chon');
+    this.tinhLai(tid);
   },
   boTatCa(tid){
     const f = document.querySelector('#modalBody form'); if (!f) return;
