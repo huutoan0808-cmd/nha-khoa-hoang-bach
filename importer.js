@@ -214,7 +214,7 @@ const Importer = {
     let st = db.staff.find(s => Combo.norm(s.name) === Combo.norm(n));
     if (!st) {
       st = {id: uid(), name: n, role: role || 'Bác sĩ điều trị', email: '', base: 0, kpiTarget: 0,
-            model: {type: role === 'Phụ tá' ? 'perCase' : 'svcGroup', rates: {}, def: 10, rate: 2}};
+            model: {type: role === 'Trợ thủ' ? 'perCase' : 'svcGroup', rates: {}, def: 10, rate: 2}};
       db.staff.push(st); if (created) created.push(n);
     }
     return st.id;
@@ -272,7 +272,7 @@ const Importer = {
         price: Treat.thanhTien(donGia, sl, pct, giam),
         tienLab: this.money(g(r, 'Tiền lab')),
         doctorId: this.staffByName(g(r, 'Bác sĩ') || g(r, 'Điều trị'), 'Bác sĩ điều trị', created),
-        assistantId: this.staffByName(g(r, 'Phụ tá'), 'Phụ tá', created),
+        assistantId: this.staffByName(g(r, 'Phụ tá'), 'Trợ thủ', created),
         status,
         date: this.anyDate(g(r, 'Ngày')) || todayISO(),
         note: g(r, 'Ghi chú'),
@@ -306,7 +306,7 @@ const Importer = {
       const owed = this.money(g(r,'Tổng thu'));
       const grp  = this.mapGroup(g(r,'Loại điều trị'));
       const docId = this.staffByName(g(r,'Điều trị'), 'Bác sĩ điều trị', created);
-      if (g(r,'Phụ tá')) this.staffByName(g(r,'Phụ tá'), 'Phụ tá', created);
+      if (g(r,'Phụ tá')) this.staffByName(g(r,'Phụ tá'), 'Trợ thủ', created);
       lastLeft[c.id] = left;
 
       /* Mỗi lần điều trị của sổ cũ vào mục "Quá trình điều trị" của hồ sơ bệnh án */
