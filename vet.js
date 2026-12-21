@@ -58,7 +58,7 @@ const VET_TRUONG = {
   huy: 'Đánh dấu hủy', huyBoi: 'Người hủy', huyLuc: 'Hủy lúc', old: 'Phiếu sổ cũ',
   lapBoi: 'Người lập', lapLuc: 'Lập lúc',
   name: 'Tên', price: 'Thành tiền', donGia: 'Đơn giá', sl: 'Số lượng',
-  giamPct: 'Giảm %', giamTien: 'Giảm tiền', status: 'Trạng thái', tooth: 'Răng',
+  giamPct: 'Giảm %', giamTien: 'Giảm tiền', giamTong: 'Giảm trên tổng bill', status: 'Trạng thái', tooth: 'Răng',
   phone: 'Điện thoại', dob: 'Ngày sinh', time: 'Giờ', note: 'Ghi chú',
 };
 

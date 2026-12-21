@@ -4380,6 +4380,13 @@ const Treat = {
         <input type="date" name="date" value="${todayISO()}" required>
         <div class="combo-hint">Mặc định là hôm nay. Thu tiền hôm trước mà nay mới nhập thì <b>sửa lại cho đúng ngày</b> —
           ghi sai ngày là doanh thu lệch với sổ tiền.</div></div>
+      ${muc.length ? `<div class="f"><label>Giảm trên tổng bill (%)</label>
+        <input type="number" name="giamTongPct" min="0" max="100" step="0.5" placeholder="0" oninput="Treat.doiMucThu()"></div>
+      <div class="f"><label>Giảm trên tổng bill (₫)</label>${Tien.o('giamTong', '', 'oninput="Treat.doiMucThu()"')}</div>
+      <div class="f full"><div class="note-block" id="giamTongNote" style="display:none"></div>
+        <div class="combo-hint">Giảm cho cả bill thì nhập ở đây — phần mềm tự chia số giảm cho các món đã tick
+          <b>theo tỷ lệ số tiền còn thiếu của từng món</b> (ghi vào ô "Giảm thêm" của món đó), nên hoa hồng
+          từng ca tính đúng. Giảm riêng một món thì vẫn sửa ở chính dịch vụ đó.</div></div>` : ''}
       <div class="f"><label>Số tiền (₫)</label>${Tien.o('amount', debt, 'required')}</div>
       <div class="f"><label>Hình thức</label><select name="method">${PAY_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div>
       <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">${db.staff.filter(s=>(s.role||'').includes('Bác sĩ') && s.active!==false&&!laDemo(s)).map(s=>`<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></div>
@@ -4397,7 +4404,47 @@ const Treat = {
     const ds = ids.map(id => (db.treatments || []).find(t => t.id === id)).filter(Boolean);
     const o = f.querySelector('[name="desc"]'), a = f.querySelector('[name="amount"]');
     if (o) o.value = ds.map(t => t.name + (t.tooth ? ' R' + t.tooth : '')).join(', ');
-    if (a) a.value = Tien.dinh(String(ds.reduce((s, t) => s + this.conThieu(t), 0)));
+    const tong = ds.reduce((s, t) => s + this.conThieu(t), 0);
+    const giam = this.giamTongTinh(f, tong);
+    if (a) a.value = Tien.dinh(String(tong - giam));
+    const n = document.getElementById('giamTongNote');
+    if (n) {
+      n.style.display = giam ? '' : 'none';
+      n.innerHTML = giam ? `Còn phải thu ${money(tong)} − giảm <b>${money(giam)}</b>
+        (${Math.round(giam / tong * 1000) / 10}%) = <b>${money(tong - giam)}</b>` : '';
+    }
+  },
+  /* Số tiền giảm trên tổng bill = % × tổng còn thiếu của các món đã tick + số tiền
+     giảm thêm; không bao giờ vượt quá tổng đó. */
+  giamTongTinh(f, tong){
+    const g = n => (f.querySelector('[name="' + n + '"]') || {}).value;
+    const pct = Math.min(100, Math.max(0, +g('giamTongPct') || 0));
+    return Math.min(tong, Math.max(0, Math.round(tong * pct / 100) + num(g('giamTong'))));
+  },
+  /* Chia số giảm cho từng món theo tỷ lệ số còn thiếu. Ghi vào giamTien của món nên
+     hoa hồng (đọc % giảm của từng ca) và mọi báo cáo tự đúng. Món cuối gánh phần lẻ
+     do làm tròn. Trả về danh sách [món, số giảm] để báo lại cho người thu. */
+  chiaGiamTong(ds, giam){
+    const tong = ds.reduce((s, t) => s + this.conThieu(t), 0);
+    if (!giam || !tong) return [];
+    let con = giam;
+    return ds.map((t, i) => {
+      const thieu = this.conThieu(t);
+      const phan = i === ds.length - 1 ? Math.min(con, thieu) : Math.min(thieu, Math.round(giam * thieu / tong));
+      con -= phan;
+      if (!phan) return null;
+      /* Món nhập từ dữ liệu cũ không có đơn giá: ô Đơn giá trong form sửa lấy luôn
+         Thành tiền làm đơn giá — trừ thẳng vào price là lần sau mở ra bị giảm hai lần.
+         Nên chốt đơn giá gốc trước khi giảm. */
+      if (t.donGia == null) {
+        const sl = +t.sl || 1;
+        if (+t.price % sl === 0) { t.donGia = +t.price / sl; t.sl = sl; }
+        else { t.donGia = +t.price; t.sl = 1; }
+      }
+      t.giamTien = (num(t.giamTien) || 0) + phan;
+      t.price = Math.max(0, (+t.price || 0) - phan);
+      return [t, phan];
+    }).filter(Boolean);
   },
   paySave(ev){
     ev.preventDefault();
@@ -4420,9 +4467,17 @@ const Treat = {
        tiền chưa có, báo cáo nào đọc cũng sai. */
     let ngay = d.date || todayISO();
     if (ngay > todayISO()) { ngay = todayISO(); App.toast('Không lập phiếu thu cho ngày tương lai — đã để về hôm nay'); }
+    /* Giảm trên tổng bill: chia vào từng món đã tick TRƯỚC khi lập phiếu */
+    const dsTick = ids.map(id => (db.treatments || []).find(t => t.id === id)).filter(Boolean);
+    const tongTick = dsTick.reduce((s, t) => s + this.conThieu(t), 0);
+    const giamTong = this.giamTongTinh(f, tongTick);
+    if (!ids.length && (num(d.giamTong) || +d.giamTongPct)) { App.toast('Giảm trên tổng bill phải tick ít nhất một dịch vụ'); return; }
+    const chia = this.chiaGiamTong(dsTick, giamTong);
     const r = {id:uid(), no:'PT-'+(db.seq.receipt++), date:ngay, customerId:App.state.treatCust, desc:d.desc, method:d.method, amount:num(d.amount), staffId:d.staffId || (me?me.id:''), doctorId:d.doctorId, group:nhom, mucIds: ids, invoice:null, lapBoi:(me?me.id:''), lapLuc:new Date().toISOString()};
+    if (giamTong) r.giamTong = giamTong;
     db.receipts.push(r);
-    save(); App.closeModal(); App.render(); App.toast('Đã lập ' + r.no + ' ✓');
+    save(); App.closeModal(); App.render();
+    App.toast('Đã lập ' + r.no + ' ✓' + (chia.length ? ' · đã giảm ' + money(giamTong) + ' cho ' + chia.length + ' dịch vụ' : ''));
     /* Lập xong mở luôn cửa sổ in khổ A5 — khách còn ngồi đó, khỏi phải tìm nút In */
     Treat.printReceipt(r.id);
   },
@@ -4545,6 +4600,7 @@ const Treat = {
       ${c&&c.phone?`<tr><td>Điện thoại:</td><td>${h(c.phone)}</td></tr>`:''}
       ${c&&fullAddr(c)?`<tr><td>Địa chỉ:</td><td>${h(fullAddr(c))}</td></tr>`:''}
       <tr><td>Lý do nộp:</td><td>${h(r.desc)}</td></tr>
+      ${r.giamTong ? `<tr><td>Đã giảm trên tổng bill:</td><td>${money(r.giamTong)}</td></tr>` : ''}
       <tr><td>Số tiền:</td><td><b style="font-size:15px">${money(r.amount)}</b></td></tr>
       <tr><td>Bằng chữ:</td><td><i>${h(docTien(r.amount))}</i></td></tr>
       <tr><td>Hình thức thanh toán:</td><td>${h(r.method)}</td></tr>
