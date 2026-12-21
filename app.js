@@ -10506,7 +10506,7 @@ const HR = {
     <form class="form-grid" onsubmit="HR.staffSave(event,'${id||''}')">
       <div class="f full"><label>Họ và tên</label><input name="name" required value="${h(st.name||'')}"></div>
       <div class="f"><label>Chức danh</label><input name="role" value="${h(st.role||'')}" list="roleList">
-        <datalist id="roleList">${['Bác sĩ điều trị','Phụ tá','Lễ tân','Quản lý','Kế toán'].map(r=>`<option value="${r}">`).join('')}</datalist></div>
+        <datalist id="roleList">${['Bác sĩ điều trị','Trợ thủ','Lễ tân','Quản lý','Kế toán'].map(r=>`<option value="${r}">`).join('')}</datalist></div>
       <div class="f"><label>Email đăng nhập</label><input name="email" type="email" value="${h(st.email||'')}" placeholder="bsduc@hoangbach.vn"></div>
       <div class="f"><label>Vai trò chính</label><select name="perm">
         ${Object.entries(ROLES).map(([k,v])=>`<option value="${k}"${(st.perm||guessRole(st.role))===k?' selected':''}>${v.label}</option>`).join('')}
