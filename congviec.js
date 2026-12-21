@@ -744,6 +744,13 @@ const DTN = {
       else if (r.method === 'Quẹt thẻ') d.the += tien;
       else d.ck += tien;                     /* Chuyển khoản và mọi hình thức khác */
     });
+    /* Khách có đến (điều trị / diễn biến) mà không có phiếu thu vẫn lên một dòng, tiền để 0,
+       để số dòng khớp "Tổng khách đến" và nhìn ra ca quên lập phiếu (21/12/2026: chị Thảo
+       chụp CBCT giá 0 → báo 5 khách mà bảng chỉ 4 dòng). */
+    const kn = (typeof Rep !== 'undefined' && Rep.khachTheoNgay) ? Rep.khachTheoNgay(ngay, ngay) : [];
+    (kn.length ? kn[0][1].ds : []).filter(x => !x.so && !theo.has(x.cid)).forEach(x =>
+      theo.set(x.cid, {ten: x.c ? x.c.name : '(khách đã xoá)', noiDung: (x.dv.length ? x.dv : x.nd).slice(),
+                       tm: 0, ck: 0, the: 0, khongThu: true}));
     const dong = [...theo.values()];
     const tong = dong.reduce((s, x) => ({tm: s.tm + x.tm, ck: s.ck + x.ck, the: s.the + x.the}), {tm: 0, ck: 0, the: 0});
     tong.tat = tong.tm + tong.ck + tong.the;
@@ -816,10 +823,10 @@ const DTN = {
       <td style="${vien};text-align:center">${i + 1}</td>
       <td style="${vien}">${h(x.ten)}</td>
       <td style="${vien}">${h(x.noiDung.join(', '))}</td>
-      <td style="${vien};${so}">${this.so(x.tm)}</td>
-      <td style="${vien};${so}">${this.so(x.ck)}</td>
-      ${k.coThe ? `<td style="${vien};${so}">${this.so(x.the)}</td>` : ''}
-      <td style="${vien};${so}">${this.so(x.tm + x.ck + x.the)}</td></tr>`).join('')
+      <td style="${vien};${so}">${this.so(x.tm) || (x.khongThu ? '0' : '')}</td>
+      <td style="${vien};${so}">${this.so(x.ck) || (x.khongThu ? '0' : '')}</td>
+      ${k.coThe ? `<td style="${vien};${so}">${this.so(x.the) || (x.khongThu ? '0' : '')}</td>` : ''}
+      <td style="${vien};${so}">${this.so(x.tm + x.ck + x.the) || (x.khongThu ? '0' : '')}</td></tr>`).join('')
       || `<tr><td colspan="${cot}" style="${vien};text-align:center;color:#667">Chưa có phiếu thu nào trong ngày.</td></tr>`;
     const tongO = `${vien};${so};color:#d40000;font-weight:800;font-size:1.15em`;
     return `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;min-width:640px;font-size:14px;color:#111;background:#fff">
