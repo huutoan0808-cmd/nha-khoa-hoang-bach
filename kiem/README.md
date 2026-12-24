@@ -244,3 +244,6 @@ tháng sau mặc định theo tháng trước; lễ tân chỉ xem + bấm "Đã
 
 ## cccd.js
 Quét mã QR căn cước (v285). Đọc chuỗi QR giả (số CCCD|CMND|tên|ngày sinh|giới tính|địa chỉ|ngày cấp): tên viết hoa, ngày đổi ISO, giới tính; địa chỉ 3 cấp cũ ở Kiên Giang được quy đổi sang An Giang + phường mới theo bảng Importer, tỉnh khác đã gộp thì đổi tỉnh nhưng để trống phường và giữ nguyên chuỗi cũ; địa chỉ 2 cấp mới không sinh địa chỉ cũ; QR không phải căn cước, số sai, chuỗi rỗng đều bị từ chối. Chạy: `node kiem/cccd.js`.
+
+## dat-hen-online.js
+Trang khách tự đặt hẹn (v290). Giờ theo đúng ngày chọn (T7 khác ngày thường), hẹn lệch giờ như 08:15 chặn cả hai khung nó đè lên, hết giờ hôm nay không báo nhầm là kín, trả lời muộn của ngày cũ không đè ngày mới, và **không bao giờ ghi vào `db.appointments`**. Kèm kiểm hàm `gio_ban` ở app và tệp SQL Gò Quao giống hệt nhau. Chạy: `node kiem/dat-hen-online.js`.

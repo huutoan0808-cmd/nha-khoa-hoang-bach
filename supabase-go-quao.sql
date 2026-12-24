@@ -125,22 +125,29 @@ create index if not exists datlich_created_idx on datlich(created_at desc);
 create or replace function gio_ban(ngay date)
 returns table(gio text, dur int)
 language sql security definer set search_path = public as $$
-  select data->>'time', coalesce(nullif(data->>'dur','')::int, 30)
-  from records
-  where tbl = 'appointments' and not deleted
-    and data->>'date' = ngay::text
-    and coalesce(data->>'status','') <> 'Huy'
+  with moi as (
+    select e.data, e.deleted from emr e where e.tbl = 'appointments'
+    union all
+    select r.data, r.deleted from records r where r.tbl = 'appointments'
+      and not exists (select 1 from emr e2 where e2.id = r.id)
+  )
+  select data->>'time', coalesce(substring(data->>'dur' from '[0-9]+')::int, 30)
+  from moi
+  where not coalesce(deleted, false)
+    and data->>'date' = gio_ban.ngay::text
+    and coalesce(data->>'time','') <> ''
+    and coalesce(data->>'status','') not in ('Hủy','Huỷ','Huy')
   union all
-  select gio, 30 from datlich
-  where ngay = gio_ban.ngay and trangthai <> 'Tu choi'
+  select d.gio, 30 from datlich d
+  where d.ngay = gio_ban.ngay
+    and coalesce(d.trangthai,'Cho xac nhan') in ('Cho xac nhan','Chờ xác nhận')
 $$;
 revoke all on function gio_ban(date) from public;
 grant execute on function gio_ban(date) to anon, authenticated;
 
-/* Ghi chú: lịch hẹn của phòng khám đã chuyển sang kho hồ sơ bệnh án (bảng emr),
-   nên hàm trên chỉ còn thấy phần lịch hẹn còn sót trong records. Giữ y nguyên
-   như phần mềm đang dùng ở chi nhánh Thời Đại để hai nơi hoạt động giống nhau;
-   sửa khác đi là lệch với mã nguồn. */
+/* Ghi chú: lịch hẹn nằm ở kho hồ sơ bệnh án (bảng emr), bản cũ có thể còn sót trong
+   records; cùng mã thì lấy bản ở emr. Yêu cầu online chỉ tính khi còn chờ duyệt, vì
+   nhận rồi thì đã thành lịch hẹn. Giữ giống hệt DatHen.SQL trong app.js. */
 
 
 /* ---------------------------------------------------------------------

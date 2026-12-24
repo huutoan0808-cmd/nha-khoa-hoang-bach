@@ -10183,18 +10183,19 @@ const DatHen = {
 
   /* ---------- Khung giờ ---------- */
   /* Các mốc giờ trong ca làm việc, bỏ giờ nghỉ trưa */
-  khungGio(){
-    const ca = Att.ca(todayISO()), ra = [];
+  khungGio(ngay){
+    const ca = Att.ca(ngay || todayISO()), ra = [];
     ca.forEach(c => { for (let t = c.s; t + this.BUOC <= c.e; t += this.BUOC) ra.push(t); });
     return ra;
   },
-  /* Khung nào đã kín: đủ số ghế thì thôi, chưa đủ thì vẫn nhận thêm */
-  ban(ngay, lich){
+  /* Mỗi khung có mấy hẹn đè lên. Tính theo khoảng giờ giao nhau: hẹn 08:15 vẫn chiếm
+     khung 08:00 và 08:30, không chỉ những hẹn rơi đúng mốc 30 phút. */
+  ban(khung, lich){
     const dem = {};
     (lich || []).forEach(a => {
-      const b = hm2m(a.gio || a.time); if (b == null) return;
-      const dur = +(a.dur || 30);
-      for (let t = b; t < b + dur; t += this.BUOC) dem[t] = (dem[t] || 0) + 1;
+      const b = hm2m(a.gio); if (b == null) return;
+      const het = b + (+a.dur || 30);
+      khung.forEach(t => { if (t < het && t + this.BUOC > b) dem[t] = (dem[t] || 0) + 1; });
     });
     return dem;
   },
@@ -10202,20 +10203,21 @@ const DatHen = {
 
   /* Khung còn nhận được khách, kèm số chỗ còn lại */
   slotTrong(ngay, lich, batDauTu){
-    const dem = this.ban(ngay, lich), ghe = this.soGhe();
+    const khung = this.khungGio(ngay), dem = this.ban(khung, lich), ghe = this.soGhe();
     const homNay = ngay === todayISO();
     const bayGio = hm2m(nowHM());
-    return this.khungGio().map(t => ({
+    return khung.map(t => ({
       t, hm: m2hm(t),
       con: Math.max(0, ghe - (dem[t] || 0)),
-      quaGio: homNay && t <= bayGio + (batDauTu || 0),
+      quaGio: ngay < todayISO() || (homNay && t <= bayGio + (batDauTu || 0)),
     }));
   },
 
   /* ---------- Trang đặt hẹn của khách (#book) ---------- */
   trangKhach(){
-    const ngay = App.state.bkNgay || todayISO();
+    const ngay = this.ngayChon();
     const st = App.state.bkStatus || {};
+    if (!st.xong) this.napGio(ngay);
     const cl = db.clinic || {};
     return `<div style="max-width:520px;margin:0 auto">
       <div class="page-head"><h1>Đặt lịch hẹn</h1>
@@ -10247,7 +10249,7 @@ const DatHen = {
           <div class="f full"><label>Ghi chú (không bắt buộc)</label>
             <input name="ghichu" placeholder="Vd: đau răng hàm dưới bên phải"></div>
         </div>
-        <div class="note-block" style="margin-top:10px">Giờ làm việc hôm nay: <b>${h(Att.moTaCa(todayISO()))}</b>.
+        <div class="note-block" style="margin-top:10px">Giờ làm việc <span id="bkCa">${this.moTaGio(ngay)}</span>.
           Đây mới là <b>yêu cầu đặt hẹn</b> — phòng khám sẽ gọi lại xác nhận.
           ${cl.phone?`<br>Cần gấp xin gọi thẳng <b>${h(cl.phone)}</b>${cl.phone2?' hoặc <b>'+h(cl.phone2)+'</b>':''}.`:''}</div>
         <div class="form-actions" style="margin-top:12px">
@@ -10255,25 +10257,50 @@ const DatHen = {
       </div></form>`}
     </div>`;
   },
+  /* Giờ đã kín để riêng ở đây, KHÔNG ghi vào db: máy nhân viên mở trang này mà ghi đè
+     db.appointments là mất lịch hẹn thật. ngày -> {luc, ds:[{gio,dur}]} */
+  _ban: {}, _loi: {},
+  ngayChon(){ return App.state.bkNgay || todayISO(); },
+  moTaGio(ngay){
+    return (ngay === todayISO() ? 'hôm nay' : 'ngày ' + fmtD(ngay)) + ': <b>' + h(Att.moTaCa(ngay)) + '</b>';
+  },
   slotHTML(ngay){
-    const lich = (db.appointments || []).filter(a => a.date === ngay && a.status !== 'Hủy')
-      .concat((db.datlich || []).filter(x => x.ngay === ngay && x.trangThai !== 'Từ chối'));
-    const ds = this.slotTrong(ngay, lich, 30);
+    const b = this._ban[ngay];
+    if (!b && Cloud.configured() && !this._loi[ngay]) return '<div class="sub-line">Đang tải giờ trống…</div>';
+    const ds = this.slotTrong(ngay, b ? b.ds : [], 30);
     if (!ds.length) return '<div class="sub-line">Chưa đặt giờ làm việc cho phòng khám.</div>';
-    const con = ds.filter(s => s.con > 0 && !s.quaGio);
-    if (!con.length) return '<div class="note-block">Ngày này đã kín lịch. Xin chọn ngày khác.</div>';
+    if (!ds.some(s => s.con > 0 && !s.quaGio)) return '<div class="note-block">'
+      + (ds.every(s => s.quaGio) || ds.some(s => s.con > 0)
+        ? (ngay < todayISO() ? 'Ngày này đã qua' : 'Hôm nay đã hết giờ nhận đặt hẹn') + ', xin chọn ngày khác.' : 'Ngày này đã kín lịch. Xin chọn ngày khác.') + '</div>';
+    const g = document.getElementById('bkGio'), dang = g ? g.value : '';
     return `<div class="slot-ds">${ds.map(s => {
       const duoc = s.con > 0 && !s.quaGio;
-      return `<button type="button" class="slot ${duoc ? '' : 'het'}" ${duoc ? '' : 'disabled'}
+      return `<button type="button" class="slot ${duoc ? '' : 'het'}${duoc && s.hm === dang ? ' chon' : ''}" ${duoc ? '' : 'disabled'}
         onclick="DatHen.chonGio('${s.hm}',this)" title="${s.quaGio ? 'Đã qua giờ' : s.con ? 'Còn ' + s.con + ' chỗ' : 'Đã kín'}">
         ${s.hm}</button>`;
     }).join('')}</div>`;
   },
+  /* Vẽ lại khung giờ; giờ khách đang chọn mà vừa bị kín thì bỏ chọn */
+  veSlot(){
+    const o = document.getElementById('bkSlot'); if (!o) return;
+    const ngay = this.ngayChon();
+    o.innerHTML = this.slotHTML(ngay);
+    const c = document.getElementById('bkCa'); if (c) c.innerHTML = this.moTaGio(ngay);
+    const g = document.getElementById('bkGio');
+    if (g && g.value && !o.querySelector('.slot.chon')) g.value = '';
+  },
+  /* Hỏi máy chủ giờ đã kín rồi vẽ lại. Mới hỏi trong vòng một phút thì thôi. */
+  async napGio(ngay){
+    const b = this._ban[ngay];
+    if (b && Date.now() - b.luc < 60000) return;
+    await this.taiLich(ngay);
+    if (this.ngayChon() === ngay) this.veSlot();
+  },
   doiNgay(v){
     App.state.bkNgay = v;
-    const o = document.getElementById('bkSlot');
-    if (o) o.innerHTML = this.slotHTML(v);
     const g = document.getElementById('bkGio'); if (g) g.value = '';
+    this.veSlot();
+    return this.napGio(this.ngayChon());
   },
   chonGio(hm, nut){
     document.querySelectorAll('#bkSlot .slot').forEach(x => x.classList.remove('chon'));
@@ -10288,11 +10315,10 @@ const DatHen = {
     if (sdt.length < 9) { App.toast('Số điện thoại chưa đúng'); return; }
     /* Kiểm lại lần cuối phòng khi có người khác vừa đặt trùng giờ */
     await this.taiLich(d.ngay);
-    const lich = (db.appointments || []).filter(a => a.date === d.ngay && a.status !== 'Hủy')
-      .concat((db.datlich || []).filter(x => x.ngay === d.ngay && x.trangThai !== 'Từ chối'));
-    const s = this.slotTrong(d.ngay, lich, 30).find(x => x.hm === d.gio);
+    const b = this._ban[d.ngay];
+    const s = this.slotTrong(d.ngay, b ? b.ds : [], 30).find(x => x.hm === d.gio);
     if (!s || !s.con || s.quaGio) {
-      App.toast('Vừa có người đặt mất khung giờ này, xin chọn giờ khác');
+      App.toast(s && s.quaGio ? 'Khung giờ này đã qua, xin chọn giờ khác' : 'Vừa có người đặt mất khung giờ này, xin chọn giờ khác');
       this.doiNgay(d.ngay); return;
     }
     App.toast('Đang gửi…');
@@ -10301,6 +10327,7 @@ const DatHen = {
     try {
       await Cloud.req('/rest/v1/datlich', {method:'POST',
         headers:{Authorization:'Bearer ' + Cloud.cfg.key, Prefer:'return=minimal'}, body:[o]});
+      delete this._ban[o.ngay];      /* vừa thêm một chỗ kín, lần sau phải hỏi lại */
       App.state.bkStatus = {xong:1, ten:o.ten, ngay:o.ngay, gio:o.gio};
       App.render();
     } catch(e){
@@ -10313,9 +10340,9 @@ const DatHen = {
     try {
       const r = await Cloud.req('/rest/v1/rpc/gio_ban', {method:'POST',
         headers:{Authorization:'Bearer ' + Cloud.cfg.key}, body:{ngay}});
-      db.appointments = (r || []).map((x,i) => ({id:'busy'+i, date:ngay, time:x.gio, dur:x.dur||30, status:'Đã xác nhận'}));
-      db.datlich = [];
-    } catch(e){ /* không lấy được thì cứ để khách chọn, lễ tân duyệt sau */ }
+      this._ban[ngay] = {luc: Date.now(), ds: (r || []).map(x => ({gio: x.gio, dur: +x.dur || 30}))};
+      delete this._loi[ngay];
+    } catch(e){ this._loi[ngay] = 1; /* không lấy được thì cứ để khách chọn, lễ tân duyệt sau */ }
   },
 
   /* ---------- Phía phòng khám: duyệt yêu cầu ---------- */
@@ -10449,17 +10476,27 @@ create policy p_datlich_ql on datlich for all to authenticated using (true) with
 
 -- Ham tra ve CAC GIO DA KIN trong mot ngay. Chi tra gio va thoi luong,
 -- KHONG tra ten hay so dien thoai cua benh nhan nao.
+-- Lich hen nam o bang emr (ban cu con sot o records); cung ma thi lay ban o emr.
+-- Yeu cau online chi tinh khi con cho: da nhan thi no da thanh lich hen roi.
 create or replace function gio_ban(ngay date)
 returns table(gio text, dur int)
 language sql security definer set search_path = public as $$
-  select data->>'time', coalesce(nullif(data->>'dur','')::int, 30)
-  from records
-  where tbl = 'appointments' and not deleted
-    and data->>'date' = ngay::text
-    and coalesce(data->>'status','') <> 'Huy'
+  with moi as (
+    select e.data, e.deleted from emr e where e.tbl = 'appointments'
+    union all
+    select r.data, r.deleted from records r where r.tbl = 'appointments'
+      and not exists (select 1 from emr e2 where e2.id = r.id)
+  )
+  select data->>'time', coalesce(substring(data->>'dur' from '[0-9]+')::int, 30)
+  from moi
+  where not coalesce(deleted, false)
+    and data->>'date' = gio_ban.ngay::text
+    and coalesce(data->>'time','') <> ''
+    and coalesce(data->>'status','') not in ('Hủy','Huỷ','Huy')
   union all
-  select gio, 30 from datlich
-  where ngay = gio_ban.ngay and trangthai <> 'Tu choi'
+  select d.gio, 30 from datlich d
+  where d.ngay = gio_ban.ngay
+    and coalesce(d.trangthai,'Cho xac nhan') in ('Cho xac nhan','Chờ xác nhận')
 $$;
 revoke all on function gio_ban(date) from public;
 grant execute on function gio_ban(date) to anon, authenticated;`,
