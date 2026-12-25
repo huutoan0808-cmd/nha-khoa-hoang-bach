@@ -7819,12 +7819,249 @@ const Inv = {
       <td><b>${h(r.name)}</b><br><span class="sub-line">${(r.lots||[]).map(l =>
         (l.qty + ' × ' + (l.expiry ? 'HSD ' + fmtD(l.expiry) : 'không hạn'))).join(' · ')}</span></td>
       <td class="r num" style="font-weight:700;color:${r.sign>0?'var(--ok)':'var(--danger)'}">${r.sign>0?'+':'−'}${r.qty} ${h(r.unit||'')}</td>
-      <td>${h(r.reason||'')}</td><td class="sub-line">${h(r.staffName||'')}</td></tr>`).join('')
+      <td>${h(r.reason||'')}${r.soPhieu ? `<div class="sub-line">Phiếu ${h(r.soPhieu)}${r.ncc ? ' · ' + h(r.ncc) : ''}</div>` : ''}</td><td class="sub-line">${h(r.staffName||'')}</td></tr>`).join('')
       || '<tr><td colspan="5" class="sub-line">Chưa có lần nhập xuất nào.</td></tr>';
     App.modal('Nhật ký nhập — xuất kho', `
       <div class="tbl-wrap"><table style="min-width:640px">
         <thead><tr><th>Ngày</th><th>Vật tư / lô</th><th class="r">Số lượng</th><th>Lý do</th><th>Người làm</th></tr></thead>
         <tbody>${rows}</tbody></table></div>`);
+  },
+
+  /* ---------- NHAP KHO TU ANH HOA DON ----------
+     App khong tu doc duoc anh. Tro ly AI doc anh ra bang, dan vao day; app lo phan con lai:
+     doi ten tren hoa don thanh ten quen trong kho, cong ton, ghi nhat ky kem so phieu.
+     Ten la thi nguoi nhap sua mot lan, app nho o tenHD tren lo hang de lan sau tu dien. */
+  CAU_NHAC: `Đọc ảnh hoá đơn / phiếu giao hàng này và trả lại đúng mẫu dưới đây, không thêm lời nào khác.
+Số phiếu: ...
+Ngày: dd/mm/yyyy
+Nhà cung cấp: ...
+Tổng tiền: ...
+Tên hàng | ĐVT | SL | Giá sau thuế | HSD
+Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng dấu |. Tên hàng chép nguyên văn cả size, màu, mã A2/A3. Giá là giá MỘT đơn vị đã gồm thuế và trừ chiết khấu; hàng tặng ghi giá 0. HSD ghi dd/mm/yyyy, không có thì để trống. Chữ nào mờ không chắc thì thêm (?) sau tên, đừng đoán.`,
+  _anh: null,
+  chuan(s){ return Combo.norm(s == null ? '' : s).replace(/\(\?\)/g, ' ').replace(/\s+/g, ' ').trim(); },
+  /* So kieu Viet Nam lan kieu Anh: 82.000 · 61.904,76 · 1,250,000 · 2,5 */
+  soPhieu(v){
+    let s = String(v == null ? '' : v).replace(/[^\d.,-]/g, '').replace(/[.,]+$/, '');
+    if (!s) return 0;
+    const c = s.lastIndexOf('.'), p = s.lastIndexOf(',');
+    if (c >= 0 && p >= 0) s = c > p ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?[1-9]\d{0,2}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, '');
+    else s = s.replace(',', '.');
+    const n = parseFloat(s); return isNaN(n) ? 0 : n;
+  },
+  ngayPhieu(v){
+    const s = String(v || '').trim(), hop = (y, m, d) => {
+      const t = new Date(Date.UTC(+y, m - 1, +d));
+      return t.getUTCMonth() === m - 1 && t.getUTCDate() === +d ? t.toISOString().slice(0, 10) : '';
+    };
+    let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return hop(m[1], m[2], m[3]);
+    m = s.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)/);
+    return m ? hop(m[3].length === 2 ? '20' + m[3] : m[3], m[2], m[1]) : '';
+  },
+  docBang(text){
+    const kq = { soPhieu:'', ngay:'', ncc:'', tong:0, rows:[] };
+    const lines = String(text || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !/^```/.test(x) && !/^[|\s:\-–—+]+$/.test(x));
+    const nhan = [[/^(so phieu|so hoa don|so hd|so chung tu)$/, 'soPhieu'], [/^ngay( .*)?$/, 'ngay'],
+      [/^(nha cung cap|ncc|don vi ban)$/, 'ncc'], [/^(tong|tong cong|tong tien|tong thanh toan)$/, 'tong']];
+    const hang = [];
+    lines.forEach(l => {
+      const g = l.replace(/\*\*/g, ''), i = g.indexOf(':');
+      if (i > 0) {
+        const k = this.chuan(g.slice(0, i).replace(/[|;]/g, ' ')), o = nhan.find(x => x[0].test(k));
+        if (o) { const v = g.slice(i + 1).replace(/[|]/g, ' ').trim().replace(/^\.+$/, '');
+          kq[o[1]] = o[1] === 'ngay' ? this.ngayPhieu(v) : o[1] === 'tong' ? this.soPhieu(v) : v; return; }
+      }
+      hang.push(g);
+    });
+    const co = c => hang.some(l => l.includes(c));
+    const ngan = co('|') ? '|' : co('\t') ? '\t' : co(';') ? ';' : ',';
+    const tach = l => {
+      if (ngan === '|') return l.replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
+      const o = []; let cur = '', q = false;
+      for (const ch of l) {
+        if (ch === '"') q = !q; else if (ch === ngan && !q) { o.push(cur.trim()); cur = ''; } else cur += ch;
+      }
+      o.push(cur.trim()); return o;
+    };
+    let cot = { t:0, d:1, sl:2, gia:3, han:4 };
+    hang.forEach(l => {
+      const o = tach(l), n = o.map(x => this.chuan(x));
+      const tim = re => n.findIndex(x => re.test(x));
+      const cT = tim(/^(ten|mat hang|hang hoa|dien giai)/), cS = tim(/^(sl|so luong|s\.luong)/);
+      if (cT >= 0 && cS >= 0) {
+        let g = tim(/gia.*(sau|gom|co).*(thue|vat)/); if (g < 0) g = tim(/^(don gia|gia)/);
+        cot = { t:cT, d:tim(/^(dvt|don vi|d\.vi)/), sl:cS, gia:g, han:tim(/^(hsd|han)/), tt:tim(/^(thanh tien|tien)/) };
+        return;
+      }
+      const t = o[cot.t] || ''; if (!t || o.length < 2) return;
+      if (/^(tong|tong cong|tong tien|cong)$/.test(this.chuan(t))) { kq.tong = kq.tong || this.soPhieu(o.filter(Boolean).pop()); return; }
+      const sl = this.soPhieu(o[cot.sl]);
+      let gia = this.soPhieu(o[cot.gia]);
+      if (!gia && cot.tt >= 0 && sl) gia = this.soPhieu(o[cot.tt]) / sl;
+      kq.rows.push({ t, d:o[cot.d] || '', sl, gia, han:this.ngayPhieu(o[cot.han]) });
+    });
+    return kq;
+  },
+  /* Don vi dang dung cua mot ten: kho truoc, danh muc co san sau. '' = ten moi */
+  donViCua(name){
+    const g = this.nhomCua(name); if (g) return g.unit || '';
+    const v = VAT_LIEU.find(x => this.chuan(x.n) === this.chuan(name));
+    return v ? v.d || '' : '';
+  },
+  /* muc: 'chac' = ten chac chan · 'doan' = doan gan giong, can nhin lai · 'moi' = ten chua co */
+  khopTen(t, d){
+    const nt = this.chuan(t), nd = this.chuan(d);
+    for (const l of db.inventory || []) {
+      const x = (l.tenHD || []).find(y => this.chuan(y.t) === nt && this.chuan(y.d) === nd);
+      if (x) return { name:l.name, unit:l.unit || '', he:num(x.he) || 1, muc:'chac' };
+    }
+    const kq = (name, muc) => { const u = this.donViCua(name) || d;
+      return { name, unit:u, he:1, muc, lech:!!nd && this.chuan(u) !== nd }; };
+    const coTu = w => { const i = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(^|[^a-z0-9])' + i + '(?![a-z0-9]|\\.\\d)').test(nt); };
+    const b = TEN_HOA_DON.find(x => x.k.every(coTu));
+    if (b) {
+      /* Kho da goi gon la "Ong hut xanh" thi cong vao do, dung de them dong co duoi hang */
+      const gon = b.n.split(' — ')[0], g = this.nhomCua(b.n) ? null : this.nhomCua(gon);
+      const name = g && this.chuan(g.unit) === this.chuan(b.d) ? g.name : b.n;
+      const u = this.donViCua(name) || b.d;
+      return { name, unit:u, he:1, muc:'chac', lech:!!nd && !b.dv.includes(nd) && this.chuan(u) !== nd };
+    }
+    const ds = [...this.nhom().map(g => g.name), ...VAT_LIEU.map(v => v.n)];
+    const y = ds.find(n => this.chuan(n) === nt); if (y) return kq(y, 'chac');
+    /* Gan giong: so theo tung chu; ma so (A3, #15, size M) phai trung het moi tinh */
+    const tu = s => [...new Set(this.chuan(s).split(/[^a-z0-9.]+/).map(x => x.replace(/^\.+|\.+$/g, '')).filter(Boolean))];
+    const ma = a => a.filter(x => /\d/.test(x) || /^(xs|s|m|l|xl)$/.test(x)).sort().join(' ');
+    const a = tu(t); let nhat = null, diem = 0;
+    ds.forEach(n => { const c = tu(n); if (ma(a) !== ma(c)) return;
+      const s = 2 * a.filter(x => c.includes(x)).length / (a.length + c.length);
+      if (s > diem) { diem = s; nhat = n; } });
+    if (nhat && diem >= 0.6) return kq(nhat, 'doan');
+    return { name:t, unit:d, he:1, muc:'moi', lech:false };
+  },
+  anhForm(){
+    const a = this._anh || {};
+    App.modal('Nhập kho từ ảnh hoá đơn', `
+    <div class="card mb"><div class="card-h"><h2>Làm theo 4 bước</h2></div><div class="card-b">
+      <div class="alert-line"><span class="alert-ico info">1</span><div><b>Chụp hoá đơn / phiếu giao hàng</b>, thẳng góc, đủ sáng.</div></div>
+      <div class="alert-line"><span class="alert-ico info">2</span><div><b>Chép câu nhắc</b>, gửi cùng ảnh cho trợ lý AI.
+        <div style="margin-top:6px"><button type="button" class="btn small" onclick="Inv.chepCauNhac()">Chép câu nhắc</button></div></div></div>
+      <div class="alert-line"><span class="alert-ico info">3</span><div><b>Dán nguyên phần trả lời</b> vào ô bên dưới. Mỗi lần một phiếu.</div></div>
+      <div class="alert-line"><span class="alert-ico info">4</span><div><b>Xem lại từng dòng</b> rồi mới ghi vào kho.</div></div>
+    </div></div>
+    <form class="form-grid" onsubmit="Inv.anhDoc(event)">
+      <div class="f full"><label>Dán bảng vào đây</label>
+        <textarea name="bang" required style="min-height:170px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px"
+          placeholder="Số phiếu: BH03404&#10;Ngày: 22/12/2026&#10;Nhà cung cấp: Đức Phát&#10;Tên hàng | ĐVT | SL | Giá sau thuế | HSD&#10;Găng tay size S | Hộp | 80 | 82.000 |">${h(a.text || '')}</textarea></div>
+      <div class="form-actions full"><span class="spacer"></span>
+        <button type="button" class="btn" onclick="App.closeModal()">Huỷ</button>
+        <button class="btn primary">Xem trước</button></div>
+    </form>`);
+  },
+  chepCauNhac(){
+    const xong = () => App.toast('Đã chép câu nhắc ✓'), lui = () => prompt('Chép câu nhắc:', this.CAU_NHAC);
+    if (navigator.clipboard) navigator.clipboard.writeText(this.CAU_NHAC).then(xong, lui); else lui();
+  },
+  anhDoc(ev){
+    ev.preventDefault();
+    const text = Object.fromEntries(new FormData(ev.target).entries()).bang;
+    const k = this.docBang(text);
+    if (!k.rows.length) return App.toast('Không đọc được dòng hàng nào. Kiểm lại phần vừa dán.');
+    this._anh = Object.assign(k, { text, ngay:k.ngay || todayISO(), rows:k.rows.map(r => {
+      const m = this.khopTen(r.t, r.d);
+      return Object.assign(r, { name:m.name, unit:m.unit, muc:m.muc, lech:!!m.lech, qty:Math.round(r.sl * m.he * 1000) / 1000,
+        chon:!m.lech && r.sl > 0 });
+    }) });
+    this.anhXem();
+  },
+  anhXem(){
+    const a = this._anh; if (!a) return this.anhForm();
+    const tong = a.rows.reduce((s, r) => s + r.sl * r.gia, 0), lechTien = a.tong && Math.abs(a.tong - tong) > Math.max(10, a.rows.length * 5);
+    const bo = a.rows.filter(r => !r.chon).length;
+    const ghi = r => r.lech ? `<span class="pill warn">Phiếu ghi ${h(r.d)}, kho tính ${h(r.unit)}</span><div class="sub-line">Đổi số lượng ra ${h(r.unit)} rồi đánh dấu chọn</div>`
+      : !(r.sl > 0) ? '<span class="pill warn">Chưa đọc được số lượng</span>'
+      : r.muc === 'doan' ? '<span class="pill warn">Đoán gần giống, xem lại tên</span>'
+      : r.muc === 'moi' ? '<span class="pill">Tên mới</span>' : '<span class="pill ok">Khớp</span>';
+    const o = (i, k, v, w, them) => `<input value="${h(v)}" style="width:${w}" onchange="Inv.anhSua(${i},'${k}',this.value)" ${them || ''}>`;
+    App.modal('Xem lại trước khi nhập kho', `
+    <datalist id="dsVatTu">${this.goiYTen().map(x => `<option value="${h(x.t)}">`).join('')}</datalist>
+    <div class="form-grid">
+      <div class="f"><label>Số phiếu</label><input value="${h(a.soPhieu)}" onchange="Inv._anh.soPhieu=this.value.trim()"></div>
+      <div class="f"><label>Ngày nhập</label><input type="date" value="${h(a.ngay)}" onchange="Inv._anh.ngay=this.value"></div>
+      <div class="f full"><label>Nhà cung cấp</label><input value="${h(a.ncc)}" onchange="Inv._anh.ncc=this.value.trim()"></div>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th></th><th>Tên trong kho</th><th>ĐVT</th><th class="r">SL</th><th>HSD</th></tr></thead><tbody>
+      ${a.rows.map((r, i) => `<tr>
+        <td><input type="checkbox"${r.chon ? ' checked' : ''} onchange="Inv.anhSua(${i},'chon',this.checked)"></td>
+        <td>${o(i, 'name', r.name, '100%;min-width:220px', 'list="dsVatTu"')}
+          <div class="sub-line">Phiếu: ${h(r.t)} · ${h(r.sl)} ${h(r.d)} × ${r.gia ? money(r.gia) : '0đ (tặng)'}</div>${ghi(r)}</td>
+        <td>${o(i, 'unit', r.unit, '70px')}</td>
+        <td class="r">${o(i, 'qty', r.qty, '70px', 'inputmode="decimal"')}</td>
+        <td>${o(i, 'han', r.han, '135px', 'type="date"')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="note-block"><b>Tổng tiền theo từng dòng: ${money(tong)}</b>${a.tong ? ` · Tổng ghi trên phiếu: ${money(a.tong)}` : ''}
+      ${lechTien ? '<br><b>Hai số không khớp.</b> Có dòng bị đọc sai hoặc thiếu, xem lại với ảnh trước khi nhập.' : ''}
+      ${bo ? `<br><b>${bo} dòng chưa chọn</b> sẽ không được nhập.` : ''}
+      <br>Sửa tên ở đây một lần, lần sau app tự điền đúng tên đó.</div>
+    <div class="form-actions"><button class="btn" onclick="Inv.anhForm()">Dán lại</button><span class="spacer"></span>
+      <button class="btn primary" onclick="Inv.anhLuu()">Nhập ${a.rows.length - bo} dòng vào kho</button></div>`);
+  },
+  anhSua(i, k, v){
+    const r = this._anh && this._anh.rows[i]; if (!r) return;
+    if (k === 'chon') r.chon = !!v;
+    else if (k === 'qty') { r.qty = this.soPhieu(v); r.chon = r.qty > 0; if (r.qty > 0) { r.lech = false; r.sl = r.sl || r.qty; } }
+    else if (k === 'name') {
+      r.name = String(v).trim(); const u = this.donViCua(r.name);
+      r.muc = u || this.nhomCua(r.name) ? 'chac' : 'moi';
+      r.unit = u || r.d; r.lech = !!u && !!r.d && this.chuan(u) !== this.chuan(r.d);
+      r.qty = r.sl; r.chon = !r.lech && r.qty > 0 && !!r.name;
+    } else r[k] = String(v).trim();
+    this.anhXem();
+  },
+  anhLuu(){
+    const a = this._anh; if (!a) return;
+    const ds = a.rows.filter(r => r.chon);
+    if (!ds.length) return App.toast('Chưa chọn dòng nào để nhập');
+    if (ds.some(r => !r.name || !(r.qty > 0))) return App.toast('Có dòng thiếu tên hoặc số lượng');
+    /* Mot ten chi duoc mot don vi, vi man Kho cong ton theo ten */
+    const dv = {};
+    for (const r of ds) {
+      const g = this.nhomCua(r.name), k = this.chuan(r.name), u = g && g.unit ? g.unit : dv[k];
+      if (u && this.chuan(u) !== this.chuan(r.unit)) return App.toast(`"${r.name}" trong kho tính theo ${u}. Đổi số lượng ra ${u}, hoặc đặt tên khác.`);
+      dv[k] = u || r.unit;
+    }
+    const sp = this.chuan(a.soPhieu);
+    if (sp) {
+      const cu = (db.invLog || []).find(l => {
+        const x = this.chuan(l.ncc), y = this.chuan(a.ncc);
+        return this.chuan(l.soPhieu) === sp && (!x || !y || x.includes(y) || y.includes(x));
+      });
+      if (cu && !confirm(`Phiếu ${a.soPhieu} đã nhập kho rồi (ngày ${fmtD(cu.date)}).\n\nNhập thêm lần nữa sẽ cộng đôi tồn kho. Vẫn nhập?`)) return;
+    }
+    db.inventory = db.inventory || [];
+    ds.forEach(r => {
+      const g = this.nhomCua(r.name), k = this.chuan(r.name);
+      let lo = db.inventory.find(l => this.chuan(l.name) === k && (l.expiry || '') === (r.han || ''));
+      if (!lo) {
+        lo = { id:uid(), name:g ? g.name : r.name, unit:r.unit, stock:0, min:g ? num(g.min) : 0, expiry:r.han || '',
+          supplier:a.ncc, buy:0, sell:g ? num(g.sell) : 0 };
+        if (g && g.hangBan) lo.hangBan = g.hangBan;
+        if (g && g.dvId) lo.dvId = g.dvId;
+        db.inventory.push(lo);
+      }
+      lo.stock = Math.round((num(lo.stock) + r.qty) * 1000) / 1000;
+      if (r.gia > 0) lo.buy = Math.round(r.gia * r.sl / r.qty);   /* hang tang 0d khong de gia nhap */
+      if (a.ncc) lo.supplier = a.ncc;
+      const nt = this.chuan(r.t), nd = this.chuan(r.d);
+      (db.inventory || []).forEach(l => { if ((l.tenHD || []).some(x => this.chuan(x.t) === nt && this.chuan(x.d) === nd))
+        l.tenHD = l.tenHD.filter(x => !(this.chuan(x.t) === nt && this.chuan(x.d) === nd)); });
+      lo.tenHD = [...(lo.tenHD || []), { t:r.t, d:r.d, he:r.sl > 0 ? r.qty / r.sl : 1 }];
+      this.ghiNhatKy({ name:lo.name, unit:lo.unit, qty:r.qty, sign:1, reason:'Nhập kho', date:a.ngay || todayISO(),
+        soPhieu:a.soPhieu, ncc:a.ncc, gia:r.gia, lots:[{ expiry:lo.expiry, qty:r.qty }] });
+    });
+    this._anh = null;
+    save(); App.closeModal(); App.render(); App.toast(`Đã nhập ${ds.length} dòng vào kho ✓`);
   },
 };
 
@@ -7881,6 +8118,7 @@ SCREENS.inventory = () => {
   <div class="page-head"><h1>Kho vật tư</h1><span class="spacer"></span>
     <button class="btn" onclick="Inv.kiemKe()">Kiểm kê hàng bán</button>
     <button class="btn" onclick="Inv.nhatKy()">Nhật ký nhập xuất</button>
+    <button class="btn" onclick="Inv._anh=null;Inv.anhForm()">Nhập từ ảnh</button>
     <button class="btn primary" onclick="Inv.form()">${IC.plus} Nhập vật tư</button>
     <div class="sub">${nhom.length} mặt hàng · ${db.inventory.length} lô${nhieuLo?' · '+nhieuLo+' mặt hàng có nhiều lô':''} · ${warn} cần chú ý · giá trị tồn ${money(value)}${
       soBan ? ' · ' + soBan + ' mặt hàng bán lẻ' : ''}</div></div>
