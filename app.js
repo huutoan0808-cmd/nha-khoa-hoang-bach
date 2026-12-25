@@ -799,12 +799,16 @@ function docTien(v) {
   return s.charAt(0).toUpperCase() + s.slice(1) + ' đồng';
 }
 
-function invStatus(it) {
+/* Hạn dùng xét theo từng LÔ; định mức xét theo tổng tồn của cả MẶT HÀNG */
+function hanLo(l) {
   const T = todayISO();
-  if (it.expiry && it.expiry < T) return ['danger','Quá hạn'];
-  if (it.stock <= it.min) return ['danger','Dưới định mức'];
-  if (it.expiry && it.expiry <= isoAdd(T,60)) return ['warn','Sắp hết hạn'];
-  if (it.stock <= it.min*1.5) return ['warn','Sắp hết'];
+  if (l.expiry && l.expiry < T) return ['danger','Quá hạn'];
+  if (l.expiry && l.expiry <= isoAdd(T,60)) return ['warn','Sắp hết hạn'];
+  return ['ok','Đủ hàng'];
+}
+function tonNhom(g) {
+  if (g.tong <= g.min) return ['danger','Dưới định mức'];
+  if (g.tong <= g.min*1.5) return ['warn','Sắp hết'];
   return ['ok','Đủ hàng'];
 }
 function labStatus(l) {
@@ -1519,7 +1523,11 @@ SCREENS.dashboard = () => {
 
   // Cảnh báo
   const alerts = [];
-  db.inventory.forEach(it => { const [k,label] = invStatus(it); if (k!=='ok') alerts.push({k, html:`<b>${h(it.name)}</b> — ${label}${it.expiry?` (HSD ${fmtD(it.expiry)})`:''}, tồn ${it.stock} ${h(it.unit)}.`}); });
+  Inv.nhom().forEach(g => {
+    const [k,label] = tonNhom(g);
+    if (k!=='ok') alerts.push({k, html:`<b>${h(g.name)}</b> — ${label}, tồn ${g.tong} ${h(g.unit)}${g.min?` (định mức ${g.min})`:''}.`});
+    g.los.forEach(l => { const [k,label] = hanLo(l); if (k!=='ok') alerts.push({k, html:`<b>${h(g.name)}</b> — ${label} (HSD ${fmtD(l.expiry)}), tồn ${l.stock} ${h(l.unit)}.`}); });
+  });
   db.labs.forEach(l => { if (!l.received) { const a = db.appointments.find(x=>x.id===l.apptId); const [k,label] = labStatus(l);
     if (a && !l.received && a.date <= isoAdd(T,2)) alerts.push({k:'danger', html:`<b>Lab ${label.toLowerCase()}:</b> ${h(l.type)} ${h(l.teeth)} của ${h((custById(l.customerId)||{}).name||'(khách đã xóa)')} — khách hẹn ${fmtD(a.date)} mà hàng chưa về!`});
     else if (k==='danger') alerts.push({k:'danger', html:`<b>Lab trễ hẹn:</b> ${h(l.type)} ${h(l.teeth)} (${h(l.labName)}) — hẹn về ${fmtD(l.due)}.`}); }});
@@ -7467,11 +7475,21 @@ const Inv = {
       if (it.hangBan) g.hangBan = true;
       if (+it.sell) g.sell = +it.sell;
       if (it.dvId) g.dvId = it.dvId;
+      g.tenKhac = this.tachTen([g.tenKhac, it.tenKhac].filter(Boolean).join(',')).join(', ');
     });
+    /* Định mức quản lý đặt trong Cài đặt đè lên số cũ còn ghi ở từng lô */
+    const dm = (db.clinic || {}).dinhMuc || {};
     const arr = [...m.values()];
+    arr.forEach(g => { g.tong = Math.round(g.tong * 1000) / 1000; if (dm[g.key] != null) g.min = +dm[g.key] || 0; });
     arr.forEach(g => g.los.sort(this.hanCmp));
     arr.sort((a,b) => a.name.localeCompare(b.name, 'vi'));
     return arr;
+  },
+  /* "a, b; A" → ['a','b'] : tách ở dấu phẩy/chấm phẩy, bỏ tên trùng */
+  tachTen(s){
+    const co = new Set();
+    return String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(x => {
+      const k = Combo.norm(x); return k && !co.has(k) && co.add(k); });
   },
   nhomCua(name){ const k = Combo.norm(name||'').trim(); return this.nhom().find(g => g.key === k); },
 
@@ -7480,6 +7498,8 @@ const Inv = {
     const co = new Map();
     (typeof VAT_LIEU !== 'undefined' ? VAT_LIEU : []).forEach(v => co.set(Combo.norm(v.n), {t:v.n, s:v.d || ''}));
     (db.inventory || []).forEach(it => { const k = Combo.norm(it.name||''); if (k && !co.has(k)) co.set(k, {t:it.name, s:it.unit || ''}); });
+    /* Ghi tên gọi khác vào phần chú thích — ô gợi ý tìm cả trong chú thích */
+    this.nhom().forEach(g => { const o = co.get(g.key) || co.get(Combo.norm(g.name)); if (o && g.tenKhac) o.s = [o.s, g.tenKhac].filter(Boolean).join(' · '); });
     return [...co.values()];
   },
   /* Chọn tên trong gợi ý → tự điền đơn vị tính cho khỏi gõ lại */
@@ -7490,6 +7510,9 @@ const Inv = {
     const dv = v ? (v.d || v.unit || '') : '';
     const o = document.querySelector('#modalBody [name="unit"]');
     if (o && dv && !o.value.trim()) o.value = dv;
+    const g = this.nhomCua(val), tk = document.querySelector('#modalBody [name="tenKhac"]');
+    /* Chọn lại mặt hàng khác thì thay tên gọi khác máy đã điền; chữ người dùng tự gõ thì giữ */
+    if (tk && (!tk.value.trim() || tk.value === tk.dataset.tu)) tk.value = tk.dataset.tu = g ? g.tenKhac : '';
   },
 
   /* Sửa và xoá lô chỉnh thẳng được số tồn, nên tính như xuất kho */
@@ -7503,9 +7526,10 @@ const Inv = {
       <div class="f full"><label>Tên vật tư / hàng hóa</label>
         ${Combo.html('cbVL','name', it.name||'', this.goiYTen(), 'Gõ tên vật tư…', v => Inv.chonTen(v),
           'Gõ vài chữ là ra gợi ý từ danh mục phòng khám, chọn xong tự điền đơn vị tính. Không có trong danh mục thì cứ gõ tự do.')}</div>
+      <div class="f full"><label>Tên gọi khác</label>
+        <input name="tenKhac" value="${h(id ? (this.nhomCua(it.name) || {}).tenKhac || '' : '')}" placeholder="Tên hay gọi, tên trên hoá đơn… nhiều tên thì cách nhau dấu phẩy" autocomplete="off"></div>
       <div class="f"><label>Đơn vị</label><input name="unit" value="${h(it.unit||'')}" placeholder="hộp, tuýp, cái..."></div>
-      <div class="f"><label>Tồn kho</label><input type="number" name="stock" value="${it.stock??''}" required></div>
-      <div class="f"><label>Định mức tối thiểu</label><input type="number" name="min" value="${it.min??''}"></div>
+      <div class="f"><label>Số lượng</label><input type="number" step="any" name="stock" value="${it.stock??''}" required></div>
       <div class="f"><label>Hạn sử dụng</label><input type="date" name="expiry" value="${h(it.expiry||'')}"></div>
       <div class="f full"><label>Nơi bán (nhà cung cấp)</label>
         ${Combo.html('cbSupplier','supplier', it.supplier||'', [...new Set(db.inventory.map(x=>x.supplier).filter(Boolean))],
@@ -7535,13 +7559,29 @@ const Inv = {
     ev.preventDefault();
     if (id ? this.chanXuat('sửa lô hàng') : this.chanNhap()) return;
     const d = Object.fromEntries(new FormData(ev.target).entries());
-    ['stock','min','buy','sell'].forEach(k=>d[k]=num(d[k]));
+    ['stock','buy','sell'].forEach(k=>d[k]=num(d[k]));
+    delete d.min;   /* định mức chỉ quản lý đặt, trong Cài đặt */
     if (!id && d.stock < 0) return App.toast('Số lượng nhập không được âm');
     /* Ô tick không gửi gì khi bỏ tick, nên phải đặt rõ false — thiếu dòng này thì bỏ
        tick xong lưu lại vẫn còn là hàng bán. */
     d.hangBan = !!d.hangBan;
-    if (id) Object.assign(db.inventory.find(x=>x.id===id), d);
-    else db.inventory.push(Object.assign({id:uid()}, d));
+    const g = this.nhomCua(d.name);
+    if (id) {
+      const lo = db.inventory.find(x=>x.id===id), cu = this.nhomCua(lo.name);
+      /* Đổi sang tên một mặt hàng khác đã có thì gộp, không ghi đè tên gọi khác của nó */
+      d.tenKhac = this.tachTen([g && g !== cu && (!cu || g.key !== cu.key) && g.tenKhac, d.tenKhac].filter(Boolean).join(',')).join(', ');
+      Object.assign(lo, d);
+      /* Đổi tên mặt hàng thì định mức đã đặt đi theo tên mới */
+      const dm = (db.clinic || {}).dinhMuc, moi = Combo.norm(d.name || '').trim();
+      if (dm && cu && moi && moi !== cu.key && dm[cu.key] != null && dm[moi] == null) dm[moi] = dm[cu.key];
+    } else {
+      /* Thêm lô: gộp với tên gọi khác đã có, để trống không làm mất tên cũ */
+      d.tenKhac = this.tachTen([g && g.tenKhac, d.tenKhac].filter(Boolean).join(',')).join(', ');
+      db.inventory.push(Object.assign({id:uid(), min:g ? g.min : 0}, d));
+    }
+    /* Tên gọi khác là của cả mặt hàng nên mọi lô cùng tên ghi giống nhau */
+    const k = Combo.norm(d.name || '').trim();
+    db.inventory.forEach(l => { if (Combo.norm(l.name || '').trim() === k && (l.tenKhac || '') !== d.tenKhac) l.tenKhac = d.tenKhac; });
     save(); App.closeModal(); App.render(); App.toast('Đã lưu vật tư ✓');
   },
   del(id){
@@ -7559,9 +7599,55 @@ const Inv = {
       const b = document.getElementById('modalBody'); if (!b || !g) return;
       const inp = b.querySelector('[name="name"]'); if (inp) inp.value = g.name;
       const dv = b.querySelector('[name="unit"]'); if (dv) dv.value = g.unit || '';
-      const mn = b.querySelector('[name="min"]'); if (mn && g.min) mn.value = g.min;
+      const tk = b.querySelector('[name="tenKhac"]'); if (tk) tk.value = tk.dataset.tu = g.tenKhac;
       const ex = b.querySelector('[name="expiry"]'); if (ex) ex.focus();
     }, 0);
+  },
+
+  /* ---- Định mức từng loại: quản lý đặt trong Cài đặt, lưu ở db.clinic nên tự sang máy khác ---- */
+  dinhMucForm(){
+    if (Perm.chan('caidat', 'đặt định mức vật tư')) return;
+    const ds = this.nhom();
+    App.modal('Định mức vật tư', `
+    <form onsubmit="Inv.dinhMucSave(event)">
+      <div class="note-block">Tổng tồn của mặt hàng <b>bằng hoặc thấp hơn</b> số này thì phần mềm báo <b>Dưới định mức</b>.
+        Để trống hoặc 0 thì chỉ báo khi hết sạch hàng.</div>
+      <div class="searchbar" style="margin:10px 0">${IC.search}<input placeholder="Tìm vật tư..." oninput="Inv.dinhMucLoc(this.value)"
+        onkeydown="if(event.key==='Enter')event.preventDefault()"></div>
+      <div class="tbl-wrap" style="max-height:52vh;overflow:auto"><table class="tbl" id="bangDinhMuc">
+        <thead><tr><th>Vật tư</th><th>ĐV</th><th class="r">Đang tồn</th><th class="r">Định mức</th></tr></thead>
+        <tbody>${ds.map(g => `<tr data-tim="${h(Combo.norm(g.name + ' ' + g.tenKhac))}">
+          <td><b>${h(g.name)}</b>${g.tenKhac ? `<br><span class="sub-line">${h(g.tenKhac)}</span>` : ''}</td>
+          <td>${h(g.unit)}</td><td class="r num">${g.tong}</td>
+          <td class="r"><input type="number" min="0" step="any" name="${h(g.key)}" value="${g.min || ''}" placeholder="0"
+            aria-label="Định mức ${h(g.name)}" style="width:84px;text-align:right"></td></tr>`).join('')
+          || '<tr><td colspan="4" class="sub-line">Kho chưa có vật tư nào.</td></tr>'}</tbody></table></div>
+      <div class="form-actions full"><span class="spacer"></span>
+        <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
+        <button class="btn primary">Lưu định mức</button></div>
+    </form>`);
+  },
+  dinhMucLoc(v){
+    const q = Combo.norm(v).trim();
+    document.querySelectorAll('#bangDinhMuc tbody tr[data-tim]').forEach(tr => { tr.hidden = !!q && !tr.dataset.tim.includes(q); });
+  },
+  dinhMucSave(ev){
+    ev.preventDefault();
+    if (Perm.chan('caidat', 'đặt định mức vật tư')) return;
+    const d = Object.fromEntries(new FormData(ev.target).entries());
+    const dm = Object.assign({}, (db.clinic || {}).dinhMuc), doi = [];
+    this.nhom().forEach(g => {
+      if (d[g.key] == null) return;
+      const n = Math.max(0, parseFloat(d[g.key]) || 0);
+      if (n === g.min) return;
+      doi.push(`${g.name}: ${g.min} → ${n}`); dm[g.key] = n;
+    });
+    if (!doi.length) { App.closeModal(); return App.toast('Định mức không có gì thay đổi'); }
+    db.clinic = db.clinic || {};
+    db.clinic.dinhMuc = dm;
+    save();
+    if (typeof Vet !== 'undefined') Vet.ghi('sua', 'Đổi định mức vật tư — ' + doi.join(', '));
+    App.closeModal(); App.render(); App.toast(`Đã lưu định mức ${doi.length} mặt hàng ✓`);
   },
 
   /* Nhập thêm vào đúng một lô đã có (không đổi hạn sử dụng) */
@@ -7941,6 +8027,9 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
     }
     const kq = (name, muc) => { const u = this.donViCua(name) || d;
       return { name, unit:u, he:1, muc, lech:!!nd && this.chuan(u) !== nd }; };
+    /* Tên gọi khác do phòng khám tự khai: tin hơn bảng tên có sẵn */
+    const tk = this.nhom().find(g => this.tachTen(g.tenKhac).some(x => this.chuan(x) === nt));
+    if (tk) return kq(tk.name, 'chac');
     const coTu = w => { const i = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return new RegExp('(^|[^a-z0-9])' + i + '(?![a-z0-9]|\\.\\d)').test(nt); };
     const b = TEN_HOA_DON.find(x => x.k.every(coTu));
@@ -8074,6 +8163,7 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
           supplier:a.ncc, buy:0, sell:g ? num(g.sell) : 0 };
         if (g && g.hangBan) lo.hangBan = g.hangBan;
         if (g && g.dvId) lo.dvId = g.dvId;
+        if (g && g.tenKhac) lo.tenKhac = g.tenKhac;
         db.inventory.push(lo);
       }
       lo.stock = Math.round((num(lo.stock) + r.qty) * 1000) / 1000;
@@ -8093,9 +8183,9 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
 
 SCREENS.inventory = () => {
   const q = Combo.norm(App.state.invQ);
-  const nhom = Inv.nhom().filter(g => !q || Combo.norm(g.name).includes(q)
+  const nhom = Inv.nhom().filter(g => !q || Combo.norm(g.name + ' ' + g.tenKhac).includes(q)
     || g.los.some(l => Combo.norm(l.supplier||'').includes(q)));
-  const warn = db.inventory.filter(it => invStatus(it)[0] !== 'ok').length;
+  const warn = Inv.nhom().filter(g => tonNhom(g)[0] !== 'ok' || g.los.some(l => hanLo(l)[0] !== 'ok')).length;
   const value = db.inventory.reduce((s,it)=>s+(it.buy||0)*(+it.stock||0),0);
   const nhieuLo = Inv.nhom().filter(g => g.los.length > 1).length;
   const soBan = Inv.nhom().filter(g => g.hangBan).length;
@@ -8103,12 +8193,13 @@ SCREENS.inventory = () => {
 
   const rows = nhom.map(g => {
     /* Trạng thái của cả mặt hàng lấy theo lô xấu nhất — hết hạn / dưới định mức */
-    const tt = g.los.map(l => invStatus(Object.assign({}, l, {min:g.min})));
+    const tt = [...g.los.map(hanLo), tonNhom(g)];
     const k = tt.some(x=>x[0]==='danger') ? 'danger' : tt.some(x=>x[0]==='warn') ? 'warn' : 'ok';
     const label = (tt.find(x=>x[0]===k) || ['ok','Đủ hàng'])[1];
     const dau = g.los[0];
     const head = `<tr>
       <td><b>${h(g.name)}</b>${g.hangBan?` <span class="pill">hàng bán${g.sell?' · '+money(g.sell):''}</span>`:''}
+        ${g.tenKhac?`<br><span class="sub-line">Còn gọi: ${h(g.tenKhac)}</span>`:''}
         <br><span class="sub-line">${g.los.length} lô${g.los.length>1?' · xuất lô hạn gần nhất trước':''}</span></td>
       <td>${h(g.unit)}</td>
       <td class="r num" style="font-weight:700${k==='danger'?';color:var(--danger)':k==='warn'?';color:var(--warn)':''}">${g.tong}</td>
@@ -8120,14 +8211,14 @@ SCREENS.inventory = () => {
         ${Perm.only('khonhap', `<button class="btn small" onclick="Inv.formTen('${esc(g.name)}')">+Lô mới</button>`)}</td></tr>`;
     /* Chỉ trải các lô ra khi mặt hàng có nhiều hơn một lô — một lô thì bày ra rối mắt */
     const los = g.los.length < 2 ? '' : g.los.map((l,i) => {
-      const [lk,ll] = invStatus(Object.assign({}, l, {min:g.min}));
+      const [lk,ll] = hanLo(l);
       return `<tr style="background:var(--bg-soft)">
         <td style="padding-left:26px"><span class="sub-line">${i===0?'▸ xuất trước — ':'▸ '}${l.expiry?'HSD '+fmtD(l.expiry):'không ghi hạn'}
           ${l.supplier?' · '+h(l.supplier):''}</span></td>
         <td></td>
         <td class="r num" ${lk==='danger'?'style="color:var(--danger)"':''}>${l.stock}</td>
         <td></td><td class="num">${l.expiry?fmtD(l.expiry):'—'}</td>
-        <td><span class="pill ${lk}">${h(ll)}</span></td>
+        <td>${lk==='ok' ? '' : `<span class="pill ${lk}">${h(ll)}</span>`}</td>
         <td style="white-space:nowrap">${Perm.only('khonhap', `<button class="btn small" onclick="Inv.nhapLo('${l.id}')">+Nhập</button>`)}
           ${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${l.id}')">Sửa</button>`)}</td></tr>`;
     }).join('');
@@ -8148,14 +8239,14 @@ SCREENS.inventory = () => {
     ${Perm.only('khonhap', `<button class="btn primary" onclick="Inv.form()">${IC.plus} Nhập vật tư</button>`)}
     <div class="sub">${nhom.length} mặt hàng · ${db.inventory.length} lô${nhieuLo?' · '+nhieuLo+' mặt hàng có nhiều lô':''} · ${warn} cần chú ý · giá trị tồn ${money(value)}${
       soBan ? ' · ' + soBan + ' mặt hàng bán lẻ' : ''}</div></div>
-  <div class="searchbar">${IC.search}<input placeholder="Tìm vật tư, nhà cung cấp..." value="${h(App.state.invQ)}"
+  <div class="searchbar">${IC.search}<input placeholder="Tìm vật tư, tên gọi khác, nhà cung cấp..." value="${h(App.state.invQ)}"
     oninput="App.state.invQ=this.value;App.render();const i=document.querySelector('.searchbar input');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>
   <div class="card"><div class="tbl-wrap"><table style="min-width:760px">
     <thead><tr><th>Vật tư · lô</th><th>ĐV</th><th class="r">Tồn</th><th class="r">Định mức</th><th>HSD gần nhất</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>
   <div class="note-block" style="margin-top:12px">Cùng một tên vật tư nhưng <b>khác hạn sử dụng thì tách thành từng lô riêng</b>.
     Khi xuất, phần mềm <b>tự trừ lô có hạn gần nhất trước</b>, hết lô đó mới sang lô sau — hàng cũ đi trước, đỡ phải bỏ vì quá hạn.<br>
-    Cảnh báo tự động: <b>Quá hạn</b> (đỏ) khi HSD đã qua · <b>Sắp hết hạn</b> (vàng) khi còn ≤ 60 ngày · <b>Dưới định mức</b> (đỏ) khi tồn ≤ định mức tối thiểu.</div>`;
+    Cảnh báo tự động: <b>Quá hạn</b> (đỏ) khi HSD đã qua · <b>Sắp hết hạn</b> (vàng) khi còn ≤ 60 ngày · <b>Dưới định mức</b> (đỏ) khi tổng tồn ≤ định mức. Định mức từng loại do quản lý đặt trong <b>Cài đặt → Định mức vật tư</b>.</div>`;
 };
 
 /* ---------- Chấm công bằng mã QR ---------- */
@@ -11050,8 +11141,13 @@ const NV = {
     return h(v).replace(/\n/g, '<br>');
   },
   /* Bao nhiêu ô đã điền — để quản lý biết hồ sơ ai còn thiếu */
+  /* Ô có thể để trống mà không tính là thiếu. "Hợp đồng hết hạn" chỉ cần khi hợp đồng có thời hạn. */
+  batBuoc(st, k){
+    if (k === 'hetHD') return /^(Thử việc|Xác định thời hạn)$/.test(this.gt(st, 'loaiHD'));
+    return !['ghiChu', 'zalo', 'cchn', 'chiNhanhNH'].includes(k);
+  },
   duDu(st){
-    const ks = this.NHOM.flatMap(g => g[1]).filter(f => f[0] !== 'ghiChu' && f[0] !== 'zalo' && f[0] !== 'cchn' && f[0] !== 'chiNhanhNH');
+    const ks = this.NHOM.flatMap(g => g[1]).filter(f => this.batBuoc(st, f[0]));
     const co = ks.filter(f => this.gt(st, f[0])).length;
     return [co, ks.length];
   },
@@ -11060,34 +11156,43 @@ const NV = {
     if (navigator.clipboard) navigator.clipboard.writeText(txt).then(xong, () => prompt('Chép số này:', txt));
     else prompt('Chép số này:', txt);
   },
+  /* Người thật đang làm — bỏ tài khoản demo và "Quản lý hệ thống" */
+  ds(){ return db.staff.filter(st => st.active !== false && !laDemo(st)); },
   loc(q){
+    App.state.nvTim = q || '';
     q = Combo.norm((q || '').toLowerCase());
-    document.querySelectorAll('.nv-the').forEach(el => {
+    document.querySelectorAll('.nv-hang').forEach(el => {
       el.style.display = !q || Combo.norm(el.dataset.tim || '').includes(q) ? '' : 'none';
     });
   },
-  the(st, sua){
-    const g = k => this.gt(st, k);
-    const [co, tong] = this.duDu(st);
-    const tim = [st.name, st.role, g('sdt'), g('_email'), g('cccd'), g('stk')].join(' ').toLowerCase();
-    const stk = g('stk');
-    return `<div class="card nv-the" data-tim="${h(tim)}">
-      <div class="card-h"><div style="min-width:0"><h2 style="margin:0">${h(st.name)}</h2>
-        <span class="sub-line">${h(st.role || '—')}${st.active === false ? ' · <span class="pill danger">Đã nghỉ</span>' : ''}</span></div>
-        <span class="spacer"></span>
-        ${sua ? `<button class="btn small" onclick="NV.xem('${st.id}')">Xem đủ</button>
-        <button class="btn small primary" onclick="NV.form('${st.id}')">Sửa</button>` : ''}</div>
-      <div class="nv-kv">
-        <div><span>SĐT</span><b>${this.hien('sdt', g('sdt'))}</b></div>
-        <div><span>Email</span><b>${this.hien('_email', g('_email'))}</b></div>
-        <div><span>Ngân hàng</span><b>${stk ? `${h(g('nganHang') || '?')} · <span class="num">${h(stk)}</span>
-          <button class="link-btn" onclick="NV.chep('${h(stk.replace(/\s/g,''))}')">chép</button>` : '<span class="sub-line">—</span>'}</b></div>
-        <div><span>CCCD</span><b>${this.hien('cccd', g('cccd'))}</b></div>
-        <div><span>Ngày sinh</span><b>${this.hien('ngaySinh', g('ngaySinh'))}</b></div>
-        <div><span>Ngày vào làm</span><b>${this.hien('ngayVao', g('ngayVao'))}</b></div>
-      </div>
-      ${co < tong ? `<div class="sub-line" style="margin-top:6px">Hồ sơ đã điền ${co}/${tong} mục</div>` : ''}
-    </div>`;
+  chonNhom(i){ App.state.nvNhom = i; App.render(); },
+  /* Một bảng chung: mỗi người một hàng, cột gom theo nhóm; cột tên đứng yên khi cuộn ngang */
+  bang(ds){
+    const chon = App.state.nvNhom == null ? -1 : App.state.nvNhom;
+    const nhom = this.NHOM.filter((g, i) => chon < 0 || i === chon);
+    const q = Combo.norm((App.state.nvTim || '').toLowerCase());
+    const o = (st, k, dau) => {
+      const v = this.gt(st, k), lop = dau ? 'nv-dau ' : '';
+      if (!v) return !this.batBuoc(st, k) ? `<td class="${lop}"><span class="sub-line">—</span></td>`
+        : `<td class="${lop}nv-thieu"><button class="link-btn" title="Bấm để điền" onclick="NV.form('${st.id}')">thiếu</button></td>`;
+      const dai = k === 'thuongTru' || k === 'choO' || k === 'ghiChu' || k === 'trinhDo' || k === 'noiCap';
+      return `<td class="${lop}${dai ? 'nv-dai' : 'nv-gon'}">${this.hien(k, v)}${k === 'stk'
+        ? ` <button class="link-btn" onclick="NV.chep('${h(v.replace(/\s/g,''))}')">chép</button>` : ''}</td>`;
+    };
+    return `<div class="card nv-khung"><div class="tbl-wrap"><table class="nv-bang">
+      <thead><tr><th class="nv-ten" rowspan="2">Nhân viên</th><th rowspan="2">Đã điền</th>
+        ${nhom.map(([ten, fs]) => `<th class="nv-dau nv-nhomcot" colspan="${fs.length}">${ten}</th>`).join('')}</tr>
+        <tr>${nhom.map(([, fs]) => fs.map((f, i) => `<th${i ? '' : ' class="nv-dau"'}>${f[1]}</th>`).join('')).join('')}</tr></thead>
+      <tbody>${ds.map(st => {
+        const [co, tong] = this.duDu(st);
+        const tim = [st.name, st.role, ...['sdt','_email','cccd','stk'].map(k => this.gt(st, k))].join(' ').toLowerCase();
+        return `<tr class="nv-hang" data-tim="${h(tim)}"${q && !Combo.norm(tim).includes(q) ? ' style="display:none"' : ''}>
+          <td class="nv-ten"><b>${h(st.name)}</b><span class="sub-line">${h(st.role || '—')}</span>
+            <span class="nv-nut"><button class="link-btn" onclick="NV.xem('${st.id}')">Xem đủ</button>
+            <button class="link-btn" onclick="NV.form('${st.id}')">Sửa</button></span></td>
+          <td><span class="pill ${co < tong ? 'warn' : 'ok'}">${co}/${tong}</span></td>
+          ${nhom.map(([, fs]) => fs.map((f, i) => o(st, f[0], !i)).join('')).join('')}</tr>`;
+      }).join('')}</tbody></table></div></div>`;
   },
   tab(){
     const ql = Perm.can('caidat');
@@ -11100,14 +11205,17 @@ const NV = {
           <button class="btn primary" onclick="NV.form('${me.id}')">Sửa thông tin của tôi</button></div>
         ${this.chiTiet(me)}`;
     }
-    const ds = db.staff.filter(st => st.active !== false);
+    const ds = this.ds();
+    const chon = App.state.nvNhom == null ? -1 : App.state.nvNhom;
     return `
     <div class="page-head" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
       <div class="searchbar" style="margin:0;flex:1;min-width:200px">${IC.search || ''}
-        <input placeholder="Tìm theo tên, SĐT, CCCD, số tài khoản…" oninput="NV.loc(this.value)"></div>
+        <input placeholder="Tìm theo tên, SĐT, CCCD, số tài khoản…" value="${h(App.state.nvTim || '')}" oninput="NV.loc(this.value)"></div>
       <button class="btn" onclick="NV.xuat()">Xuất CSV</button>
     </div>
-    <div class="nv-luoi">${ds.map(st => this.the(st, true)).join('') || '<p class="sub-line">Chưa có nhân viên nào.</p>'}</div>
+    <div class="nv-loc">${[['Tất cả', -1], ...this.NHOM.map((g, i) => [g[0], i])].map(([t, i]) =>
+      `<button class="btn small${i === chon ? ' primary' : ''}" onclick="NV.chonNhom(${i})">${t}</button>`).join('')}</div>
+    ${ds.length ? this.bang(ds) : '<p class="sub-line">Chưa có nhân viên nào.</p>'}
     <div class="note-block" style="margin-top:12px">Thêm hoặc cho nghỉ nhân viên thì vào <b>Bảng lương → Danh sách nhân viên</b>.
       Ô <b>Email</b> ở đây là email đăng nhập app — đổi email là đổi luôn tài khoản người đó dùng để vào app.</div>`;
   },
@@ -11180,7 +11288,7 @@ const NV = {
   xuat(){
     const fs = this.NHOM.flatMap(g => g[1]);
     const dong = [['Họ tên', 'Chức danh', 'Trạng thái', ...fs.map(f => f[1])]];
-    db.staff.filter(st => st.active !== false).forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
+    this.ds().forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
     const csv = '\ufeff' + dong.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
@@ -12133,6 +12241,8 @@ SCREENS.settings = () => {
         `<button class="btn small primary" onclick="QT.bang()"${khoa}>Mở quy trình</button>`)}
       ${the('Vật tư — danh mục', `${(typeof VAT_LIEU!=='undefined'?VAT_LIEU.length:0)} tên vật tư gợi ý sẵn khi nhập kho`,
         `<button class="btn small" onclick="App.go('inventory')">Vào kho</button>`)}
+      ${the('Định mức vật tư', (() => { const ds = Inv.nhom(); return `${ds.filter(g => g.min > 0).length}/${ds.length} mặt hàng đã đặt · tồn xuống tới mức này thì báo`; })(),
+        `<button class="btn small primary" onclick="Inv.dinhMucForm()"${khoa}>Đặt định mức</button>`)}
     </div></div>
 
   <div class="card mb"><div class="card-h"><h2>Phòng khám và nhân sự</h2></div>
