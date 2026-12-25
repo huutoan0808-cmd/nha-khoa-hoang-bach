@@ -11141,8 +11141,13 @@ const NV = {
     return h(v).replace(/\n/g, '<br>');
   },
   /* Bao nhiêu ô đã điền — để quản lý biết hồ sơ ai còn thiếu */
+  /* Ô có thể để trống mà không tính là thiếu. "Hợp đồng hết hạn" chỉ cần khi hợp đồng có thời hạn. */
+  batBuoc(st, k){
+    if (k === 'hetHD') return /^(Thử việc|Xác định thời hạn)$/.test(this.gt(st, 'loaiHD'));
+    return !['ghiChu', 'zalo', 'cchn', 'chiNhanhNH'].includes(k);
+  },
   duDu(st){
-    const ks = this.NHOM.flatMap(g => g[1]).filter(f => f[0] !== 'ghiChu' && f[0] !== 'zalo' && f[0] !== 'cchn' && f[0] !== 'chiNhanhNH');
+    const ks = this.NHOM.flatMap(g => g[1]).filter(f => this.batBuoc(st, f[0]));
     const co = ks.filter(f => this.gt(st, f[0])).length;
     return [co, ks.length];
   },
@@ -11151,34 +11156,43 @@ const NV = {
     if (navigator.clipboard) navigator.clipboard.writeText(txt).then(xong, () => prompt('Chép số này:', txt));
     else prompt('Chép số này:', txt);
   },
+  /* Người thật đang làm — bỏ tài khoản demo và "Quản lý hệ thống" */
+  ds(){ return db.staff.filter(st => st.active !== false && !laDemo(st)); },
   loc(q){
+    App.state.nvTim = q || '';
     q = Combo.norm((q || '').toLowerCase());
-    document.querySelectorAll('.nv-the').forEach(el => {
+    document.querySelectorAll('.nv-hang').forEach(el => {
       el.style.display = !q || Combo.norm(el.dataset.tim || '').includes(q) ? '' : 'none';
     });
   },
-  the(st, sua){
-    const g = k => this.gt(st, k);
-    const [co, tong] = this.duDu(st);
-    const tim = [st.name, st.role, g('sdt'), g('_email'), g('cccd'), g('stk')].join(' ').toLowerCase();
-    const stk = g('stk');
-    return `<div class="card nv-the" data-tim="${h(tim)}">
-      <div class="card-h"><div style="min-width:0"><h2 style="margin:0">${h(st.name)}</h2>
-        <span class="sub-line">${h(st.role || '—')}${st.active === false ? ' · <span class="pill danger">Đã nghỉ</span>' : ''}</span></div>
-        <span class="spacer"></span>
-        ${sua ? `<button class="btn small" onclick="NV.xem('${st.id}')">Xem đủ</button>
-        <button class="btn small primary" onclick="NV.form('${st.id}')">Sửa</button>` : ''}</div>
-      <div class="nv-kv">
-        <div><span>SĐT</span><b>${this.hien('sdt', g('sdt'))}</b></div>
-        <div><span>Email</span><b>${this.hien('_email', g('_email'))}</b></div>
-        <div><span>Ngân hàng</span><b>${stk ? `${h(g('nganHang') || '?')} · <span class="num">${h(stk)}</span>
-          <button class="link-btn" onclick="NV.chep('${h(stk.replace(/\s/g,''))}')">chép</button>` : '<span class="sub-line">—</span>'}</b></div>
-        <div><span>CCCD</span><b>${this.hien('cccd', g('cccd'))}</b></div>
-        <div><span>Ngày sinh</span><b>${this.hien('ngaySinh', g('ngaySinh'))}</b></div>
-        <div><span>Ngày vào làm</span><b>${this.hien('ngayVao', g('ngayVao'))}</b></div>
-      </div>
-      ${co < tong ? `<div class="sub-line" style="margin-top:6px">Hồ sơ đã điền ${co}/${tong} mục</div>` : ''}
-    </div>`;
+  chonNhom(i){ App.state.nvNhom = i; App.render(); },
+  /* Một bảng chung: mỗi người một hàng, cột gom theo nhóm; cột tên đứng yên khi cuộn ngang */
+  bang(ds){
+    const chon = App.state.nvNhom == null ? -1 : App.state.nvNhom;
+    const nhom = this.NHOM.filter((g, i) => chon < 0 || i === chon);
+    const q = Combo.norm((App.state.nvTim || '').toLowerCase());
+    const o = (st, k, dau) => {
+      const v = this.gt(st, k), lop = dau ? 'nv-dau ' : '';
+      if (!v) return !this.batBuoc(st, k) ? `<td class="${lop}"><span class="sub-line">—</span></td>`
+        : `<td class="${lop}nv-thieu"><button class="link-btn" title="Bấm để điền" onclick="NV.form('${st.id}')">thiếu</button></td>`;
+      const dai = k === 'thuongTru' || k === 'choO' || k === 'ghiChu' || k === 'trinhDo' || k === 'noiCap';
+      return `<td class="${lop}${dai ? 'nv-dai' : 'nv-gon'}">${this.hien(k, v)}${k === 'stk'
+        ? ` <button class="link-btn" onclick="NV.chep('${h(v.replace(/\s/g,''))}')">chép</button>` : ''}</td>`;
+    };
+    return `<div class="card nv-khung"><div class="tbl-wrap"><table class="nv-bang">
+      <thead><tr><th class="nv-ten" rowspan="2">Nhân viên</th><th rowspan="2">Đã điền</th>
+        ${nhom.map(([ten, fs]) => `<th class="nv-dau nv-nhomcot" colspan="${fs.length}">${ten}</th>`).join('')}</tr>
+        <tr>${nhom.map(([, fs]) => fs.map((f, i) => `<th${i ? '' : ' class="nv-dau"'}>${f[1]}</th>`).join('')).join('')}</tr></thead>
+      <tbody>${ds.map(st => {
+        const [co, tong] = this.duDu(st);
+        const tim = [st.name, st.role, ...['sdt','_email','cccd','stk'].map(k => this.gt(st, k))].join(' ').toLowerCase();
+        return `<tr class="nv-hang" data-tim="${h(tim)}"${q && !Combo.norm(tim).includes(q) ? ' style="display:none"' : ''}>
+          <td class="nv-ten"><b>${h(st.name)}</b><span class="sub-line">${h(st.role || '—')}</span>
+            <span class="nv-nut"><button class="link-btn" onclick="NV.xem('${st.id}')">Xem đủ</button>
+            <button class="link-btn" onclick="NV.form('${st.id}')">Sửa</button></span></td>
+          <td><span class="pill ${co < tong ? 'warn' : 'ok'}">${co}/${tong}</span></td>
+          ${nhom.map(([, fs]) => fs.map((f, i) => o(st, f[0], !i)).join('')).join('')}</tr>`;
+      }).join('')}</tbody></table></div></div>`;
   },
   tab(){
     const ql = Perm.can('caidat');
@@ -11191,14 +11205,17 @@ const NV = {
           <button class="btn primary" onclick="NV.form('${me.id}')">Sửa thông tin của tôi</button></div>
         ${this.chiTiet(me)}`;
     }
-    const ds = db.staff.filter(st => st.active !== false);
+    const ds = this.ds();
+    const chon = App.state.nvNhom == null ? -1 : App.state.nvNhom;
     return `
     <div class="page-head" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
       <div class="searchbar" style="margin:0;flex:1;min-width:200px">${IC.search || ''}
-        <input placeholder="Tìm theo tên, SĐT, CCCD, số tài khoản…" oninput="NV.loc(this.value)"></div>
+        <input placeholder="Tìm theo tên, SĐT, CCCD, số tài khoản…" value="${h(App.state.nvTim || '')}" oninput="NV.loc(this.value)"></div>
       <button class="btn" onclick="NV.xuat()">Xuất CSV</button>
     </div>
-    <div class="nv-luoi">${ds.map(st => this.the(st, true)).join('') || '<p class="sub-line">Chưa có nhân viên nào.</p>'}</div>
+    <div class="nv-loc">${[['Tất cả', -1], ...this.NHOM.map((g, i) => [g[0], i])].map(([t, i]) =>
+      `<button class="btn small${i === chon ? ' primary' : ''}" onclick="NV.chonNhom(${i})">${t}</button>`).join('')}</div>
+    ${ds.length ? this.bang(ds) : '<p class="sub-line">Chưa có nhân viên nào.</p>'}
     <div class="note-block" style="margin-top:12px">Thêm hoặc cho nghỉ nhân viên thì vào <b>Bảng lương → Danh sách nhân viên</b>.
       Ô <b>Email</b> ở đây là email đăng nhập app — đổi email là đổi luôn tài khoản người đó dùng để vào app.</div>`;
   },
@@ -11271,7 +11288,7 @@ const NV = {
   xuat(){
     const fs = this.NHOM.flatMap(g => g[1]);
     const dong = [['Họ tên', 'Chức danh', 'Trạng thái', ...fs.map(f => f[1])]];
-    db.staff.filter(st => st.active !== false).forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
+    this.ds().forEach(st => dong.push([st.name, st.role || '', st.active === false ? 'Đã nghỉ' : 'Đang làm', ...fs.map(f => this.gt(st, f[0]))]));
     const csv = '\ufeff' + dong.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));

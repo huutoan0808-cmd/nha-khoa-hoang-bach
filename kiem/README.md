@@ -256,3 +256,5 @@ Quyền kho theo vai (v293). Trợ thủ nhập được (lô mới, vật tư m
 
 ## dinh-muc-kho.js
 Định mức vật tư và tên gọi khác (v294). Form nhập không còn ô định mức; chỉ quản lý đặt được trong Cài đặt; so theo tổng tồn các lô chứ không từng lô; đổi tên mặt hàng thì định mức đi theo. Tên gọi khác áp cho mọi lô cùng tên, tìm được trong kho và khớp được tên trên ảnh phiếu. Chạy: `node kiem/dinh-muc-kho.js`.
+
+- `bang-nhan-vien.js` — bảng chung "Thông tin nhân viên" (dữ liệu giả): đủ cột, ô thiếu, lọc nhóm, trợ thủ không thấy hồ sơ người khác.

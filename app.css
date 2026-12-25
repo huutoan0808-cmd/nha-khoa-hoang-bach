@@ -725,8 +725,20 @@ tr.nhay-toi>td{background:#fff7ed !important}
 .o-matkhau .nut-mat:hover{background:rgba(0,0,0,.06);color:var(--ink,#1d2b28)}
 
 /* Thông tin nhân viên */
-.nv-luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
-.nv-luoi .card{margin:0}
+.nv-loc{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.nv-khung{padding:0;overflow:hidden}
+.nv-bang{border-collapse:separate;border-spacing:0}
+.nv-bang td{vertical-align:top}
+.nv-bang .nv-ten{position:sticky;left:0;z-index:1;background:var(--surface);min-width:170px;border-right:1px solid var(--line)}
+.nv-bang td.nv-ten>b,.nv-bang td.nv-ten>.sub-line{display:block}
+.nv-bang .nv-nut{display:flex;gap:10px;margin-top:2px}
+.nv-bang .nv-dau{border-left:1px solid var(--line)}
+.nv-bang .nv-nhomcot{color:var(--accent-ink);background:var(--surface2);text-align:center}
+.nv-bang .nv-gon{white-space:nowrap}
+.nv-bang .nv-dai{min-width:200px;max-width:280px}
+.nv-bang .nv-thieu{background:var(--warn-soft);white-space:nowrap}
+.nv-bang .nv-thieu .link-btn{color:var(--warn)}
+.nv-bang tbody tr:hover td.nv-ten{background:var(--surface2)}
 .nv-kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
 .nv-kv>div{display:flex;flex-direction:column;min-width:0}
 .nv-kv>div.full{grid-column:1/-1}
@@ -734,4 +746,4 @@ tr.nhay-toi>td{background:#fff7ed !important}
 .nv-kv b{font-weight:600;overflow-wrap:anywhere}
 .nv-nhom{margin-bottom:14px}
 .nv-nhom h3{margin:0 0 8px;font-size:14px;color:var(--accent-ink)}
-@media (max-width:600px){.nv-luoi{grid-template-columns:1fr}.nv-kv{grid-template-columns:1fr}}
+@media (max-width:600px){.nv-kv{grid-template-columns:1fr}.nv-bang .nv-ten{min-width:128px;max-width:140px}}
