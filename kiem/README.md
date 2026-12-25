@@ -250,3 +250,6 @@ Nhập kho từ ảnh hoá đơn (v292). Dán nội dung 3 phiếu thật tháng
 
 ## dat-hen-online.js
 Trang khách tự đặt hẹn (v290). Giờ theo đúng ngày chọn (T7 khác ngày thường), hẹn lệch giờ như 08:15 chặn cả hai khung nó đè lên, hết giờ hôm nay không báo nhầm là kín, trả lời muộn của ngày cũ không đè ngày mới, và **không bao giờ ghi vào `db.appointments`**. Kèm kiểm hàm `gio_ban` ở app và tệp SQL Gò Quao giống hệt nhau. Chạy: `node kiem/dat-hen-online.js`.
+
+## quyen-kho.js
+Quyền kho theo vai (v293). Trợ thủ nhập được (lô mới, vật tư mới, từ ảnh) nhưng không xuất, không sửa/xoá lô, không bán hàng trừ kho ở màn Điều trị; lễ tân làm được cả hai; Media không đụng kho. Gõ số âm ở +Nhập không trừ được kho. Bảng phân quyền lưu từ trước v293 vẫn có quyền kho, còn bỏ tick sau đó thì có tác dụng. Chạy: `node kiem/quyen-kho.js`.
