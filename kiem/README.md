@@ -253,3 +253,6 @@ Trang khách tự đặt hẹn (v290). Giờ theo đúng ngày chọn (T7 khác 
 
 ## quyen-kho.js
 Quyền kho theo vai (v293). Trợ thủ nhập được (lô mới, vật tư mới, từ ảnh) nhưng không xuất, không sửa/xoá lô, không bán hàng trừ kho ở màn Điều trị; lễ tân làm được cả hai; Media không đụng kho. Gõ số âm ở +Nhập không trừ được kho. Bảng phân quyền lưu từ trước v293 vẫn có quyền kho, còn bỏ tick sau đó thì có tác dụng. Chạy: `node kiem/quyen-kho.js`.
+
+## dinh-muc-kho.js
+Định mức vật tư và tên gọi khác (v294). Form nhập không còn ô định mức; chỉ quản lý đặt được trong Cài đặt; so theo tổng tồn các lô chứ không từng lô; đổi tên mặt hàng thì định mức đi theo. Tên gọi khác áp cho mọi lô cùng tên, tìm được trong kho và khớp được tên trên ảnh phiếu. Chạy: `node kiem/dinh-muc-kho.js`.
