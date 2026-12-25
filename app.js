@@ -1265,19 +1265,23 @@ const QUYEN = [
   /* Tách riêng khỏi 'baocaoall': lễ tân cần xem báo cáo cuối ngày và trang Báo cáo để
      đối chiếu sổ tiền cuối ca, nhưng KHÔNG được duyệt đơn nghỉ hay xem bảng lương. */
   ['baocaongay', 'Xem báo cáo cuối ngày và trang Báo cáo (không gồm lương)'],
+  ['khonhap', 'Kho: nhập hàng (nhập vật tư, thêm lô, nhập từ ảnh)'],
+  ['khoxuat', 'Kho: xuất hàng, bán hàng, sửa và xoá lô'],
 ];
+/* Có từ v293. Không thuộc bảng Điều 11 của quy chế bệnh án. */
+const QUYEN_KHO = ['khonhap', 'khoxuat'];
 /* Không cho bỏ hai quyền này của quản lý — bỏ là tự khóa mình ra ngoài, không ai
    vào đặt lại được nữa. */
 const QUYEN_GIU = ['taikhoan', 'caidat'];
 const ROLE_MAC_DINH = {
-  quanly: ['xem','suahoso','ky','mokhoa','thu','xoa','khoiphuc','ketxuat','nhatkyall','saoluu','taikhoan','caidat','luong','giaoviec','baocaoall','baocaongay'],
-  bacsi:  ['xem','suahoso','ky','mokhoa','thu','ketxuat','giaoviec'],
-  trothu: ['xem'],
-  letan:  ['xem','thu','baocaongay'],
+  quanly: ['xem','suahoso','ky','mokhoa','thu','xoa','khoiphuc','ketxuat','nhatkyall','saoluu','taikhoan','caidat','luong','giaoviec','baocaoall','baocaongay','khonhap','khoxuat'],
+  bacsi:  ['xem','suahoso','ky','mokhoa','thu','ketxuat','giaoviec','khonhap','khoxuat'],
+  trothu: ['xem','khonhap'],
+  letan:  ['xem','thu','baocaongay','khonhap','khoxuat'],
   /* Media xem được hồ sơ để làm nội dung trước – sau, nhưng không thu tiền */
   media:  ['xem'],
   /* Kế toán thu tiền, xem và in bảng lương; không lập hay sửa bệnh án */
-  ketoan: ['xem','thu','luong','baocaongay'],
+  ketoan: ['xem','thu','luong','baocaongay','khonhap','khoxuat'],
 };
 const ROLES = {
   quanly: {label:'Quản lý'}, bacsi: {label:'Bác sĩ'},
@@ -1354,6 +1358,10 @@ const Perm = {
     const tu = ((db.clinic || {}).quyen) || {};
     const ra = {};
     Object.keys(ROLE_MAC_DINH).forEach(v => { ra[v] = (tu[v] || ROLE_MAC_DINH[v]).slice(); });
+    /* Bảng quản lý lưu từ trước v293 chưa biết quyền kho: lấy theo mặc định, đừng coi là
+       đã bỏ tick. Dấu coKho nằm TRONG quyen để máy còn chạy bản cũ lưu đè thì dấu cũng mất. */
+    if (!tu.coKho) Object.keys(ra).forEach(v => QUYEN_KHO.forEach(q => {
+      if (ROLE_MAC_DINH[v].includes(q) && !ra[v].includes(q)) ra[v].push(q); }));
     QUYEN_GIU.forEach(q => { if (!ra.quanly.includes(q)) ra.quanly.push(q); });
     return ra;
   },
@@ -1385,8 +1393,8 @@ const Perm = {
     const b = this.bang();
     const vai = Object.keys(ROLES);
     App.modal('Phân quyền theo vai trò', `
-      <div class="note-block">Bảng này đúng bằng bảng ở <b>Điều 11 Quy chế hồ sơ bệnh án điện tử</b> của phòng khám.
-        Sửa ở đây thì phải sửa cả quy chế cho khớp — khi Sở kiểm tra, hai thứ phải nói giống nhau.</div>
+      <div class="note-block">Trừ hai dòng <b>Kho</b> ở cuối, bảng này đúng bằng bảng ở <b>Điều 11 Quy chế hồ sơ bệnh án điện tử</b> của phòng khám.
+        Sửa các dòng đó thì phải sửa cả quy chế cho khớp — khi Sở kiểm tra, hai thứ phải nói giống nhau.</div>
       <form onsubmit="Perm.luuQuyen(event)">
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tác vụ trên phần mềm</th>
         ${vai.map(v => `<th style="text-align:center">${h(ROLES[v].label)}</th>`).join('')}</tr></thead>
@@ -1397,7 +1405,7 @@ const Perm = {
               b[v].includes(k) ? ' checked' : ''}${giu ? ' disabled title="Quản lý luôn giữ quyền này"' : ''}></td>`;
           }).join('')}</tr>`).join('')}</tbody></table></div>
       <div class="combo-hint" style="margin-top:8px">Việc mở từng tab (Kho, Nhân sự, Báo cáo…) vẫn theo vai trò như cũ.
-        Bảng này quyết định các tác vụ trên hồ sơ bệnh án.</div>
+        Bảng này quyết định các tác vụ trên hồ sơ bệnh án và việc nhập, xuất kho.</div>
       <div class="form-actions full">
         <button type="button" class="btn" onclick="Perm.datLai()">Đặt lại theo quy chế</button>
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
@@ -1411,6 +1419,7 @@ const Perm = {
     });
     QUYEN_GIU.forEach(q => { if (!moi.quanly.includes(q)) moi.quanly.push(q); });
     db.clinic = db.clinic || {};
+    moi.coKho = true;
     db.clinic.quyen = moi;
     save();
     if (typeof Vet !== 'undefined')
@@ -4030,6 +4039,7 @@ const Treat = {
     const hb = (typeof Inv !== 'undefined') ? Inv.banTheoTen(ten) : null;
     const slBan = Math.max(1, +d.sl || 1);
     if (hb) {
+      if (Inv.chanXuat('bán hàng trừ kho')) return;
       if (ds.length) { App.toast(hb.name + ' là hàng bán lẻ — đừng gắn vào răng, bỏ chọn răng rồi thêm lại'); return; }
       const {thieu} = Inv.chiaLo(hb.name, slBan);
       if (thieu) { App.toast('Kho chỉ còn ' + (slBan - thieu) + ' ' + (hb.unit||'') + ' ' + hb.name + ' — không bán được ' + slBan); return; }
@@ -7482,7 +7492,11 @@ const Inv = {
     if (o && dv && !o.value.trim()) o.value = dv;
   },
 
+  /* Sửa và xoá lô chỉnh thẳng được số tồn, nên tính như xuất kho */
+  chanNhap(){ return Perm.chan('khonhap', 'nhập kho'); },
+  chanXuat(viec){ return Perm.chan('khoxuat', viec || 'xuất kho'); },
   form(id){
+    if (id ? this.chanXuat('sửa lô hàng') : this.chanNhap()) return;
     const it = id ? db.inventory.find(x=>x.id===id) : {};
     App.modal(id?'Sửa lô vật tư':'Nhập vật tư vào kho', `
     <form class="form-grid" onsubmit="Inv.save(event,'${id||''}')">
@@ -7519,8 +7533,10 @@ const Inv = {
   },
   save(ev, id){
     ev.preventDefault();
+    if (id ? this.chanXuat('sửa lô hàng') : this.chanNhap()) return;
     const d = Object.fromEntries(new FormData(ev.target).entries());
     ['stock','min','buy','sell'].forEach(k=>d[k]=num(d[k]));
+    if (!id && d.stock < 0) return App.toast('Số lượng nhập không được âm');
     /* Ô tick không gửi gì khi bỏ tick, nên phải đặt rõ false — thiếu dòng này thì bỏ
        tick xong lưu lại vẫn còn là hàng bán. */
     d.hangBan = !!d.hangBan;
@@ -7529,12 +7545,14 @@ const Inv = {
     save(); App.closeModal(); App.render(); App.toast('Đã lưu vật tư ✓');
   },
   del(id){
+    if (this.chanXuat('xoá lô hàng')) return;
     if (!confirm('Xóa vật tư này khỏi kho?')) return;
     db.inventory = db.inventory.filter(x=>x.id!==id);
     save(); App.closeModal(); App.render(); App.toast('Đã xóa');
   },
   /* Thêm một LÔ MỚI cho vật tư đã có — dùng khi mua lô khác hạn sử dụng */
   formTen(name){
+    if (this.chanNhap()) return;
     const g = this.nhomCua(name);
     this.form();
     setTimeout(() => {
@@ -7548,11 +7566,14 @@ const Inv = {
 
   /* Nhập thêm vào đúng một lô đã có (không đổi hạn sử dụng) */
   nhapLo(id){
+    if (this.chanNhap()) return;
     const it = db.inventory.find(x=>x.id===id); if (!it) return;
     const v = prompt('Nhập thêm vào lô' + (it.expiry ? ' HSD ' + fmtD(it.expiry) : ' không ghi hạn') +
       ' — số lượng (' + (it.unit||'') + '):', '1');
     const n = num(v); if (!n) return;
-    it.stock = Math.max(0, (+it.stock||0) + n);
+    /* Gõ số âm là xuất kho mà nhật ký lại ghi "Nhập kho" */
+    if (n < 0) return App.toast('Số lượng nhập phải lớn hơn 0. Muốn bớt hàng thì bấm −Xuất');
+    it.stock = (+it.stock||0) + n;
     this.ghiNhatKy({name:it.name, unit:it.unit, qty:n, sign:1, reason:'Nhập kho', lots:[{expiry:it.expiry||'', qty:n}]});
     save(); App.render(); App.toast('+' + n + ' ' + (it.unit||'') + ' → lô còn ' + it.stock);
   },
@@ -7573,6 +7594,7 @@ const Inv = {
   },
 
   xuatForm(name){
+    if (this.chanXuat()) return;
     const g = this.nhomCua(name);
     if (!g) { App.toast('Không tìm thấy vật tư này'); return; }
     const T = todayISO();
@@ -7647,6 +7669,7 @@ const Inv = {
   },
   xuatSave(ev, name){
     ev.preventDefault();
+    if (this.chanXuat()) return;
     const d = Object.fromEntries(new FormData(ev.target).entries());
     const sl = num(d.qty);
     if (!sl) { App.toast('Chưa nhập số lượng'); return; }
@@ -7941,6 +7964,7 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
     return { name:t, unit:d, he:1, muc:'moi', lech:false };
   },
   anhForm(){
+    if (this.chanNhap()) return;
     const a = this._anh || {};
     App.modal('Nhập kho từ ảnh hoá đơn', `
     <div class="card mb"><div class="card-h"><h2>Làm theo 4 bước</h2></div><div class="card-b">
@@ -7965,6 +7989,7 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
   },
   anhDoc(ev){
     ev.preventDefault();
+    if (this.chanNhap()) return;
     const text = Object.fromEntries(new FormData(ev.target).entries()).bang;
     const k = this.docBang(text);
     if (!k.rows.length) return App.toast('Không đọc được dòng hàng nào. Kiểm lại phần vừa dán.');
@@ -8020,6 +8045,7 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
     this.anhXem();
   },
   anhLuu(){
+    if (this.chanNhap()) return;
     const a = this._anh; if (!a) return;
     const ds = a.rows.filter(r => r.chon);
     if (!ds.length) return App.toast('Chưa chọn dòng nào để nhập');
@@ -8090,8 +8116,8 @@ SCREENS.inventory = () => {
       <td class="num">${dau && dau.expiry ? fmtD(dau.expiry) : '—'}</td>
       <td><span class="pill ${k}">${h(label)}</span></td>
       <td style="white-space:nowrap">
-        <button class="btn small primary" onclick="Inv.xuatForm('${esc(g.name)}')">−Xuất</button>
-        <button class="btn small" onclick="Inv.formTen('${esc(g.name)}')">+Lô mới</button></td></tr>`;
+        ${Perm.only('khoxuat', `<button class="btn small primary" onclick="Inv.xuatForm('${esc(g.name)}')">−Xuất</button>`)}
+        ${Perm.only('khonhap', `<button class="btn small" onclick="Inv.formTen('${esc(g.name)}')">+Lô mới</button>`)}</td></tr>`;
     /* Chỉ trải các lô ra khi mặt hàng có nhiều hơn một lô — một lô thì bày ra rối mắt */
     const los = g.los.length < 2 ? '' : g.los.map((l,i) => {
       const [lk,ll] = invStatus(Object.assign({}, l, {min:g.min}));
@@ -8102,15 +8128,15 @@ SCREENS.inventory = () => {
         <td class="r num" ${lk==='danger'?'style="color:var(--danger)"':''}>${l.stock}</td>
         <td></td><td class="num">${l.expiry?fmtD(l.expiry):'—'}</td>
         <td><span class="pill ${lk}">${h(ll)}</span></td>
-        <td style="white-space:nowrap"><button class="btn small" onclick="Inv.nhapLo('${l.id}')">+Nhập</button>
-          <button class="btn small" onclick="Inv.form('${l.id}')">Sửa</button></td></tr>`;
+        <td style="white-space:nowrap">${Perm.only('khonhap', `<button class="btn small" onclick="Inv.nhapLo('${l.id}')">+Nhập</button>`)}
+          ${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${l.id}')">Sửa</button>`)}</td></tr>`;
     }).join('');
     const motLo = g.los.length === 1
       ? `<tr style="background:var(--bg-soft)"><td style="padding-left:26px"><span class="sub-line">${dau.supplier?h(dau.supplier):'chưa ghi nơi bán'}
           · giá nhập ${dau.buy?money(dau.buy):'—'}${dau.sell?' · giá bán '+money(dau.sell):''}</span></td>
         <td></td><td></td><td></td><td></td><td></td>
-        <td style="white-space:nowrap"><button class="btn small" onclick="Inv.nhapLo('${dau.id}')">+Nhập</button>
-          <button class="btn small" onclick="Inv.form('${dau.id}')">Sửa</button></td></tr>` : '';
+        <td style="white-space:nowrap">${Perm.only('khonhap', `<button class="btn small" onclick="Inv.nhapLo('${dau.id}')">+Nhập</button>`)}
+          ${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${dau.id}')">Sửa</button>`)}</td></tr>` : '';
     return head + los + motLo;
   }).join('') || '<tr><td colspan="7" class="sub-line">Không tìm thấy vật tư.</td></tr>';
 
@@ -8118,8 +8144,8 @@ SCREENS.inventory = () => {
   <div class="page-head"><h1>Kho vật tư</h1><span class="spacer"></span>
     <button class="btn" onclick="Inv.kiemKe()">Kiểm kê hàng bán</button>
     <button class="btn" onclick="Inv.nhatKy()">Nhật ký nhập xuất</button>
-    <button class="btn" onclick="Inv._anh=null;Inv.anhForm()">Nhập từ ảnh</button>
-    <button class="btn primary" onclick="Inv.form()">${IC.plus} Nhập vật tư</button>
+    ${Perm.only('khonhap', `<button class="btn" onclick="Inv._anh=null;Inv.anhForm()">Nhập từ ảnh</button>`)}
+    ${Perm.only('khonhap', `<button class="btn primary" onclick="Inv.form()">${IC.plus} Nhập vật tư</button>`)}
     <div class="sub">${nhom.length} mặt hàng · ${db.inventory.length} lô${nhieuLo?' · '+nhieuLo+' mặt hàng có nhiều lô':''} · ${warn} cần chú ý · giá trị tồn ${money(value)}${
       soBan ? ' · ' + soBan + ' mặt hàng bán lẻ' : ''}</div></div>
   <div class="searchbar">${IC.search}<input placeholder="Tìm vật tư, nhà cung cấp..." value="${h(App.state.invQ)}"
