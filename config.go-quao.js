@@ -39,9 +39,10 @@ const CLINIC_CFG = {
   hdPrefix: "",                /* CHƯA CÓ — ký hiệu hoá đơn điện tử của pháp nhân Gò Quao */
 
   /* --- Giờ làm việc mặc định --- */
-  /* Giấy phép hoạt động Gò Quao ghi 07:00–21:00. Giờ này chỉ là giá trị khởi tạo,
-     sửa lại được trong Cài đặt → Thông tin phòng khám. */
-  gio: {caSangVao: "07:00", caSangRa: "12:00", caChieuVao: "13:00", caChieuRa: "21:00"},
+  /* Giấy phép ghi 07:00–21:00, nhưng phòng khám nhận khách tới 17:00 (anh Toàn chốt
+     25/12/2026). Trang đặt hẹn online lấy giờ ở đây. Trong app, giờ đã lưu ở
+     Nhân sự → Chấm công → Cài đặt mới là giờ tính công. */
+  gio: {caSangVao: "07:00", caSangRa: "12:00", caChieuVao: "13:00", caChieuRa: "17:00"},
 
   /* --- Cơ sở này không có phòng chẩn đoán hình ảnh --- */
   /* Đặt false thì nút CĐHA trên thanh đầu tự ẩn. Gò Quao vẫn gửi mẫu qua cơ sở
