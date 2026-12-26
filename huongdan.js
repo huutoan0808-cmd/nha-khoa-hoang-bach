@@ -77,7 +77,7 @@ const HUONG_DAN = [
     b:['Bấm <b>+ Thêm diễn biến</b>.', 'Chọn dịch vụ (bắt buộc), ghi việc đã làm và dặn dò.', 'Lưu. Dịch vụ tự chuyển sang Đang điều trị.'] },
   { n:'Điều trị', man:'treatment', t:'Tick công đoạn đã làm', k:'cong doan hoa hong tien cong luong bac si tro thu',
     b:['Ở dòng dịch vụ bấm <b>Công đoạn</b>.', 'Tick những công đoạn đã làm và chọn đúng người làm. Làm hết thì bấm <b>Chọn tất cả công đoạn</b>.', 'Bấm <b>Lưu công đoạn</b>.'],
-    y:'Hoa hồng tính theo công đoạn. Quên tick hoặc chọn sai người thì tiền công cuối tháng sẽ sai.' },
+    y:'Hoa hồng tính theo công đoạn. Quên tick hoặc chọn sai người thì tiền công cuối tháng sẽ sai. Tẩy trắng: bác sĩ nhận theo phần trăm, trợ thủ và lễ tân nhận khoán theo lần.' },
   { n:'Điều trị', man:'treatment', t:'Kê đơn thuốc và gửi đơn quốc gia', k:'don thuoc ke don toa thuoc lien thong gui don quoc gia bi tu choi',
     b:['Bấm <b>+ Kê đơn mới</b>, chọn thuốc, liều dùng, số ngày.', 'Bấm <b>Soát &amp; gửi đơn quốc gia</b>, xem lại các lỗi app báo.', 'Gửi xong đơn hiện <b>Đã liên thông</b>.', 'Đơn <b>Chờ gửi lại</b>: có mạng thì bấm <b>Gửi lại … đơn chờ</b>. Đơn <b>Bị từ chối</b>: mở ra xem lý do, sửa rồi gửi lại.'] },
 
@@ -164,7 +164,7 @@ const HUONG_DAN = [
   { n:'Dành cho quản lý', man:'settings', t:'Tính và chốt lương tháng', k:'bang luong chot luong tinh luong hoa hong kpi thuong phat danh gia thang in phieu',
     b:['<b>Nhân sự</b> → <b>Chấm công</b>, <b>Hoa hồng</b>, <b>KPI · Thưởng · Phạt</b>: soát số liệu trước.', '<b>Đánh giá tháng</b>: chấm từng người, <b>Lưu tạm</b> hoặc <b>Chốt phiếu</b>.', '<b>Bảng lương</b> → <b>Lưu và chốt</b>, rồi in phiếu.'] },
   { n:'Dành cho quản lý', man:'settings', t:'Sửa bảng giá, bảng giá lab, công đoạn', k:'bang gia doi gia dich vu them dich vu gia lab quy trinh ty le cong doan',
-    b:['<b>Cài đặt</b> → <b>Mở bảng giá</b>: thêm dịch vụ, đổi giá.', '<b>Mở bảng giá lab</b>: giá từng lab.', '<b>Mở quy trình</b>: các công đoạn và tỷ lệ dùng để chia hoa hồng.'],
+    b:['<b>Cài đặt</b> → <b>Mở bảng giá</b>: thêm dịch vụ, đổi giá.', '<b>Mở bảng giá lab</b>: giá từng lab.', '<b>Mở quy trình</b>: các công đoạn và tỷ lệ dùng để chia hoa hồng. Ô <b>Riêng trợ thủ</b> để trả khoán theo lần cho trợ thủ, còn bác sĩ vẫn theo phần trăm.'],
     y:'Giá mới áp dụng cho dịch vụ thêm sau đó. Báo giá cũ của khách vẫn giữ nguyên.' },
   { n:'Dành cho quản lý', man:'settings', t:'Giờ làm việc, mạng phòng khám, định mức kho', k:'gio lam viec wifi mang ip dinh muc vat tu cai dat',
     b:['<b>Cài đặt</b> → <b>Mở cài đặt</b>: giờ làm việc và mạng phòng khám dùng để chấm công.', '<b>Đặt định mức</b>: số lượng tối thiểu để app báo sắp hết.'],
