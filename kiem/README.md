@@ -35,6 +35,13 @@ Bài kiểm chạy menu với bốn quyền (Quản lý, Lễ tân, Trợ thủ,
 thấy nút tải lại; nút **Cài đặt** chỉ hiện cho người thật sự vào được (trước đây hiện
 cho mọi người rồi bấm vào bị từ chối); menu in đúng số bản máy đó đang chạy.
 
+## huong-dan.js
+
+Hướng dẫn sử dụng (`huongdan.js`): có thẻ tìm trong Cài đặt, và nút trong menu Tài khoản
+cho **mọi quyền** vì chỉ quản lý vào được Cài đặt. Bài kiểm đòi gõ không dấu vẫn tìm ra,
+chữ gõ vào không chèn được HTML, mục ngoài quyền có ghi rõ, và **mọi tên nút in đậm trong
+bài phải có thật trong mã**. Đổi tên nút mà quên sửa bài hướng dẫn thì bài kiểm này báo.
+
 ## hang-ban.js
 
 Hàng bán lẻ cho khách (nước súc miệng, bàn chải, máy tăm nước…) — sổ *Kiểm kê hàng
