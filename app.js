@@ -9554,6 +9554,8 @@ const QT = {
      p10  = ăn bao nhiêu % doanh thu ròng, với người thuộc nhóm lương 10%
      p30  = ... với người thuộc nhóm lương 30%
      tien = trả khoán theo lần, không tính %.
+     tienTT = trả khoán theo lần CHỈ cho trợ thủ / phụ tá / lễ tân; bác sĩ vẫn ăn theo p10/p30.
+              Phân theo chức vụ, không theo số % trong hồ sơ: bác sĩ nhóm 10% vẫn ăn 10%.
      Vài dòng trong bảng gốc KHÔNG bằng tt × nhóm lương (Gắn hột, PRF, Vecni fluor,
      Phụ tiểu phẫu, Trám KT có đặt chốt) nên lấy đúng con số đã in trong bảng,
      không tự nhân lại. */
@@ -9623,20 +9625,26 @@ const QT = {
       {b:'cv_l2', t:'Lần 2', tt:45, p10:4.5, p30:13.5},
      ]},
     {id:'qt_prf', ten:'PRF', nhom:[], truLab:false, labGY:[],
+     dv:['Màng giàu tiểu cầu PRF'],
      buoc:[
-      {b:'prf_tv',  t:'Tư vấn',              p10:5, p30:10},
-      {b:'prf_mau', t:'Rút máu / thực hiện', p10:5, p30:10},
+      {b:'prf_tv',  t:'Tư vấn',              tien:25000},
+      {b:'prf_mau', t:'Rút máu / thực hiện', tien:25000},
      ]},
-    {id:'qt_duphong', ten:'Dự phòng', nhom:[], truLab:false, labGY:[],
+    {id:'qt_duphong', ten:'Thoa vecni', nhom:[], truLab:false, labGY:[],
      buoc:[
-      {b:'dp_tv',    t:'Tư vấn',      tt:10, p10:1, p30:3},
-      {b:'dp_fluor', t:'Vecni Fluor', tt:90, p10:9, p30:27},
-      {b:'dp_hot',   t:'Gắn hột (mỗi lần)', tt:90, p10:9, p30:27},
+      {b:'dp_tv',    t:'Tư vấn',     tt:10, p10:1, p30:3},
+      {b:'dp_fluor', t:'Thoa vecni', tt:90, p10:9, p30:27},
+     ]},
+    {id:'qt_hot', ten:'Gắn hột', nhom:[], truLab:false, labGY:[],
+     dv:['Gắn hột xoàn — hột của phòng nha','Gắn hột xoàn — hột của khách','Gắn hột (đá) thẩm mỹ'],
+     buoc:[
+      {b:'ho_tv',  t:'Tư vấn',            tt:10, p10:1, p30:3},
+      {b:'dp_hot', t:'Gắn hột (mỗi lần)', tt:90, p10:9, p30:27},
      ]},
     {id:'qt_tay', ten:'Tẩy trắng', nhom:['Thẩm mỹ'], truLab:false, labGY:[],
      buoc:[
-      {b:'ty_tv',  t:'Tư vấn',         p10:1, p30:1},
-      {b:'ty_lam', t:'Làm tẩy trắng',  tien:50000},
+      {b:'ty_tv',  t:'Tư vấn',         tt:10, p10:1, p30:3,  tienTT:10000},
+      {b:'ty_lam', t:'Làm tẩy trắng',  tt:90, p10:9, p30:27, tienTT:50000},
      ]},
     {id:'qt_implant', ten:'Implant', nhom:['Implant'], truLab:false, labGY:[],
      buoc:[
@@ -9644,7 +9652,51 @@ const QT = {
       {b:'im_phu', t:'Phụ implant (mỗi trụ)',   tien:50000},
      ]},
     {id:'qt_tieuphau', ten:'Tiểu phẫu', nhom:[], truLab:false, labGY:[],
-     buoc:[{b:'tp_tv', t:'Tư vấn', tt:10, p10:1, p30:3}, {b:'tp_phu', t:'Phụ tiểu phẫu', p10:1, p30:1}]},
+     dv:['Tiểu phẫu răng khôn lệch'],
+     buoc:[{b:'tp_tv', t:'Tư vấn', tt:10, p10:1, p30:3}, {b:'tp_mo', t:'Mổ chính', tt:80, p10:8, p30:24},
+           {b:'tp_phu', t:'Phụ tiểu phẫu', p10:1, p30:1}]},
+    /* Chỉnh nha kéo dài cả năm nên chia theo MỐC điều trị, không chia theo từng lần hẹn.
+       Mắc cài áp cho cả nhóm; khay trong suốt và chỉnh nha sớm gán theo danh mục riêng. */
+    {id:'qt_cn_maccai', ten:'Chỉnh nha mắc cài', nhom:['Chỉnh nha'], truLab:true, labGY:[],
+     buoc:[
+      {b:'cm_tv',   t:'Tư vấn',                              tt:10, p10:1,   p30:3},
+      {b:'cm_kh',   t:'Lấy dấu, ảnh, phim, lên kế hoạch',    tt:10, p10:1,   p30:3},
+      {b:'cm_gan',  t:'Gắn khâu, mắc cài, dây đầu',          tt:25, p10:2.5, p30:7.5},
+      {b:'cm_san',  t:'San đều răng xong',                   tt:15, p10:1.5, p30:4.5},
+      {b:'cm_dong', t:'Đóng khoảng, chỉnh khớp cắn xong',    tt:20, p10:2,   p30:6},
+      {b:'cm_ht',   t:'Hoàn thiện',                          tt:10, p10:1,   p30:3},
+      {b:'cm_thao', t:'Tháo mắc cài, hàm duy trì',           tt:10, p10:1,   p30:3},
+     ]},
+    {id:'qt_cn_khay', ten:'Chỉnh nha khay trong suốt', nhom:[], truLab:true, labGY:[],
+     dv:['Chỉnh nha khay trong suốt','Máng trong suốt'],
+     buoc:[
+      {b:'ck_tv',   t:'Tư vấn',                              tt:10, p10:1,   p30:3},
+      {b:'ck_ld',   t:'Lấy dấu hoặc scan, ảnh, phim',        tt:10, p10:1,   p30:3},
+      {b:'ck_kh',   t:'Lên và duyệt kế hoạch với hãng',      tt:20, p10:2,   p30:6},
+      {b:'ck_gan',  t:'Gắn nút, giao khay đầu',              tt:20, p10:2,   p30:6},
+      {b:'ck_nua1', t:'Xong nửa đầu số khay',                tt:15, p10:1.5, p30:4.5},
+      {b:'ck_nua2', t:'Xong nửa sau số khay',                tt:10, p10:1,   p30:3},
+      {b:'ck_ht',   t:'Tinh chỉnh, tháo nút, hàm duy trì',   tt:15, p10:1.5, p30:4.5},
+     ]},
+    {id:'qt_cn_som', ten:'Chỉnh nha sớm', nhom:[], truLab:true, labGY:[],
+     dv:['Chỉnh nha sớm'],
+     buoc:[
+      {b:'cs_tv',   t:'Tư vấn',                 tt:10, p10:1,   p30:3},
+      {b:'cs_ld',   t:'Lấy dấu, ảnh, phim',     tt:15, p10:1.5, p30:4.5},
+      {b:'cs_giao', t:'Giao và chỉnh khí cụ',   tt:35, p10:3.5, p30:10.5},
+      {b:'cs_theo', t:'Theo dõi giữa kỳ',       tt:20, p10:2,   p30:6},
+      {b:'cs_kt',   t:'Kết thúc, duy trì',      tt:20, p10:2,   p30:6},
+     ]},
+    {id:'qt_nep', ten:'Nẹp răng chấn thương', nhom:[], truLab:false, labGY:[],
+     dv:['Nẹp cố định răng chấn thương'],
+     buoc:[
+      {b:'ne_tv',   t:'Tư vấn',      tt:10, p10:1, p30:3},
+      {b:'ne_lam',  t:'Nẹp cố định', tt:70, p10:7, p30:21},
+      {b:'ne_thao', t:'Tháo nẹp',    tt:20, p10:2, p30:6},
+     ]},
+    {id:'qt_kham', ten:'Khám, cắt chỉ, tái khám', nhom:[], truLab:false,
+     dv:['Khám + tư vấn + chụp phim','Cắt chỉ / tái khám', 'Cắt chỉ (điều trị tại nha khoa)', 'Cắt chỉ (điều trị nơi khác)', 'Tái khám'],
+     khongChia:true, labGY:[], buoc:[]},
 
     /* ---- Răng trẻ em ----
        Nhóm này KHÔNG dùng một bộ công đoạn chung: gói chăm sóc, vệ sinh dự phòng,
@@ -9777,9 +9829,22 @@ const QT = {
     }
     return buoc.p != null ? +buoc.p : null;
   },
+  /* Người ăn theo %: bác sĩ (kể cả chưa đặt mức), hoặc ai được đặt mức từ 30% trở lên
+     (chủ phòng khám để chức vụ "Quản lý" mà vẫn làm bác sĩ). */
+  anPhanTram(st){ return this.laBS(st) || this.mucCua(st) >= 30; },
+  /* Tiền khoán của một bước cho một người; null = bước này tính theo % */
+  khoanCua(buoc, st){
+    if (buoc.tien != null) return +buoc.tien || 0;
+    if (buoc.tienTT != null && !this.anPhanTram(st)) return +buoc.tienTT || 0;
+    return null;
+  },
+  /* Dòng ghi thêm dưới tên công đoạn khi trợ thủ ăn khoán */
+  dongTT(b){ return b.tien == null && b.tienTT != null
+    ? `<br><span class="sub-line">Trợ thủ: ${money(b.tienTT)}/lần</span>` : ''; },
   /* Tiền công ĐẦY ĐỦ của một bước, chưa xét khách đã trả tới đâu */
   tienBuocDay(t, q, buoc, st){
-    if (buoc.tien != null) return +buoc.tien || 0;
+    const khoan = this.khoanCua(buoc, st);
+    if (khoan != null) return khoan;
     const goc = Math.max(0, (+t.price || 0) - (q && q.truLab ? (+t.tienLab || 0) : 0));
     const p = this.pctCua(st, buoc);
     return p == null ? 0 : goc * p / 100 * this.heSo(t, st);
@@ -9966,7 +10031,7 @@ const QT = {
       return `<tr>
         <td><label style="display:flex;gap:8px;align-items:center;cursor:pointer">
           <input type="checkbox" name="lam" value="${b.b}"${x.s?' checked':''} onchange="QT.tickBuoc(this,'${tid}')"> <b>${h(b.t)}</b></label>
-          <span class="sub-line" id="ty_${b.b}">${st ? this.moTaBuocCho(b, st) + ' · ' + this.mucCua(st) + '%'
+          <span class="sub-line" id="ty_${b.b}">${st ? this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%')
                                       : this.moTaBuoc(b) + ' (10% · 30%)'}</span></td>
         <td data-l="Người làm"><select name="ng_${b.b}" onchange="QT.doiNguoi(this,'${b.b}','${tid}')">
           <option value="">— chọn người làm —</option>
@@ -10085,7 +10150,7 @@ const QT = {
       const oTy = document.getElementById('ty_' + b.b);
       const oDay = document.getElementById('day_' + b.b);
       const oThuc = document.getElementById('thuc_' + b.b);
-      if (oTy) oTy.textContent = st ? this.moTaBuocCho(b, st) + ' · ' + this.mucCua(st) + '%'
+      if (oTy) oTy.textContent = st ? this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%')
                                     : this.moTaBuoc(b) + ' (10% · 30%)';
       if (oDay) oDay.textContent = day == null ? '—' : money(day);
       if (oThuc) oThuc.textContent = day == null ? '—' : money(day * ty);
@@ -10144,7 +10209,7 @@ const QT = {
         Áp cho: ${(q.dv || []).length ? (q.dv).map(h).join(' · ') : '<i>chưa gán danh mục nào</i>'}</div>
       ${(q.buoc || []).length ? `<div class="tbl-wrap"><table style="min-width:480px">
         <thead><tr><th>Công đoạn</th><th class="r">Lương 10%</th><th class="r">Lương 30%</th><th></th></tr></thead>
-        <tbody>${q.buoc.map((b, i) => `<tr><td>${h(b.t)}</td>
+        <tbody>${q.buoc.map((b, i) => `<tr><td>${h(b.t)}${this.dongTT(b)}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p10 != null ? b.p10 : (b.p || 0)) + '%'}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p30 != null ? b.p30 : (b.p || 0)) + '%'}</td>
           <td style="white-space:nowrap">
@@ -10182,7 +10247,7 @@ const QT = {
       })()}
       ${(q.buoc || []).length ? `<div class="tbl-wrap"><table style="min-width:520px">
         <thead><tr><th>Công đoạn</th><th class="r">Tỷ trọng</th><th class="r">Lương 10%</th><th class="r">Lương 30%</th><th></th></tr></thead>
-        <tbody>${q.buoc.map((b, i) => `<tr><td>${h(b.t)}</td>
+        <tbody>${q.buoc.map((b, i) => `<tr><td>${h(b.t)}${this.dongTT(b)}</td>
           <td class="r num">${b.tien != null ? '—' : (b.tt != null ? b.tt + '%' : '—')}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p10 != null ? b.p10 : (b.p || 0)) + '%'}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p30 != null ? b.p30 : (b.p || 0)) + '%'}</td>
@@ -10263,7 +10328,7 @@ const QT = {
           <span class="spacer"></span><span class="pill ${this.tongPct(q)>100?'danger':'mutedp'}">${this.tongPct(q)}%</span></div>
         <div class="card-b">${(q.buoc||[]).length ? `<div class="tbl-wrap"><table style="min-width:520px">
           <thead><tr><th>Công đoạn</th><th class="r">Tỷ trọng</th><th class="r">Lương 10%</th><th class="r">Lương 30%</th><th></th></tr></thead>
-          <tbody>${q.buoc.map(b=>`<tr><td>${h(b.t)}</td>
+          <tbody>${q.buoc.map(b=>`<tr><td>${h(b.t)}${this.dongTT(b)}</td>
             <td class="r num">${b.tien!=null?'—':(b.tt!=null?b.tt+'%':'—')}</td>
             <td class="r num">${b.tien!=null?money(b.tien):(b.p10!=null?b.p10:(b.p||0))+'%'}</td>
             <td class="r num">${b.tien!=null?money(b.tien):(b.p30!=null?b.p30:(b.p||0))+'%'}</td>
@@ -10282,11 +10347,13 @@ const QT = {
   /* Mô tả một công đoạn cho gọn: trả khoán thì ghi tiền, còn lại ghi cả hai nhóm lương */
   moTaBuoc(b){
     if (b.tien != null) return money(b.tien) + '/lần';
-    if (b.p10 != null || b.p30 != null) return (b.p10 != null ? b.p10 : 0) + '% · ' + (b.p30 != null ? b.p30 : 0) + '%';
+    if (b.p10 != null || b.p30 != null) return (b.p10 != null ? b.p10 : 0) + '% · ' + (b.p30 != null ? b.p30 : 0) + '%'
+      + (b.tienTT != null ? ' · trợ thủ ' + money(b.tienTT) + '/lần' : '');
     return (b.p || 0) + '%';
   },
   moTaBuocCho(b, st){
-    if (b.tien != null) return money(b.tien) + '/lần';
+    const khoan = this.khoanCua(b, st);
+    if (khoan != null) return money(khoan) + '/lần';
     const p = this.pctCua(st, b);
     return (p == null ? 0 : p) + '%';
   },
@@ -10303,9 +10370,11 @@ const QT = {
       <div class="f"><label>Người nhóm lương 30% ăn (%)</label>
         <input type="number" name="p30" step="0.1" min="0" max="100" value="${b.p30!=null?b.p30:(b.p!=null?b.p:'')}"></div>
       <div class="f"><label>Hoặc trả khoán theo lần (₫)</label>${Tien.o('tien', b.tien!=null?b.tien:'')}</div>
+      <div class="f"><label>Riêng trợ thủ: trả khoán theo lần (₫)</label>${Tien.o('tienTT', b.tienTT!=null?b.tienTT:'')}</div>
       <div class="note-block full">Gõ <b>tỷ trọng</b> thì hai ô dưới tự điền (tỷ trọng × 10% và × 30%) — sửa đè lên được
         nếu bảng của phòng khám ghi khác. Có <b>tiền khoán</b> thì mọi phần trăm bị bỏ qua, dùng cho
-        tư vấn implant, làm tẩy trắng, phụ implant.</div>
+        tư vấn implant, phụ implant, PRF. Ô <b>riêng trợ thủ</b>: trợ thủ, phụ tá, lễ tân nhận đúng số tiền đó,
+        còn bác sĩ vẫn ăn theo phần trăm, dùng cho tẩy trắng.</div>
       <div class="form-actions full">
         ${bid?`<button type="button" class="btn danger" onclick="QT.buocDel('${qid}','${bid}')">Xóa</button><span class="spacer"></span>`:''}
         <button type="button" class="btn" onclick="QT._veNhom?QT.bangNhom(QT._veNhom):QT.bang()">Quay lại</button><button class="btn primary">Lưu</button></div>
@@ -10322,7 +10391,7 @@ const QT = {
     ev.preventDefault();
     const d = Object.fromEntries(new FormData(ev.target).entries());
     const q = this.boId(qid);
-    const tien = num(d.tien);
+    const tien = num(d.tien), tienTT = num(d.tienTT);
     const so = k => (d[k] === '' || d[k] == null) ? null : num(d[k]);
     const p10 = so('p10'), p30 = so('p30'), tt = so('tt');
     if (!tien && p10 == null && p30 == null) {
@@ -10334,9 +10403,10 @@ const QT = {
       if (tt != null) o.tt = tt;
       o.p10 = p10 != null ? p10 : 0;
       o.p30 = p30 != null ? p30 : 0;
+      if (tienTT) o.tienTT = tienTT;
     }
     let b = bid && this.buocCua(q, bid);
-    if (b) { delete b.p; delete b.p10; delete b.p30; delete b.tt; delete b.tien; Object.assign(b, o); }
+    if (b) { delete b.p; delete b.p10; delete b.p30; delete b.tt; delete b.tien; delete b.tienTT; Object.assign(b, o); }
     else q.buoc.push(Object.assign({b: 'b' + uid()}, o));
     save();
     if (this._veNhom) this.bangNhom(this._veNhom); else this.bang();
@@ -10606,13 +10676,13 @@ const QT = {
           <td class="r num">—</td><td class="r num">—</td>
           <td class="r num" style="font-weight:600${x.tien < 0 ? ';color:var(--danger,#c0392b)' : ''}">${money(x.tien)}</td></tr>`;
         }
-        const p = this.pctCua(st, x.buoc);
+        const p = this.pctCua(st, x.buoc), khoan = this.khoanCua(x.buoc, st) != null;
         return `<tr><td class="num">${fmtD(x.date)}</td>
           <td><b>${h(st?st.name:'?')}</b></td>
           <td>${h(c?c.name:'?')}<br><span class="sub-line">${h(x.t.name)}${x.t.tooth?' — R'+h(x.t.tooth):''}</span></td>
           <td>${h(x.buoc.t)}<br><span class="sub-line">${h(x.q.ten)}</span></td>
-          <td class="r num">${x.buoc.tien!=null?'theo lần':p+'%'}
-            ${(() => { const ld = this.lyDoTru(x.t, st); return ld ? `<br><span class="sub-line">${h(ld)}</span>` : ''; })()}</td>
+          <td class="r num">${khoan?'theo lần':p+'%'}
+            ${(() => { const ld = khoan ? '' : this.lyDoTru(x.t, st); return ld ? `<br><span class="sub-line">${h(ld)}</span>` : ''; })()}</td>
           <td class="r num">${Math.round(this.tyLeThu(x.t)*100)}%</td>
           <td class="r num" style="font-weight:600">${money(x.tien)}</td></tr>`;
       }).join('')}</tbody></table></div>`;

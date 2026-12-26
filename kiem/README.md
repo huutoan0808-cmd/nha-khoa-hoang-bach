@@ -268,3 +268,4 @@ Xoá lô kho (v298). Cảnh báo nêu tên, tồn, hạn; bấm Hủy thì khôn
 Định mức vật tư và tên gọi khác (v294). Form nhập không còn ô định mức; chỉ quản lý đặt được trong Cài đặt; so theo tổng tồn các lô chứ không từng lô; đổi tên mặt hàng thì định mức đi theo. Tên gọi khác áp cho mọi lô cùng tên, tìm được trong kho và khớp được tên trên ảnh phiếu. Chạy: `node kiem/dinh-muc-kho.js`.
 
 - `bang-nhan-vien.js` — bảng chung "Thông tin nhân viên" (dữ liệu giả): đủ cột, ô thiếu, lọc nhóm, trợ thủ không thấy hồ sơ người khác.
+- `tay-trang-ba-nhom.js`: tẩy trắng chia ba nhóm (v300): bác sĩ 30%, bác sĩ 10% (kể cả chưa đặt mức) và trợ thủ/phụ tá/lễ tân nhận khoán theo lần; PRF khoán 25k cho mọi người; bộ công đoạn mẫu cộng đủ 100 và không dịch vụ nào thuộc hai kỹ thuật; ô "Riêng trợ thủ" lưu rồi xoá được.
