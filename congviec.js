@@ -152,6 +152,7 @@ const CV = {
       const ma = cuon.filter(Boolean);
       if (ma.length) setTimeout(() => this.chiToi(ma), 60);
     };
+    if (loai === 'kho') { App.go('inventory'); return Inv.nhatKy(); }
     if (loai === 'nghi') {
       const N = typeof Nghi !== 'undefined' ? Nghi : null;
       let don = N && x.ref ? N.ds().find(y => y.id === x.ref) : null;

@@ -7600,9 +7600,21 @@ const Inv = {
   },
   del(id){
     if (this.chanXuat('xoá lô hàng')) return;
-    if (!confirm('Xóa vật tư này khỏi kho?')) return;
+    const l = db.inventory.find(x => x.id === id);
+    if (!l) return;
+    const ton = +l.stock || 0;
+    const mo = (ton + ' ' + (l.unit || '')).trim() + ', ' + (l.expiry ? 'HSD ' + fmtD(l.expiry) : 'không ghi hạn');
+    if (!confirm('XOÁ HẲN lô này khỏi kho?\n\n' + l.name + '\nTồn: ' + mo
+      + '\n\nXoá rồi không lấy lại được. Quản lý sẽ được báo, và việc xoá được ghi vào Nhật ký nhập xuất.'
+      + '\n\nLấy hàng ra dùng thì bấm Hủy rồi dùng nút −Xuất.')) return;
+    this.ghiNhatKy({name: l.name, unit: l.unit || '', qty: Math.abs(ton), sign: ton < 0 ? 1 : -1,
+      reason: 'Xoá lô', ncc: l.supplier || '', gia: +l.buy || 0, lots: [{expiry: l.expiry || '', qty: Math.abs(ton)}]});
+    if (typeof CV !== 'undefined') {
+      const ai = (db.invLog[0] || {}).staffName || 'Có người';
+      CV.baoQuanLy('kho', ai + ' vừa xoá một lô khỏi kho: ' + l.name + ' (' + mo + ')', db.invLog[0].id);
+    }
     db.inventory = db.inventory.filter(x=>x.id!==id);
-    save(); App.closeModal(); App.render(); App.toast('Đã xóa');
+    save(); App.closeModal(); App.render(); App.toast('Đã xoá lô, đã ghi nhật ký');
   },
   /* Nhập hàng thì cộng vào lô nào: lô cùng hạn, cùng nơi bán, cùng giá nhập (ô để trống coi
      như giống); không có thì lô trống (tồn 0, chưa ghi hạn). Còn lại trả về undefined để lập
