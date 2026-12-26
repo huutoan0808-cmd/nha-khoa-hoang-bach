@@ -53,14 +53,13 @@ const ton = () => db().inventory.filter(l => l.name === 'Găng tay size S').redu
 const BANG = 'Số phiếu: X1\nNgày: 22/12/2026\nNhà cung cấp: Đức Phát\nTên hàng | ĐVT | SL | Giá sau thuế | HSD\nGăng tay size S | Hộp | 5 | 82.000 |';
 /* Mỗi việc chạy trên kho mới tinh, trả về true nếu kho đổi thật */
 const VIEC = {
-  nhapLo:   () => { ctx.__GO = '3'; Inv.nhapLo('a'); return ton() === 13; },
   nhapMoi:  () => { Inv.save(ev({name:'Găng tay size S', unit:'Hộp', stock:'4', min:'0', buy:'0', sell:'0'}), ''); return ton() === 14; },
   nhapAnh:  () => { Inv.anhDoc(ev({bang:BANG})); Inv.anhLuu(); return ton() === 15; },
   xuat:     () => { Inv.xuatSave(ev({qty:'2', reason:'Dùng cho điều trị', date:'2026-12-25'}), 'Găng tay size S'); return ton() === 8; },
   suaLo:    () => { Inv.save(ev({name:'Găng tay size S', unit:'Hộp', stock:'1', min:'0', buy:'0', sell:'0'}), 'a'); return ton() === 1; },
   xoaLo:    () => { Inv.del('a'); return db().inventory.length === 0; },
 };
-const NHAP = ['nhapLo','nhapMoi','nhapAnh'], XUAT = ['xuat','suaLo','xoaLo'];
+const NHAP = ['nhapMoi','nhapAnh'], XUAT = ['xuat','suaLo','xoaLo'];
 const thu = (v, k, quyen) => { dung(quyen); vai(v); const doi = VIEC[k]();
   return {doi, nguyen: ton() === 10 && db().inventory.length === 1 && !db().invLog.length, toast: ctx.__TOAST}; };
 
@@ -71,10 +70,8 @@ VAI.forEach(v => [[NHAP,MONG[v][0]],[XUAT,MONG[v][1]]].forEach(([ds,duoc]) => ds
     duoc ? r.doi : r.nguyen && /không được/.test(r.toast), duoc ? '' : r.toast); })));
 
 console.log('\n--- 2. Khong di duong vong ---');
-dung(); vai('trothu'); ctx.__GO = '-5'; Inv.nhapLo('a');
-kiem('go so am o +Nhap khong tru kho', ton() === 10 && !db().invLog.length, ctx.__TOAST);
 dung(); vai('trothu'); Inv.save(ev({name:'Găng tay size S', unit:'Hộp', stock:'-5'}), '');
-kiem('lo moi so am khong nhan', ton() === 10, ctx.__TOAST);
+kiem('go so am o +Nhap khong tru kho', ton() === 10 && !db().invLog.length, ctx.__TOAST);
 dung(); vai('trothu'); Inv.form('a'); kiem('khong mo duoc khung Sua', !ctx.__HTML);
 Inv.xuatForm('Găng tay size S'); kiem('khong mo duoc khung Xuat', !ctx.__HTML);
 Inv.form(); kiem('mo duoc khung Nhap vat tu', /Inv\.save/.test(ctx.__HTML));
@@ -93,14 +90,14 @@ b = them('letan', 'Kem đánh răng'); kiem('le tan ban hang: tru kho', b.ton ==
 
 console.log('\n--- 3. Nut tren man Kho ---');
 const nut = v => { dung(); vai(v); const t = SCREENS.inventory();
-  return {nhap: /Inv\.nhapLo\('a/.test(t) && /Inv\.formTen\(/.test(t) && /Inv\.anhForm\(/.test(t) && /Inv\.form\(\)/.test(t),
+  return {nhap: (t.match(/>\+Nhập<\/button>/g)||[]).length === 1 && !/Lô mới/.test(t) && /Inv\.formTen\(/.test(t) && /Inv\.anhForm\(/.test(t) && /Inv\.form\(\)/.test(t),
     xuat: /Inv\.xuatForm\(/.test(t), sua: /Inv\.form\('a/.test(t), hong: /\$\{|undefined/.test(t)}; };
 let n = nut('trothu'); kiem('tro thu: co nut nhap, khong co Xuat va Sua', n.nhap && !n.xuat && !n.sua && !n.hong);
 n = nut('letan'); kiem('le tan: du nut', n.nhap && n.xuat && n.sua && !n.hong);
 
 console.log('\n--- 4. Bang phan quyen da luu ---');
 const cu = {quanly:['xem','taikhoan','caidat'], bacsi:['xem'], trothu:['xem'], letan:['xem','thu'], media:['xem'], ketoan:['xem']};
-kiem('bang cu: tro thu nhap duoc', thu('trothu','nhapLo',cu).doi);
+kiem('bang cu: tro thu nhap duoc', thu('trothu','nhapMoi',cu).doi);
 kiem('bang cu: tro thu van khong xuat duoc', thu('trothu','xuat',cu).nguyen);
 kiem('bang cu: le tan xuat duoc', thu('letan','xuat',cu).doi);
 kiem('bang cu: quan ly xuat duoc', thu('quanly','xuat',cu).doi);
@@ -108,8 +105,28 @@ dung(cu); vai('quanly');
 const chon = {quanly:['xem','khonhap','khoxuat'], trothu:['xem'], letan:['xem','khonhap']};
 Perm.luuQuyen({preventDefault(){}, target:{querySelectorAll(q){ const v = q.match(/name="(\w+)"/)[1]; return (chon[v]||[]).map(value => ({value})); }}});
 const moi = JSON.parse(JSON.stringify(db().clinic.quyen));
-kiem('bo tick nhap cua tro thu thi bi chan', thu('trothu','nhapLo',moi).nguyen);
-kiem('bo tick xuat cua le tan thi bi chan', thu('letan','xuat',moi).nguyen && thu('letan','nhapLo',moi).doi);
+kiem('bo tick nhap cua tro thu thi bi chan', thu('trothu','nhapMoi',moi).nguyen);
+kiem('bo tick xuat cua le tan thi bi chan', thu('letan','xuat',moi).nguyen && thu('letan','nhapMoi',moi).doi);
+
+console.log('\n--- 5. Mot nut +Nhap (v296) ---');
+const nhap = (d, sua) => { dung(); vai('trothu'); if (sua) sua(db().inventory[0]);
+  Inv.save(ev(Object.assign({name:'Găng tay size S', unit:'Hộp', stock:'4', expiry:'', supplier:'', buy:'', sell:'', dvId:''}, d)), '');
+  return {los: db().inventory, log: db().invLog}; };
+let p = nhap({});
+kiem('cung han: cong vao lo cu, giu gia cu', p.los.length === 1 && p.los[0].stock === 14 && p.los[0].buy === 80000);
+kiem('ghi nhat ky Nhap kho', p.log.length === 1 && p.log[0].sign === 1 && p.log[0].qty === 4 && p.log[0].reason === 'Nhập kho');
+p = nhap({expiry:'2028-01-31', buy:'90000'});
+kiem('khac han: tach lo moi, lo cu nguyen', p.los.length === 2 && p.los[0].stock === 10 && p.los[0].buy === 80000 && p.los[1].stock === 4 && p.los[1].buy === 90000);
+p = nhap({expiry:'2028-01-31', supplier:'Đức Phát'}, l => { l.stock = 0; });
+kiem('lo trong chua ghi han: dien vao, khong de dong 0', p.los.length === 1 && p.los[0].stock === 4 && p.los[0].expiry === '2028-01-31' && p.los[0].supplier === 'Đức Phát');
+p = nhap({expiry:'2028-01-31'}, l => { l.stock = 0; l.expiry = '2025-01-01'; });
+kiem('lo da het co han khac: khong dong vao', p.los.length === 2 && p.los[0].expiry === '2025-01-01');
+p = nhap({buy:'90000'}); kiem('cung han khac gia: tach lo, gia cu nguyen', p.los.length === 2 && p.los[0].buy === 80000 && p.los[0].stock === 10);
+p = nhap({supplier:'Đức Phát'}, l => { l.supplier = 'Nam Dũng'; }); kiem('cung han khac noi ban: tach lo', p.los.length === 2 && p.los[0].supplier === 'Nam Dũng');
+p = nhap({unit:'Cái'}); kiem('khac don vi tinh: khong cong lan', p.los.length === 2 && p.los[0].stock === 10);
+p = nhap({expiry:'2028-01-31'}, l => { l.hangBan = true; l.sell = 120000; l.dvId = 'dv1'; });
+kiem('lo them cua hang ban van la hang ban', p.los[1].hangBan === true && p.los[1].sell === 120000 && p.los[1].dvId === 'dv1');
+p = nhap({name:'Vật tư mới tinh', stock:'0'}); kiem('khai ten moi so 0: co dong, khong ghi nhat ky', p.los.length === 2 && !p.log.length);
 
 const hong = bai.filter(x => !x).length;
 console.log('\n' + (bai.length - hong) + '/' + bai.length + ' dat'); process.exit(hong ? 1 : 0);

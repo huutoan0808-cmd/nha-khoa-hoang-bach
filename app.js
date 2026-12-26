@@ -7577,7 +7577,20 @@ const Inv = {
     } else {
       /* Thêm lô: gộp với tên gọi khác đã có, để trống không làm mất tên cũ */
       d.tenKhac = this.tachTen([g && g.tenKhac, d.tenKhac].filter(Boolean).join(',')).join(', ');
-      db.inventory.push(Object.assign({id:uid(), min:g ? g.min : 0}, d));
+      const lo = this.loDeNhap(g, d);
+      if (lo) {
+        lo.stock = Math.round((num(lo.stock) + d.stock) * 1000) / 1000;
+        /* Ô để trống thì giữ số cũ của lô, không xoá mất giá hay nơi bán */
+        ['unit','expiry','supplier','buy','sell','dvId'].forEach(k => { if (d[k]) lo[k] = d[k]; });
+        if (d.hangBan) lo.hangBan = true;
+        d.name = lo.name;
+      } else {
+        /* Lô thêm của hàng bán thì vẫn là hàng bán, khỏi phải nhớ tick lại */
+        if (g) { d.name = g.name; d.hangBan = d.hangBan || !!g.hangBan; d.sell = d.sell || num(g.sell); d.dvId = d.dvId || g.dvId || ''; }
+        db.inventory.push(Object.assign({id:uid(), min:g ? g.min : 0}, d));
+      }
+      if (d.stock > 0) this.ghiNhatKy({name:d.name, unit:d.unit || (lo || {}).unit || '', qty:d.stock, sign:1, reason:'Nhập kho',
+        ncc:d.supplier || '', gia:d.buy, lots:[{expiry:d.expiry || '', qty:d.stock}]});
     }
     /* Tên gọi khác là của cả mặt hàng nên mọi lô cùng tên ghi giống nhau */
     const k = Combo.norm(d.name || '').trim();
@@ -7590,7 +7603,18 @@ const Inv = {
     db.inventory = db.inventory.filter(x=>x.id!==id);
     save(); App.closeModal(); App.render(); App.toast('Đã xóa');
   },
-  /* Thêm một LÔ MỚI cho vật tư đã có — dùng khi mua lô khác hạn sử dụng */
+  /* Nhập hàng thì cộng vào lô nào: lô cùng hạn, cùng nơi bán, cùng giá nhập (ô để trống coi
+     như giống); không có thì lô trống (tồn 0, chưa ghi hạn). Còn lại trả về undefined để lập
+     lô mới — khác giá mà cộng chung là sai giá trị tồn của số hàng cũ. */
+  loDeNhap(g, d){
+    const dv = s => Combo.norm(s || '').trim();
+    const los = g ? g.los.filter(l => !dv(l.unit) || !dv(d.unit) || dv(l.unit) === dv(d.unit)) : [];
+    const giong = l => (l.expiry || '') === (d.expiry || '') &&
+      (!num(l.stock) || ((!num(l.buy) || !d.buy || num(l.buy) === d.buy) &&
+        (!dv(l.supplier) || !dv(d.supplier) || dv(l.supplier) === dv(d.supplier))));
+    return los.find(giong) || los.find(l => !l.expiry && !num(l.stock));
+  },
+  /* Nút +Nhập của từng mặt hàng: mở khung nhập đã điền sẵn tên, đơn vị, tên gọi khác */
   formTen(name){
     if (this.chanNhap()) return;
     const g = this.nhomCua(name);
@@ -7648,20 +7672,6 @@ const Inv = {
     save();
     if (typeof Vet !== 'undefined') Vet.ghi('sua', 'Đổi định mức vật tư — ' + doi.join(', '));
     App.closeModal(); App.render(); App.toast(`Đã lưu định mức ${doi.length} mặt hàng ✓`);
-  },
-
-  /* Nhập thêm vào đúng một lô đã có (không đổi hạn sử dụng) */
-  nhapLo(id){
-    if (this.chanNhap()) return;
-    const it = db.inventory.find(x=>x.id===id); if (!it) return;
-    const v = prompt('Nhập thêm vào lô' + (it.expiry ? ' HSD ' + fmtD(it.expiry) : ' không ghi hạn') +
-      ' — số lượng (' + (it.unit||'') + '):', '1');
-    const n = num(v); if (!n) return;
-    /* Gõ số âm là xuất kho mà nhật ký lại ghi "Nhập kho" */
-    if (n < 0) return App.toast('Số lượng nhập phải lớn hơn 0. Muốn bớt hàng thì bấm −Xuất');
-    it.stock = (+it.stock||0) + n;
-    this.ghiNhatKy({name:it.name, unit:it.unit, qty:n, sign:1, reason:'Nhập kho', lots:[{expiry:it.expiry||'', qty:n}]});
-    save(); App.render(); App.toast('+' + n + ' ' + (it.unit||'') + ' → lô còn ' + it.stock);
   },
 
   /* Tính trước xem xuất bấy nhiêu thì trừ vào những lô nào — hạn gần nhất trước */
@@ -8208,7 +8218,7 @@ SCREENS.inventory = () => {
       <td><span class="pill ${k}">${h(label)}</span></td>
       <td style="white-space:nowrap">
         ${Perm.only('khoxuat', `<button class="btn small primary" onclick="Inv.xuatForm('${esc(g.name)}')">−Xuất</button>`)}
-        ${Perm.only('khonhap', `<button class="btn small" onclick="Inv.formTen('${esc(g.name)}')">+Lô mới</button>`)}</td></tr>`;
+        ${Perm.only('khonhap', `<button class="btn small" onclick="Inv.formTen('${esc(g.name)}')">+Nhập</button>`)}</td></tr>`;
     /* Chỉ trải các lô ra khi mặt hàng có nhiều hơn một lô — một lô thì bày ra rối mắt */
     const los = g.los.length < 2 ? '' : g.los.map((l,i) => {
       const [lk,ll] = hanLo(l);
@@ -8219,15 +8229,13 @@ SCREENS.inventory = () => {
         <td class="r num" ${lk==='danger'?'style="color:var(--danger)"':''}>${l.stock}</td>
         <td></td><td class="num">${l.expiry?fmtD(l.expiry):'—'}</td>
         <td>${lk==='ok' ? '' : `<span class="pill ${lk}">${h(ll)}</span>`}</td>
-        <td style="white-space:nowrap">${Perm.only('khonhap', `<button class="btn small" onclick="Inv.nhapLo('${l.id}')">+Nhập</button>`)}
-          ${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${l.id}')">Sửa</button>`)}</td></tr>`;
+        <td style="white-space:nowrap">${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${l.id}')">Sửa</button>`)}</td></tr>`;
     }).join('');
     const motLo = g.los.length === 1
       ? `<tr style="background:var(--bg-soft)"><td style="padding-left:26px"><span class="sub-line">${dau.supplier?h(dau.supplier):'chưa ghi nơi bán'}
           · giá nhập ${dau.buy?money(dau.buy):'—'}${dau.sell?' · giá bán '+money(dau.sell):''}</span></td>
         <td></td><td></td><td></td><td></td><td></td>
-        <td style="white-space:nowrap">${Perm.only('khonhap', `<button class="btn small" onclick="Inv.nhapLo('${dau.id}')">+Nhập</button>`)}
-          ${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${dau.id}')">Sửa</button>`)}</td></tr>` : '';
+        <td style="white-space:nowrap">${Perm.only('khoxuat', `<button class="btn small" onclick="Inv.form('${dau.id}')">Sửa</button>`)}</td></tr>` : '';
     return head + los + motLo;
   }).join('') || '<tr><td colspan="7" class="sub-line">Không tìm thấy vật tư.</td></tr>';
 
@@ -8244,7 +8252,7 @@ SCREENS.inventory = () => {
   <div class="card"><div class="tbl-wrap"><table style="min-width:760px">
     <thead><tr><th>Vật tư · lô</th><th>ĐV</th><th class="r">Tồn</th><th class="r">Định mức</th><th>HSD gần nhất</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>
-  <div class="note-block" style="margin-top:12px">Cùng một tên vật tư nhưng <b>khác hạn sử dụng thì tách thành từng lô riêng</b>.
+  <div class="note-block" style="margin-top:12px">Bấm <b>+Nhập</b> khi có hàng về: cùng hạn sử dụng, cùng giá và nơi bán thì cộng vào lô đang có, <b>khác thì tách thành lô riêng</b>.
     Khi xuất, phần mềm <b>tự trừ lô có hạn gần nhất trước</b>, hết lô đó mới sang lô sau — hàng cũ đi trước, đỡ phải bỏ vì quá hạn.<br>
     Cảnh báo tự động: <b>Quá hạn</b> (đỏ) khi HSD đã qua · <b>Sắp hết hạn</b> (vàng) khi còn ≤ 60 ngày · <b>Dưới định mức</b> (đỏ) khi tổng tồn ≤ định mức. Định mức từng loại do quản lý đặt trong <b>Cài đặt → Định mức vật tư</b>.</div>`;
 };
