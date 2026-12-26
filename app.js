@@ -7177,7 +7177,10 @@ const Svc = {
     let vua = id;
     if (id) Object.assign(db.services.find(x=>x.id===id), d);
     else { vua = uid(); db.services.push(Object.assign({id:vua}, d)); }
-    save(); App.render(); this.bang(); App.toast('Đã lưu dịch vụ ✓');
+    save(); App.render(); this.bang();
+    /* Sản phẩm bán lẻ: nói luôn đã nối được với kho hay chưa */
+    const ban = Inv.dvBanLe().some(x => x.id === vua), hang = ban && Inv.dvCuaHangBan()[vua];
+    App.toast('Đã lưu dịch vụ ✓' + (hang ? ' Đang nối với kho: ' + hang.name : ban ? ' Kho chưa có món này, nhập kho đúng tên là tự nối' : ''));
     this.toiDong(vua);
   },
   /* Lưu xong thì bang() dựng lại cả bảng nên khung trôi về đầu danh sách — đang sửa
@@ -7465,7 +7468,7 @@ const Inv = {
     (db.inventory || []).forEach(it => {
       const k = Combo.norm(it.name || '').trim();
       if (!k) return;
-      if (!m.has(k)) m.set(k, {key:k, name:it.name, unit:it.unit || '', min:0, los:[], tong:0, hangBan:false, sell:0});
+      if (!m.has(k)) m.set(k, {key:k, name:it.name, unit:it.unit || '', min:0, los:[], tong:0, hangBan:false, sell:0, dvGoc:''});
       const g = m.get(k);
       g.los.push(it);
       g.tong += (+it.stock || 0);
@@ -7475,7 +7478,7 @@ const Inv = {
          tính là hàng bán. Giá bán lấy lô mới nhất có ghi giá. */
       if (it.hangBan) g.hangBan = true;
       if (+it.sell) g.sell = +it.sell;
-      if (it.dvId) g.dvId = it.dvId;
+      if (it.dvId) g.dvGoc = it.dvId;
       g.tenKhac = this.tachTen([g.tenKhac, it.tenKhac].filter(Boolean).join(',')).join(', ');
     });
     /* Định mức quản lý đặt trong Cài đặt đè lên số cũ còn ghi ở từng lô */
@@ -7484,7 +7487,57 @@ const Inv = {
     arr.forEach(g => { g.tong = Math.round(g.tong * 1000) / 1000; if (dm[g.key] != null) g.min = +dm[g.key] || 0; });
     arr.forEach(g => g.los.sort(this.hanCmp));
     arr.sort((a,b) => a.name.localeCompare(b.name, 'vi'));
+    this.noiDichVu(arr);
     return arr;
+  },
+  /* ---------- Nối hàng bán với dịch vụ ----------
+     Mặc định máy TỰ nối theo tên, tính lại mỗi lần đọc chứ không ghi vào dữ liệu: thêm
+     dịch vụ mới hay đổi tên dịch vụ là ăn ngay. Trên lô, dvId là lựa chọn của người dùng:
+       ''  = để máy tự nối      '-' = cố ý không nối      mã dịch vụ = nối đúng món đó.
+     g.dvGoc giữ lựa chọn ấy; g.dvId là dịch vụ thật sự đang nối (rỗng nếu không có). */
+  dvBanLe(){ return (db.services || []).filter(x => /^san pham/.test(Combo.norm(x.group || '').trim())); },
+  /* Khoá lỏng: bỏ chữ chung chung để "Vide" khớp "Nước súc miệng VIDE" */
+  khoaNoi(s){ return Combo.norm(s || '').replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\b(nuoc suc mieng|nha khoa)\b/g, ' ').replace(/ /g, ''); },
+  noiDichVu(arr){
+    const dv = new Map((db.services || []).map(x => [x.id, x]));
+    const daNoi = new Set();
+    arr.forEach(g => {
+      g.dvId = dv.has(g.dvGoc) ? g.dvGoc : '';
+      if (g.dvId && g.hangBan) daNoi.add(g.dvId);
+    });
+    /* Hai vòng: đúng y tên trước, tên lỏng sau. Chỉ nối khi khớp một–một; hai món cùng
+       giống một dịch vụ thì bỏ qua — đoán sai là trừ nhầm kho. */
+    const banLe = this.dvBanLe();
+    [x => Combo.norm(x || '').trim(), x => this.khoaNoi(x)].forEach(khoa => {
+      const cho = arr.filter(g => g.hangBan && !g.dvId && g.dvGoc !== '-');
+      const con = banLe.filter(x => !daNoi.has(x.id));
+      if (!cho.length || !con.length) return;
+      const dem = {}, cap = [];
+      cho.forEach(g => {
+        const ten = new Set([g.name, ...this.tachTen(g.tenKhac)].map(khoa).filter(Boolean));
+        const kh = con.filter(x => ten.has(khoa(x.name)));
+        kh.forEach(x => { dem[x.id] = (dem[x.id] || 0) + 1; });
+        if (kh.length === 1) cap.push([g, kh[0]]);
+      });
+      cap.forEach(([g, x]) => { if (dem[x.id] === 1) { g.dvId = x.id; daNoi.add(x.id); } });
+    });
+    /* Kho chưa ghi giá bán thì lấy giá trong bảng giá dịch vụ */
+    arr.forEach(g => { if (g.hangBan && !g.sell && g.dvId) { g.sell = +dv.get(g.dvId).price || 0; g.giaTuDv = true; } });
+  },
+  /* Dịch vụ bán lẻ chưa có mặt hàng nào trong kho nối tới */
+  dvChuaCoHang(){
+    const m = this.dvCuaHangBan();
+    return this.dvBanLe().filter(x => !m[x.id]);
+  },
+  /* Tên sắp nhập vào kho ứng với dịch vụ bán lẻ nào (chưa có hàng) */
+  dvChoTen(name){
+    const ds = this.dvChuaCoHang();
+    for (const khoa of [x => Combo.norm(x || '').trim(), x => this.khoaNoi(x)]) {
+      const k = khoa(name), kh = k ? ds.filter(x => khoa(x.name) === k) : [];
+      if (kh.length) return kh.length === 1 ? kh[0] : null;
+    }
+    return null;
   },
   /* "a, b; A" → ['a','b'] : tách ở dấu phẩy/chấm phẩy, bỏ tên trùng */
   tachTen(s){
@@ -7499,6 +7552,8 @@ const Inv = {
     const co = new Map();
     (typeof VAT_LIEU !== 'undefined' ? VAT_LIEU : []).forEach(v => co.set(Combo.norm(v.n), {t:v.n, s:v.d || ''}));
     (db.inventory || []).forEach(it => { const k = Combo.norm(it.name||''); if (k && !co.has(k)) co.set(k, {t:it.name, s:it.unit || ''}); });
+    /* Sản phẩm có trong bảng giá mà kho chưa có: gợi ý luôn để nhập đúng tên, máy tự nối */
+    this.dvChuaCoHang().forEach(x => { const k = Combo.norm(x.name || ''); if (k && !co.has(k)) co.set(k, {t:x.name, s:[x.donVi, 'hàng bán trong bảng giá'].filter(Boolean).join(' · ')}); });
     /* Ghi tên gọi khác vào phần chú thích — ô gợi ý tìm cả trong chú thích */
     this.nhom().forEach(g => { const o = co.get(g.key) || co.get(Combo.norm(g.name)); if (o && g.tenKhac) o.s = [o.s, g.tenKhac].filter(Boolean).join(' · '); });
     return [...co.values()];
@@ -7508,12 +7563,17 @@ const Inv = {
     const k = Combo.norm(val);
     const v = (typeof VAT_LIEU !== 'undefined' ? VAT_LIEU : []).find(x => Combo.norm(x.n) === k)
            || (db.inventory || []).find(x => Combo.norm(x.name||'') === k);
-    const dv = v ? (v.d || v.unit || '') : '';
+    const g = this.nhomCua(val), dvu = g ? null : this.dvChoTen(val);
+    const dv = v ? (v.d || v.unit || '') : ((dvu || {}).donVi || '');
     const o = document.querySelector('#modalBody [name="unit"]');
     if (o && dv && !o.value.trim()) o.value = dv;
-    const g = this.nhomCua(val), tk = document.querySelector('#modalBody [name="tenKhac"]');
+    const tk = document.querySelector('#modalBody [name="tenKhac"]');
     /* Chọn lại mặt hàng khác thì thay tên gọi khác máy đã điền; chữ người dùng tự gõ thì giữ */
     if (tk && (!tk.value.trim() || tk.value === tk.dataset.tu)) tk.value = tk.dataset.tu = g ? g.tenKhac : '';
+    /* Hàng bán thì tick sẵn và chọn sẵn cách nối của mặt hàng đó */
+    const hb = document.querySelector('#modalBody [name="hangBan"]'), sl = document.querySelector('#modalBody [name="dvId"]');
+    if (hb && (hb.dataset.tu || !hb.checked)) { hb.checked = !!(g ? g.hangBan : dvu); hb.dataset.tu = hb.checked ? '1' : ''; }
+    if (sl && (g || sl.dataset.tu)) { sl.value = g ? (g.dvGoc === '-' ? '-' : g.dvId === g.dvGoc ? g.dvId : '') : ''; sl.dataset.tu = g ? '1' : ''; }
   },
 
   /* Sửa và xoá lô chỉnh thẳng được số tồn, nên tính như xuất kho */
@@ -7522,6 +7582,8 @@ const Inv = {
   form(id){
     if (id ? this.chanXuat('sửa lô hàng') : this.chanNhap()) return;
     const it = id ? db.inventory.find(x=>x.id===id) : {};
+    const gn = id ? this.nhomCua(it.name) || {} : {};
+    const tuNoi = gn.dvId && gn.dvId !== gn.dvGoc ? (db.services || []).find(x => x.id === gn.dvId) : null;
     App.modal(id?'Sửa lô vật tư':'Nhập vật tư vào kho', `
     <form class="form-grid" onsubmit="Inv.save(event,'${id||''}')">
       <div class="f full"><label>Tên vật tư / hàng hóa</label>
@@ -7539,14 +7601,17 @@ const Inv = {
       <div class="f"><label>Giá bán cho khách (₫)</label>${Tien.o('sell', it.sell)}</div>
       <div class="check-row full"><label><input type="checkbox" name="hangBan"${it.hangBan?' checked':''}>
         Hàng bán lẻ cho khách (nước súc miệng, bàn chải, máy tăm nước…)</label></div>
-      <div class="f full"><label>Bán qua dịch vụ nào (nếu đã có trong bảng giá)</label>
+      <div class="f full"><label>Bán qua dịch vụ nào</label>
         <select name="dvId">
-          <option value="">— không nối, bán thẳng tên mặt hàng —</option>
+          <option value="">Tự nối theo tên${tuNoi ? ' (đang nối: ' + h(tuNoi.name) + ')' : ''}</option>
+          <option value="-"${gn.dvGoc==='-'?' selected':''}>Không nối, bán thẳng tên mặt hàng</option>
           ${(db.services||[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi'))
-            .map(x => `<option value="${h(x.id)}"${it.dvId===x.id?' selected':''}>${h(x.name)}${
+            .map(x => `<option value="${h(x.id)}"${gn.dvGoc===x.id?' selected':''}>${h(x.name)}${
               x.group?' · '+h(x.group):''}${x.price?' · '+money(x.price):''}</option>`).join('')}
         </select></div>
-      <div class="note-block full">Nối với dịch vụ thì lễ tân vẫn bán bằng cái tên quen trong bảng giá,
+      <div class="note-block full">Hàng bán <b>tự nối</b> với dịch vụ cùng tên trong nhóm Sản phẩm chăm sóc răng miệng.
+        Tên khác hẳn nhau thì chọn tay ở ô trên, chọn một lần là đủ.<br>
+        Nối với dịch vụ thì lễ tân vẫn bán bằng cái tên quen trong bảng giá,
         mà kho vẫn tự trừ — và ô Dịch vụ chỉ hiện <b>một dòng</b> thay vì hai dòng cho cùng một món.<br>
         Đánh dấu ô này thì mặt hàng vào sổ <b>Kiểm kê hàng bán</b>, và lúc xuất kho
         có thêm lý do <b>Bán cho khách · Tặng khách · Chuyển sang ${h(chiNhanhKia())}</b>.
@@ -7571,6 +7636,8 @@ const Inv = {
       const lo = db.inventory.find(x=>x.id===id), cu = this.nhomCua(lo.name);
       /* Đổi sang tên một mặt hàng khác đã có thì gộp, không ghi đè tên gọi khác của nó */
       d.tenKhac = this.tachTen([g && g !== cu && (!cu || g.key !== cu.key) && g.tenKhac, d.tenKhac].filter(Boolean).join(',')).join(', ');
+      /* Nhập vào tên một mặt hàng khác đã có thì theo cách nối của mặt hàng đó */
+      if (g && (!cu || g.key !== cu.key)) d.dvId = g.dvGoc;
       Object.assign(lo, d);
       /* Đổi tên mặt hàng thì định mức đã đặt đi theo tên mới */
       const dm = (db.clinic || {}).dinhMuc, moi = Combo.norm(d.name || '').trim();
@@ -7578,6 +7645,9 @@ const Inv = {
     } else {
       /* Thêm lô: gộp với tên gọi khác đã có, để trống không làm mất tên cũ */
       d.tenKhac = this.tachTen([g && g.tenKhac, d.tenKhac].filter(Boolean).join(',')).join(', ');
+      /* Món mới trùng tên một sản phẩm trong bảng giá thì chính là hàng bán */
+      if (!g && d.dvId !== '-' && (d.dvId || this.dvChoTen(d.name))) d.hangBan = true;
+      if (g && !d.dvId) d.dvId = g.dvGoc;
       const lo = this.loDeNhap(g, d);
       if (lo) {
         lo.stock = Math.round((num(lo.stock) + d.stock) * 1000) / 1000;
@@ -7587,15 +7657,16 @@ const Inv = {
         d.name = lo.name;
       } else {
         /* Lô thêm của hàng bán thì vẫn là hàng bán, khỏi phải nhớ tick lại */
-        if (g) { d.name = g.name; d.hangBan = d.hangBan || !!g.hangBan; d.sell = d.sell || num(g.sell); d.dvId = d.dvId || g.dvId || ''; }
+        if (g) { d.name = g.name; d.hangBan = d.hangBan || !!g.hangBan; d.sell = d.sell || (g.giaTuDv ? 0 : num(g.sell)); }
         db.inventory.push(Object.assign({id:uid(), min:g ? g.min : 0}, d));
       }
       if (d.stock > 0) this.ghiNhatKy({name:d.name, unit:d.unit || (lo || {}).unit || '', qty:d.stock, sign:1, reason:'Nhập kho',
         ncc:d.supplier || '', gia:d.buy, lots:[{expiry:d.expiry || '', qty:d.stock}]});
     }
-    /* Tên gọi khác là của cả mặt hàng nên mọi lô cùng tên ghi giống nhau */
+    /* Tên gọi khác và cách nối dịch vụ là của cả mặt hàng nên mọi lô cùng tên ghi giống nhau */
     const k = Combo.norm(d.name || '').trim();
     db.inventory.forEach(l => { if (Combo.norm(l.name || '').trim() === k && (l.tenKhac || '') !== d.tenKhac) l.tenKhac = d.tenKhac; });
+    if (d.dvId != null) db.inventory.forEach(l => { if (Combo.norm(l.name || '').trim() === k && (l.dvId || '') !== d.dvId) l.dvId = d.dvId; });
     save(); App.closeModal(); App.render(); App.toast('Đã lưu vật tư ✓');
   },
   del(id){
@@ -8183,9 +8254,9 @@ Quy tắc: mỗi dòng hàng trên phiếu là một dòng, ngăn cột bằng d
       let lo = db.inventory.find(l => this.chuan(l.name) === k && (l.expiry || '') === (r.han || ''));
       if (!lo) {
         lo = { id:uid(), name:g ? g.name : r.name, unit:r.unit, stock:0, min:g ? num(g.min) : 0, expiry:r.han || '',
-          supplier:a.ncc, buy:0, sell:g ? num(g.sell) : 0 };
-        if (g && g.hangBan) lo.hangBan = g.hangBan;
-        if (g && g.dvId) lo.dvId = g.dvId;
+          supplier:a.ncc, buy:0, sell:g && !g.giaTuDv ? num(g.sell) : 0 };
+        if (g ? g.hangBan : this.dvChoTen(r.name)) lo.hangBan = true;
+        if (g && g.dvGoc) lo.dvId = g.dvGoc;
         if (g && g.tenKhac) lo.tenKhac = g.tenKhac;
         db.inventory.push(lo);
       }
