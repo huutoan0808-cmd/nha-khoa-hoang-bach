@@ -747,3 +747,14 @@ tr.nhay-toi>td{background:#fff7ed !important}
 .nv-nhom{margin-bottom:14px}
 .nv-nhom h3{margin:0 0 8px;font-size:14px;color:var(--accent-ink)}
 @media (max-width:600px){.nv-kv{grid-template-columns:1fr}.nv-bang .nv-ten{min-width:128px;max-width:140px}}
+
+/* Hướng dẫn sử dụng */
+.hd-tim{width:100%;box-sizing:border-box;padding:11px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit}
+.hd-chon{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.hd-nhom{margin:16px 0 4px;font-size:14px;color:var(--muted)}
+.hd-muc{border-bottom:1px solid var(--line)}
+.hd-muc>summary{cursor:pointer;padding:11px 2px;font-weight:600;line-height:1.4}
+.hd-muc>summary .pill{margin-left:8px;font-weight:500}
+.hd-muc ol{margin:0 0 10px;padding-left:24px;line-height:1.55}
+.hd-muc li{margin-bottom:4px}
+.hd-luuy{margin:0 0 12px;padding:8px 10px;border-radius:8px;background:var(--accent-soft);line-height:1.5}

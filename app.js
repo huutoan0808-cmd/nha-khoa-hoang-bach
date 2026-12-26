@@ -1123,6 +1123,7 @@ const App = {
       <div class="form-actions" style="justify-content:flex-start;flex-wrap:wrap">
         ${Perm.tabs().includes('settings')
           ? `<button class="btn" onclick="App.closeModal();App.go('settings')">Cài đặt</button>` : ''}
+        <button class="btn" onclick="HuongDan.mo()">Hướng dẫn sử dụng</button>
         <button class="btn" onclick="App.taiLai()">Tải lại bản mới nhất</button>
         ${!chuaDangNhap ? `<button class="btn" onclick="App.closeModal();App.syncNow()">Đồng bộ ngay</button>
         <button class="btn" onclick="App.passwordForm()">Đổi mật khẩu</button>` : ''}
@@ -12237,6 +12238,8 @@ SCREENS.settings = () => {
         có máy chưa tải bản mới — bấm <b>Tải lại bản mới nhất</b>, rồi so lại.</div></div>
     <button class="btn" onclick="App.taiLai()">Tải lại bản mới nhất</button>
   </div></div>
+
+  ${HuongDan.theCaiDat()}
 
   <div class="card mb"><div class="card-h"><h2>Giá và quy trình</h2>
     <span class="hint">sửa ở đây, mọi nơi trong phần mềm dùng theo</span></div>
