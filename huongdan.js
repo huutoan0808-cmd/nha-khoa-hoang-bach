@@ -44,7 +44,7 @@ const HUONG_DAN = [
   { n:'Khách hàng', man:'customers', t:'Sửa hồ sơ, thêm ảnh trước và sau điều trị', k:'sua thong tin khach hinh anh truoc sau x quang link anh',
     b:['Mở hồ sơ khách → <b>Sửa hồ sơ</b> để đổi thông tin.', 'Bấm <b>Thêm ảnh</b>, dán link ảnh, chọn loại Trước, Trong hoặc Sau điều trị.', 'Bấm <b>Khám · chẩn đoán · kế hoạch →</b> để sang phần Điều trị của khách.'] },
   { n:'Khách hàng', man:'customers', t:'Một khách bị hai hồ sơ', k:'trung lap ho so khach trung gop xoa khach don trung',
-    b:['Vào <b>Khách hàng</b> → <b>Dọn trùng lặp</b>.', 'So tên, số điện thoại, ngày sinh cho chắc là cùng một người rồi mới gộp.', 'Không chắc thì để nguyên và hỏi quản lý.'],
+    b:['Báo quản lý: vào <b>Cài đặt</b> → thẻ <b>Dữ liệu</b> → dòng <b>Dọn trùng lặp</b> → bấm <b>Kiểm tra</b>.', 'So tên, số điện thoại, ngày sinh cho chắc là cùng một người rồi mới gộp.', 'Không chắc thì để nguyên và hỏi quản lý.'],
     y:'Khách đã có phiếu xuất hoá đơn điện tử thì không xoá được.' },
 
   /* ---------- Lịch hẹn ---------- */
