@@ -34,7 +34,7 @@ const HUONG_DAN = [
 
   /* ---------- Khách hàng ---------- */
   { n:'Khách hàng', man:'customers', t:'Thêm khách mới', k:'tao ho so khach hang moi benh nhan them khach',
-    b:['Gõ tên hoặc số điện thoại vào ô tìm trước, để chắc khách chưa có hồ sơ.', 'Vào <b>Khách hàng</b> → <b>+ Thêm khách hàng</b>.', 'Điền họ tên, số điện thoại, ngày sinh, địa chỉ, tiền sử bệnh rồi lưu.'],
+    b:['Gõ tên hoặc số điện thoại vào ô tìm trước, để chắc khách chưa có hồ sơ.', 'Vào <b>Khách hàng</b> → <b>+ Thêm khách hàng</b>.', 'Gõ số mã khách vào sau chữ có sẵn (RG- hoặc GQ-). Mã đã có người dùng thì app báo ngay dưới ô, kèm tên khách đó.', 'Điền họ tên, số điện thoại, ngày sinh, địa chỉ, tiền sử bệnh rồi lưu.'],
     y:'Hỏi kỹ dị ứng thuốc và bệnh nền, bác sĩ cần thông tin này trước khi điều trị.' },
   { n:'Khách hàng', man:'customers', t:'Quét căn cước để khỏi gõ tay', k:'cccd can cuoc cong dan qr quet camera',
     b:['Mở biểu mẫu thêm khách hoặc <b>Sửa hồ sơ</b>.', 'Bấm <b>📷 Quét mã QR trên căn cước</b>, cho phép dùng camera, đưa mã QR vào khung.', 'Xem lại thông tin rồi bấm <b>Điền vào hồ sơ</b>.'],

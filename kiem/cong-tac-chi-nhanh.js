@@ -31,7 +31,7 @@ vm.runInContext('App.toast=function(m){globalThis.__TOAST=m;};App.render=functio
 
 const bai=[];
 const kiem=(t,ok,them)=>{bai.push(!!ok);console.log((ok?'DAT  ':'HONG ')+t+(them?'   — '+them:''));};
-const T=new Date().toISOString().slice(0,10), M=T.slice(0,7);
+const T=new Date().toLocaleDateString('sv'), M=T.slice(0,7);
 const nen=(maKH)=>ctx.datDb({
   clinic:{maKH:maKH||'RG'}, customers:[],receipts:[],treatments:[],appointments:[],services:[],
   congViec:[],baoCao:[],thongBao:[],nghiPhep:[],cskh:[],chi:[],chiVanHanh:[],inventory:[],
