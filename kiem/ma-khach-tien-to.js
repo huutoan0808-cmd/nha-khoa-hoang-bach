@@ -19,7 +19,7 @@ function app(cfg){
   c.window = c.globalThis = c.self = c; vm.createContext(c);
   ['config.js', 'vatlieu.js', 'app.js'].forEach(f => {
     let s = fs.readFileSync(path.join(G, f === 'config.js' ? cfg : f), 'utf8');
-    if (f === 'app.js') s += ';globalThis.Cust=Cust;globalThis.App=App;globalThis.migrate=migrate;globalThis.datDb=v=>{db=v;};';
+    if (f === 'app.js') s += ';globalThis.Cust=Cust;globalThis.App=App;globalThis.khachTuNhan=khachTuNhan;globalThis.custLabel=custLabel;globalThis.migrate=migrate;globalThis.datDb=v=>{db=v;};';
     try { vm.runInContext(s, c, {filename: f}); } catch (e) { if (!c.Cust) throw e; }
   });
   vm.runInContext('save=function(){};', c);
@@ -36,7 +36,7 @@ const ma = d => d.customers.map(x => x.code).join(' ');
   ok(d.customers[1].gtTen === 'An (RG-0012)', 'người giới thiệu đổi theo');
   ok(d.customers[0]._up > 5 && d.customers[2]._up === 9 && RG.__vet.length === 1, 'chỉ hồ sơ bị đổi mới mang giờ mới, ghi một dòng nhật ký');
   ok(RG.Cust.doiMaKhachRG() === 0 && RG.__vet.length === 1, 'chạy lại không đổi nữa');
-  ok(RG.Cust.maTiepTheo() === 'RG-0701', 'khách mới ra RG-, nối số lớn nhất');
+  ok(RG.Cust.ghepMa('') === 'RG-' && !RG.Cust.maTiepTheo, 'ô mã khách mới chỉ có sẵn RG-, không cấp số');
   RG.App.state = Object.assign(RG.App.state || {}, {custO: {ma: 1, ten: 1, sdt: 1}});
   const tim = q => { RG.App.state.custQ = q; return RG.Cust.locDS().map(x => x.id).join(); };
   ok(tim('KH-0012') === 'a' && tim('kh0012') === 'a' && tim('RG-0012') === 'a', 'gõ mã KH- cũ vẫn ra khách'); }
@@ -46,7 +46,37 @@ const ma = d => d.customers.map(x => x.code).join(' ');
 { const d = nap(RG, [{id: 'a', code: 'KH-0012'}], {maChiSo: true});
   ok(RG.Cust.doiMaKhachRG() === 0 && ma(d) === 'KH-0012', 'đang dùng mã chỉ có số: không đụng'); }
 { const d = nap(GQ, [{id: 'a', code: 'GQ-0012'}, {id: 'b', code: 'KH-0003'}]);
-  ok(GQ.Cust.doiMaKhachRG() === 0 && ma(d) === 'GQ-0012 KH-0003' && GQ.Cust.maTiepTheo() === 'GQ-0013' && GQ.Cust.maCu('kh-01') === 'kh-01', 'Gò Quao không đổi, khách mới ra GQ-'); }
+  ok(GQ.Cust.doiMaKhachRG() === 0 && ma(d) === 'GQ-0012 KH-0003' && GQ.Cust.ghepMa('') === 'GQ-' && GQ.Cust.maCu('kh-01') === 'kh-01', 'Gò Quao không đổi, khách mới ra GQ-'); }
+
+/* ---- Lễ tân tự gõ mã, trùng thì cảnh báo (v304) ---- */
+{ const d = nap(RG, [{id: 'a', name: 'AN', code: 'RG-0652', phone: '0901'}, {id: 'b', name: 'BE', code: 'RG-12', phone: '0902'}]);
+  const tr = (v, bo) => RG.Cust.timTrungMa(v, bo).map(x => x.id).join();
+  ok(['652', '0652', 'RG-652', 'rg-0652', 'RG 0652', 'KH-0652'].every(v => tr(v) === 'a'), 'mọi cách gõ số 652 đều nhận ra trùng');
+  ok(tr('RG-0652', 'a') === '' && tr('RG-') === '' && tr('') === '' && tr('RG-6520') === '', 'không báo trùng với chính mình, ô trống, số khác');
+  const g = nap(GQ, [{id: 'a', code: 'GQ-0652'}]);
+  ok(GQ.Cust.timTrungMa('652').length === 1 && GQ.Cust.timTrungMa('RG-652').length === 0, 'Gò Quao dò theo GQ-');
+  /* save() thật */
+  const bao = [], hoi = []; let tra = false;
+  RG.App.toast = m => bao.push(m); RG.App.closeModal = RG.App.render = RG.App.chonKhach = () => {};
+  RG.confirm = m => { hoi.push(m); return tra; };
+  RG.FormData = function(t){ this.entries = () => Object.entries(t.d); };
+  const luu = (o, id) => { bao.length = hoi.length = 0; try { RG.Cust.save({preventDefault(){}, target: {d: Object.assign({}, o)}}, id || ''); } catch (e) { console.log('     ' + e.stack.split('\n').slice(0, 2).join(' ')); hong++; } };
+  const co = () => d.customers.length;
+  luu({name: 'moi', phone: '0911', code: 'RG-'});
+  ok(co() === 2 && /Chưa nhập mã/.test(bao.join()), 'để trống mã: nhắc nhập, không lưu, không tự cấp số');
+  luu({name: 'moi', phone: '0911', code: 'rg-652'});
+  ok(co() === 2 && hoi.length === 1 && /AN/.test(hoi[0]), 'trùng mã, bấm Hủy: không lưu, có nêu tên khách đang dùng');
+  tra = true; luu({name: 'moi', phone: '0911', code: 'rg-0652'});
+  ok(co() === 3 && d.customers[0].code === 'RG-0652' && d.customers[0].name === 'MOI', 'trùng mã, bấm Đồng ý: vẫn lưu, đúng mã đã gõ');
+  tra = false; luu({name: 'an 2', phone: '0901', code: 'RG-0652'}, 'a');
+  ok(!hoi.length && d.customers.find(x => x.id === 'a').name === 'AN 2', 'sửa hồ sơ không đụng mã: không hỏi');
+  luu({name: 'be', phone: '0902', code: 'RG-652'}, 'b');
+  ok(hoi.length === 1 && d.customers.find(x => x.id === 'b').code === 'RG-12', 'sửa sang mã trùng: hỏi, Hủy thì giữ mã cũ');
+  luu({name: 'cu', phone: '0933', code: 'RG-900'});
+  ok(!hoi.length && co() === 4 && d.customers[0].code === 'RG-900', 'mã chưa ai dùng: lưu luôn');
+  ok(['a', d.customers[1].id].every(i => { const x = d.customers.find(y => y.id === i); return RG.khachTuNhan(RG.custLabel(x)) === x; }), 'hai khách trùng mã: ô chọn khách ra đúng từng người');
+  d.customers.push({id: 'k', name: 'KM', code: '', phone: '0944'});
+  ok(RG.khachTuNhan(RG.custLabel(d.customers[4])).id === 'k' && !RG.khachTuNhan('') && !RG.khachTuNhan('ABC · '), 'khách chưa có mã vẫn chọn được, ô trống không khớp nhầm'); }
 
 /* ---- Nhiều máy, dùng sync.js thật ---- */
 let troi = 0;                                       /* cho đồng hồ mọi máy trôi cùng nhau */

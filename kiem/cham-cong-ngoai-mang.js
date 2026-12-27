@@ -69,7 +69,7 @@ kiem('>>> VAN chi MOT thong bao', tb().length===1, tb().length+' thong bao');
 
 console.log('\n--- 4. Da danh dau cong tac chi nhanh kia thi KHONG bao ---');
 nen(); ctx.__IP='9.9.9.9';
-Att.congTacKia('nv', new Date().toISOString().slice(0,10));
+Att.congTacKia('nv', new Date().toLocaleDateString('sv'));
 ctx.__TIEUDE=''; ctx.__HTML=''; const soTB=tb().length;
 await Att.record('nv', true);
 kiem('khong hien hop canh bao', !/không hợp lệ/i.test(ctx.__TIEUDE||''), ctx.__TIEUDE);

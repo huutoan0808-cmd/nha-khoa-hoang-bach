@@ -731,11 +731,16 @@ const fullAddr = c => {
   return c.oldAddr ? (now + ' (trước: ' + c.oldAddr + ')') : now;
 };
 /* Ô tìm khách hàng: gõ tên, số điện thoại hoặc mã KH đều ra */
-const custLabel = c => c ? c.name + ' · ' + c.code : '';
+const custLabel = c => c ? c.name + ' · ' + (c.code || (c.phone ? c.phone + ' (chưa có mã)' : 'chưa có mã')) : '';
 const custOptions = () => db.customers.map(c => ({t: custLabel(c), s: c.phone || ''}));
-function pickCustomerInto(v, inp){
+/* Khớp cả nhãn "TÊN · MÃ" trước rồi mới tới mã trần: từ v304 hai khách có thể trùng mã,
+   dò theo mã trước là chọn nhầm người. */
+function khachTuNhan(v){
   const code = String(v).split('·').pop().trim();
-  const c = db.customers.find(x => x.code === code) || db.customers.find(x => custLabel(x) === v);
+  return db.customers.find(x => custLabel(x) === v) || (code && db.customers.find(x => x.code === code)) || null;
+}
+function pickCustomerInto(v, inp){
+  const c = khachTuNhan(v);
   const hid = inp.form && inp.form.querySelector('[name=customerId]');
   if (hid) hid.value = c ? c.id : '';
 }
@@ -1726,10 +1731,11 @@ const Cust = {
     App.modal(id ? 'Sửa hồ sơ khách hàng' : 'Thêm khách hàng (theo mẫu BA-18)', `
     <form id="custForm" class="form-grid" onsubmit="Cust.save(event,'${id||''}')">
       <div class="f"><label>Mã khách hàng</label>
-        <input name="code" value="${h(c.code || Cust.maTiepTheo())}" placeholder="${h(Cust.ghepMa(1))}"
-          style="text-transform:uppercase" autocomplete="off">
+        <input name="code" value="${h(c.code || Cust.ghepMa(''))}" placeholder="Gõ mã khách"
+          style="text-transform:uppercase" autocomplete="off" oninput="Cust.doTrungMa('${id||''}')">
+        <div id="custMaTrung" style="display:none"></div>
         <div class="combo-hint">${id ? 'Đổi mã thì mọi hồ sơ của khách này vẫn giữ nguyên.'
-          : 'Đã điền sẵn mã kế tiếp — sửa được nếu phòng khám đánh số theo cách riêng.'}</div></div>
+          : 'Lễ tân tự gõ số mã. Trùng với khách khác thì app báo ngay ở đây.'}</div></div>
       <div class="f"><label>Ngày lập hồ sơ</label>
         <input type="date" name="createdAt" value="${h(c.createdAt || todayISO())}"></div>
       ${CCCD.khung(id)}
@@ -1901,7 +1907,6 @@ const Cust = {
     App.render();
   },
 
-  /* Mã kế tiếp theo bộ đếm, nhưng nhảy qua mã nào đã có người dùng */
   /* Tiền tố mã khách. Mỗi cơ sở một tiền tố riêng để nhìn mã là biết hồ sơ của đâu —
      Rạch Giá (Thời Đại) là RG. Đổi được trong Cài đặt → Thông tin phòng khám. */
   tienTo(){ const m = CFG('maKH', 'KH');
@@ -1988,22 +1993,27 @@ const Cust = {
     save(); App.closeModal(); App.render();
     App.toast('Đã đổi ' + k.doi.length + ' mã khách sang chỉ có số ✓');
   },
-  maTiepTheo(){
-    const co = new Set(db.customers.map(x => Combo.norm(x.code || '')));
-    /* Đi tiếp theo số LỚN NHẤT đang có, và giữ đúng bề rộng chữ số của hồ sơ cũ.
-       Dữ liệu nhập từ file đánh số KH-0001…KH-0550; nếu ở đây bắt đầu lại từ 1 thì
-       khách mới ra "RG-1" nằm lạc lõng giữa danh sách và sắp xếp cũng loạn. */
-    let rong = 0, max = 0;
-    (db.customers || []).forEach(x => {
-      const m = String(x.code || '').match(/(\d+)\s*$/);
-      if (!m) return;
-      max = Math.max(max, parseInt(m[1], 10) || 0);
-      rong = Math.max(rong, m[1].length);
-    });
-    const dem = n => (rong > 1 ? String(n).padStart(rong, '0') : String(n));
-    let n = Math.max(max + 1, (db.seq && db.seq.cust) || 1), ma;
-    do { ma = this.ghepMa(dem(n)); n++; } while (co.has(Combo.norm(ma)) && n < 1e6);
-    return ma;
+  /* ---------- Mã khách do lễ tân tự gõ (v304) ----------
+     App không cấp số nữa, chỉ dò xem mã vừa gõ đã có ai dùng chưa. So theo phần số,
+     bỏ tiền tố và số 0 đứng đầu: 652, RG-652 và RG-0652 trên giấy là cùng một mã.
+     Trả về '' khi ô chỉ còn mỗi tiền tố, tức là chưa nhập mã. */
+  khoaMa(v){
+    let k = this.maCu(Combo.norm(String(v || '')).replace(/\s+/g, ''));
+    const t = Combo.norm(this.tienTo() || CFG('maKH', ''));
+    if (t && k.startsWith(t) && /^(-|\d|$)/.test(k.slice(t.length))) k = k.slice(t.length).replace(/^-/, '');
+    return /^\d+$/.test(k) ? k.replace(/^0+(?=\d)/, '') : k;
+  },
+  timTrungMa(v, boQuaId){
+    const k = this.khoaMa(v);
+    return k ? (db.customers || []).filter(x => x && x.id !== boQuaId && this.khoaMa(x.code) === k) : [];
+  },
+  doTrungMa(id){
+    const o = document.getElementById('custMaTrung'), fm = document.getElementById('custForm');
+    if (!o || !fm) return;
+    const ds = this.timTrungMa(fm.code.value, id || null);
+    o.style.display = ds.length ? '' : 'none';
+    o.innerHTML = ds.length ? `<div class="note-block" style="background:var(--danger-soft);color:var(--danger);margin-top:6px">
+      <b>Mã này đã có khách dùng</b>${ds.slice(0, 5).map(x => `<div>• ${this.moTaTrung(x)}</div>`).join('')}</div>` : '';
   },
 
   /* ---------- Dò hồ sơ đã có, tránh lập trùng một người ----------
@@ -2080,10 +2090,16 @@ const Cust = {
       if (!confirm(hoi)) { this.doTrung(id); return; }
     }
     this._daHoi = null;
-    /* Mã khách phải là duy nhất — trùng mã thì tra cứu, phiếu thu, bệnh án lẫn hết */
-    if (d.code) {
-      const trung = db.customers.find(x => x.id !== id && Combo.norm(x.code||'') === Combo.norm(d.code));
-      if (trung) { App.toast('Mã ' + d.code + ' đã dùng cho khách ' + trung.name + ' — chọn mã khác'); return; }
+    /* Mã do lễ tân tự gõ. Trùng thì CẢNH BÁO rồi để người nhập quyết, không chặn.
+       Sửa hồ sơ mà không đụng tới mã thì không hỏi lại. */
+    const maCuaHoSo = id ? (custById(id).code || '') : '';
+    if (!this.khoaMa(d.code)) d.code = '';
+    if (!d.code && (!id || maCuaHoSo)) { App.toast('Chưa nhập mã khách hàng'); if (ev.target.code) ev.target.code.focus(); return; }
+    if (d.code !== maCuaHoSo) {
+      const trung = this.timTrungMa(d.code, id || null);
+      if (trung.length && !confirm('Mã ' + d.code + ' ĐÃ CÓ KHÁCH DÙNG:\n'
+          + trung.slice(0, 5).map(x => '  • ' + x.code + ' — ' + (x.name || '') + (x.phone ? ' · ' + x.phone : '')).join('\n')
+          + '\n\nBấm Hủy để quay lại sửa mã. Vẫn lưu trùng mã này?')) { this.doTrungMa(id); return; }
     }
     /* Chốt lại người giới thiệu lúc lưu, thay vì bám theo từng lần gõ: gõ đè lên
        chuỗi "TÊN (MÃ)" rồi mà gtId còn giữ người cũ thì sau này đếm ra sai người. */
@@ -2103,9 +2119,7 @@ const Cust = {
     if (d.oldAddr !== undefined) d.oldAddr = (d.oldAddr || '').trim();
     if (id) { Object.assign(custById(id), d); App.toast('Đã cập nhật hồ sơ ✓'); }
     else {
-      /* Bộ đếm vẫn chạy để lần sau gợi ý đúng, kể cả khi lễ tân tự đặt mã */
-      db.seq.cust++;
-      const c = Object.assign({id:uid(), code: d.code || Cust.ghepMa(db.seq.cust), createdAt: d.createdAt || todayISO(),
+      const c = Object.assign({id:uid(), createdAt: d.createdAt || todayISO(),
         teeth:{}, record:{dienBien:[], vanDe:[]}}, d);
       db.customers.unshift(c); App.chonKhach(c.id); App.toast('Đã thêm khách hàng ✓');
       /* Khung hồ sơ nằm DƯỚI bảng danh sách. Phòng khám có hơn 500 hồ sơ nên sau khi
@@ -4153,8 +4167,7 @@ const Treat = {
   },
   setCust(id){ App.chonKhach(id); App.render(); },
   onCustPick(v){
-    const code = String(v).split('·').pop().trim();
-    const c = db.customers.find(x => x.code === code);
+    const c = khachTuNhan(v);
     if (c) Treat.setCust(c.id);
   },
   /* ================= Sơ đồ tiến trình điều trị =================
@@ -9504,7 +9517,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
         Ai về trưa rồi nghỉ luôn thì phần mềm chỉ tính công buổi sáng.</div>
       <div class="f"><label>Tiền tố mã khách hàng</label>
         <input name="maKH" value="${h(Cust.tienTo())}" maxlength="6" style="text-transform:uppercase" placeholder="${db.clinic.maChiSo ? 'bỏ trống = chỉ có số' : 'RG'}">
-        <div class="combo-hint">Mã khách mới sẽ là <b>${h(Cust.ghepMa(1))}</b>, <b>${h(Cust.ghepMa(2))}</b>…
+        <div class="combo-hint">${db.clinic.maChiSo ? 'Ô mã khách mới để trống' : 'Ô mã khách mới có sẵn <b>' + h(Cust.ghepMa('')) + '</b>'}, lễ tân tự gõ số.
           ${db.clinic.maChiSo ? 'Gõ chữ vào ô này thì khách MỚI có lại chữ phía trước; mã cũ giữ nguyên.'
             : 'Mã đã cấp rồi thì giữ nguyên, không đổi theo. <button type="button" class="link-btn" onclick="Cust.boChuMaForm()">Bỏ chữ, chỉ giữ số…</button>'}</div></div>
       ${/* Sáu ô dưới đây trước nay KHÔNG có chỗ nào sửa trong giao diện — in sai trên
@@ -10992,8 +11005,10 @@ const DatHen = {
     const x = ds.find(y => String(y.id) === String(id)); if (!x) return;
     const sdt = (x.sdt || '').replace(/\D/g, '');
     let c = db.customers.find(y => (y.phone || '').replace(/\D/g, '') === sdt && sdt);
+    const khachMoi = !c;
     if (!c) {
-      c = {id: uid(), code: Cust.ghepMa(db.seq.cust++), name: (x.ten || '').toUpperCase().trim(),
+      /* Để trống mã: lễ tân tự gõ khi khách tới (Sửa hồ sơ) */
+      c = {id: uid(), code: '', name: (x.ten || '').toUpperCase().trim(),
            phone: x.sdt, createdAt: todayISO(), teeth: {}, record: {dienBien: []}, source: 'Đặt hẹn online'};
       db.customers.unshift(c);
     }
@@ -11006,7 +11021,7 @@ const DatHen = {
     this._ds = (this._ds||[]).filter(y => String(y.id) !== String(id));
     this._cho = this._ds.length;
     App.closeModal(); App.render();
-    App.toast('Đã nhận lịch cho ' + c.name + ' ✓');
+    App.toast('Đã nhận lịch cho ' + c.name + ' ✓' + (khachMoi ? ' — hồ sơ mới chưa có mã, vào Sửa hồ sơ để nhập' : ''));
   },
   async tuChoi(id){
     if (!confirm('Từ chối yêu cầu này? Nhớ gọi báo khách.')) return;
