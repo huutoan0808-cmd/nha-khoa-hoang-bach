@@ -37,7 +37,7 @@ const CLINIC_CFG = {
   noiKy: "Rạch Giá",           /* địa danh ở dòng "……, ngày … tháng …" cuối văn bản */
 
   /* --- Đánh số --- */
-  maKH: "KH",                  /* tiền tố mã khách hàng: KH-0001 */
+  maKH: "RG",                  /* tiền tố mã khách hàng: RG-0001 */
   hdPrefix: "1C26THB",         /* ký hiệu hoá đơn điện tử của pháp nhân này */
 
   /* --- Giờ làm việc mặc định khi máy chưa có dữ liệu --- */

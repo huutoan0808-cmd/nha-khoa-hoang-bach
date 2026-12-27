@@ -376,6 +376,8 @@ function veThoiDai() {
   let doi = false;
   ve.forEach(([k, cu, moi]) => { if ((cl[k] || '') === cu) { cl[k] = moi; doi = true; } });
   if (cl.tenGQ) { delete cl.tenGQ; doi = true; }
+  /* Từ v303 mã khách Thời Đại là RG-, thôi dùng KH- */
+  if (String(cl.maKH || '').trim().toUpperCase() === 'KH') { cl.maKH = 'RG'; doi = true; }
   return doi;
 }
 
@@ -462,6 +464,7 @@ function migrate() {
     });
     const hay = Object.keys(dem).sort((a, b) => dem[b] - dem[a])[0];
     cl.maKH = hay || CFG('maKH', 'KH');
+    if (laRachGia() && cl.maKH === 'KH') cl.maKH = 'RG';
   }
   /* Tên và địa chỉ trên máy có lúc bị rút gọn thành "Nha Khoa Hoàng Bách" / "Rạch
      Giá, An Giang" — in lên phiếu thu và bệnh án thì thiếu, giấy tờ phải ghi đủ tên
@@ -1812,7 +1815,7 @@ const Cust = {
   /* Lọc + sắp xếp. Dùng chung cho lần vẽ cả màn hình và lần vá tại chỗ lúc đang gõ,
      để hai đường không bao giờ cho ra danh sách khác nhau. */
   locDS(){
-    const q = Combo.norm(App.state.custQ || '');
+    const q = this.maCu(Combo.norm(App.state.custQ || ''));
     const o = App.state.custO || {ma: 1, ten: 1, sdt: 1};
     /* Dò theo đúng loại đã tick. Gõ "36" mà để cả ba loại thì ra cả khách tên có số 36
        lẫn số điện thoại chứa 36 — bỏ tick cho gọn. */
@@ -1909,6 +1912,38 @@ const Cust = {
   /* Ghép mã từ số thứ tự — MỌI chỗ cấp mã khách phải đi qua đây, để mã chỉ có số
      thì ra "0606" chứ không ra "-0606" */
   ghepMa(so){ const t = this.tienTo(); return t ? t + '-' + so : String(so); },
+  /* ---------- Thời Đại: đổi tiền tố KH- sang RG- (v303) ----------
+     KH-0123 → RG-0123, giữ nguyên phần số. Chỉ được gọi SAU khi đã kéo dữ liệu về
+     (Sync.run): đổi trên bản chưa kéo thì hồ sơ cũ của máy lâu ngày không mở sẽ mang
+     dấu giờ mới và đè mất hồ sơ đúng trên đám mây. Số nào đã có người mang mã RG- thì
+     để nguyên, không gộp hai khách vào một mã. Trả về số hồ sơ đã sửa. */
+  doiMaKhachRG(){
+    if (!laRachGia() || (db.clinic || {}).maChiSo) return 0;
+    const ds = db.customers || [], mau = /^KH\s*-\s*(\d+)$/i;
+    const ma = c => String(c.code || '').trim().toUpperCase();
+    const co = new Set(ds.map(ma)), sua = new Set();
+    ds.forEach(c => {
+      const m = ma(c).match(mau); if (!m) return;
+      const moi = 'RG-' + m[1];
+      if (co.has(moi)) return;
+      co.add(moi); c.code = moi; sua.add(c);
+    });
+    const nMa = sua.size;
+    /* "Người giới thiệu" lưu dạng TÊN (MÃ) và tìm lại khách theo mã đó */
+    const conCu = new Set(ds.map(ma));
+    ds.forEach(c => {
+      if (!/\(KH-\d+\)\s*$/i.test(c.gtTen || '')) return;
+      const so = c.gtTen.match(/\(KH-(\d+)\)\s*$/i)[1];
+      if (conCu.has('KH-' + so) || !conCu.has('RG-' + so)) return;
+      c.gtTen = c.gtTen.replace(/\(KH-(\d+)\)\s*$/i, '(RG-$1)'); sua.add(c);
+    });
+    const luc = Date.now();
+    sua.forEach(c => { c._up = Math.max(luc, (+c._up || 0) + 1); });
+    if (nMa && typeof Vet !== 'undefined') Vet.ghi('sua', 'Đổi tiền tố mã khách KH- sang RG-: ' + nMa + ' khách');
+    return sua.size;
+  },
+  /* Phiếu giấy cũ của Thời Đại còn in KH-0123: gõ vậy vẫn phải ra RG-0123 */
+  maCu(q){ return laRachGia() && /^kh-?\d/.test(q) ? q.replace(/^kh-?/, 'rg-') : q; },
   /* ---------- Bỏ chữ trước mã khách, chỉ giữ số ----------
      KH-0123 → 0123, GQ-0042 → 0042. Giữ nguyên số 0 đứng đầu để thứ tự sắp xếp và
      độ rộng không đổi. Hai khách mà bỏ chữ ra trùng số thì KHÔNG đổi ai cả — dừng
@@ -2104,7 +2139,7 @@ const Cust = {
     if (!c) { App.toast('Không tìm thấy hồ sơ khách này'); return; }
     App.chonKhach(id);
     /* Ô tìm kiếm còn chữ cũ có thể đang lọc mất người này khỏi danh sách */
-    const q = Combo.norm(App.state.custQ || '');
+    const q = Cust.maCu(Combo.norm(App.state.custQ || ''));
     const khop = !q || Combo.norm(c.name).includes(q) || Combo.norm(c.code || '').includes(q)
       || (/\d/.test(q) && (c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')));
     if (!khop) App.state.custQ = '';

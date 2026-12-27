@@ -35,7 +35,7 @@ const CLINIC_CFG = {
   noiKy: "Gò Quao",
 
   /* --- Đánh số --- */
-  maKH: "GQ",                  /* mã khách Gò Quao: GQ-0001, không đụng mã KH- của Rạch Giá */
+  maKH: "GQ",                  /* mã khách Gò Quao: GQ-0001, không đụng mã RG- của Rạch Giá */
   hdPrefix: "",                /* CHƯA CÓ — ký hiệu hoá đơn điện tử của pháp nhân Gò Quao */
 
   /* --- Giờ làm việc mặc định --- */

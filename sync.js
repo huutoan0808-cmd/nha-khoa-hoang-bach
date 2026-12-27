@@ -737,12 +737,17 @@ const Sync = {
          ghi vết rồi. Ngưng ghi trong lúc kéo, xong chụp lại từ đầu. */
       if (typeof Vet !== 'undefined') Vet.ngung();
       let r;
-      try { r = await this.pull(); }
+      let doiMa = 0;
+      try {
+        r = await this.pull();
+        /* Đổi mã khách KH- sang RG- trên bản vừa kéo về, trước khi đẩy lên */
+        if (typeof Cust !== 'undefined' && Cust.doiMaKhachRG) doiMa = Cust.doiMaKhachRG();
+      }
       finally { if (typeof Vet !== 'undefined') Vet.chay(); }
       /* HIỆN DỮ LIỆU MỚI NGAY. Trước đây phải đợi đẩy lên + đối chiếu xong mới vẽ, nên
          đăng nhập xong dữ liệu đã về máy rồi mà màn hình vẫn trống một lúc lâu. pull() đã
          đóng dấu mọi chỗ người dùng sửa nên chụp mốc ở đây không nuốt mất gì. */
-      if (r.added || r.updated || r.removed) {
+      if (r.added || r.updated || r.removed || doiMa) {
         this.snapshot();
         save();
         this._canVe = true;
