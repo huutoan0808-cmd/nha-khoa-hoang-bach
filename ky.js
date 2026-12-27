@@ -72,6 +72,7 @@ function sha256(chuoi){
 }
 
 const KY_CACH = {
+  dienthoai: 'Ký tay trên điện thoại (quét mã QR)',
   noibo:    'Chữ ký điện tử chuyên dùng (nội bộ)',
   taymanhinh: 'Ký tay trên màn hình',
 };
@@ -133,7 +134,7 @@ const Ky = {
     const the = [];
     nv.forEach(x => the.push(`<span class="pill ok" title="${h(KY_CACH[x.cach] || x.cach)} · mã băm ${h((x.bam||'').slice(0,16))}…">
       ✓ ${h(x.ten)}${x.chucDanh ? ' — ' + h(x.chucDanh) : ''} · ${h(this.gio(x.luc))}</span>`));
-    nb.forEach(x => the.push(`<span class="pill ok" title="Ký tay trên màn hình">
+    nb.forEach(x => the.push(`<span class="pill ok" title="${h(KY_CACH[x.cach] || x.cach)}">
       ✓ Người bệnh${x.ten && x.ten !== (c.name||'') ? ' (' + h(x.ten) + ')' : ''} · ${h(this.gio(x.luc))}</span>`));
     if (ven === false) the.push('<span class="pill warn">Nội dung đã đổi sau khi ký</span>');
     if (!the.length) the.push('<span class="pill mutedp">Chưa ký</span>');
@@ -181,8 +182,9 @@ const Ky = {
         <div class="hsf-nut"><button class="btn small primary" onclick="Ky.formNhanVien('${k}')">Ký hồ sơ</button></div></div>
       <div class="ho-so-file">
         <div class="hsf-than"><div class="hsf-dau"><b>Người bệnh / người đại diện</b></div>
-          <div class="hsf-mo">Đưa điện thoại hoặc máy tính bảng cho khách ký tay lên màn hình.</div></div>
-        <div class="hsf-nut"><button class="btn small primary" onclick="Ky.formNguoiBenh('${k}')">Lấy chữ ký khách</button></div></div>
+          <div class="hsf-mo">Đưa máy này cho khách ký tay lên màn hình, hoặc cho khách quét mã QR để ký trên điện thoại của khách.</div></div>
+        <div class="hsf-nut"><button class="btn small primary" onclick="Ky.formNguoiBenh('${k}')">Lấy chữ ký khách</button>
+          <button class="btn small" onclick="Ky.formQR('${k}')">Ký qua mã QR</button></div></div>
       ${this.daKhoa(o) ? `<div class="form-actions full" style="justify-content:flex-start">
         <button class="btn" onclick="Ky.moKhoa('${k}')">Mở khóa để sửa lại</button></div>` : ''}`);
   },
@@ -334,6 +336,244 @@ const Ky = {
         {tbl: 'customers', rid: c.id, khach: c.id});
     App.render(); this.hop(k);
     App.toast('Đã lưu chữ ký của khách ✓');
+  },
+
+  /* ---------- Tầng 2b: khách ký trên điện thoại của khách, qua mã QR ----------
+     Máy phòng khám gửi MỘT bản chụp của đúng tờ giấy đó lên bảng tạm kyqr kèm mã ngẫu nhiên,
+     khách quét mã, đọc giấy, ký rồi gửi. Máy phòng khám nhận nét ký và tự cất vào hồ sơ.
+     Điện thoại khách không đăng nhập, không đọc được gì ngoài tờ giấy của mã đó.
+     Đường dẫn không chứa tên hay mã khách. Mã sống 15 phút, ký xong là xóa. */
+  SQL: `-- KÝ BẰNG ĐIỆN THOẠI QUA MÃ QR (chạy lại nhiều lần được)
+create table if not exists kyqr (
+  ma text primary key check (length(ma) between 32 and 64),
+  tieu text not null,
+  ten text,
+  noidung text not null check (length(noidung) < 3000000),
+  net text, nguoi text, may text, ky_luc timestamptz,
+  tao_luc timestamptz not null default now(),
+  het_han timestamptz not null default now() + interval '15 minutes'
+);
+alter table kyqr enable row level security;
+revoke all on table kyqr from anon;
+grant select, insert, update, delete on table kyqr to authenticated;
+drop policy if exists p_kyqr on kyqr;
+create policy p_kyqr on kyqr for all to authenticated using (true) with check (true);
+
+-- Khách có mã thì đọc được đúng một tờ giấy, chỉ khi còn hạn và chưa ký
+create or replace function kyqr_lay(p_ma text)
+returns table(tieu text, ten text, noidung text)
+language sql security definer set search_path = public as $$
+  select k.tieu, k.ten, k.noidung from kyqr k
+  where k.ma = p_ma and k.het_han > now() and k.net is null
+$$;
+
+-- Khách gửi nét ký, mỗi mã một lần
+create or replace function kyqr_nop(p_ma text, p_ten text, p_net text, p_may text)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if p_net is null or length(p_net) > 200000
+     or p_net !~ '^data:image/png;base64,[A-Za-z0-9+/]+=*$' then
+    return 'sai';
+  end if;
+  update kyqr set net = p_net, nguoi = left(coalesce(p_ten,''),120),
+    may = left(coalesce(p_may,''),200), ky_luc = now()
+  where ma = p_ma and het_han > now() and net is null;
+  if found then return 'ok'; end if;
+  return 'het';
+end $$;
+
+revoke all on function kyqr_lay(text) from public;
+revoke all on function kyqr_nop(text,text,text,text) from public;
+grant execute on function kyqr_lay(text) to anon, authenticated;
+grant execute on function kyqr_nop(text,text,text,text) to anon, authenticated;
+notify pgrst, 'reload schema';`,
+  PHUT: 15,
+  phien: null,
+  coMau(net){ return typeof net === 'string' && net.length <= 200000 && /^data:image\/png;base64,[A-Za-z0-9+\/]+=*$/.test(net); },
+  thieuBang(e){ return /kyqr/i.test((e && e.message) || ''); },
+  moSQL(k){
+    App.modal('Bật ký bằng điện thoại', `
+      <div class="note-block warn-block">Máy chủ của chi nhánh này chưa có chỗ nhận chữ ký từ điện thoại.
+        Chủ phòng khám làm một lần: mở Supabase của chi nhánh → SQL Editor → dán đoạn dưới → bấm Run.
+        Chạy lại nhiều lần không sao. Mỗi chi nhánh một Supabase nên phải chạy ở cả hai nơi.</div>
+      <textarea readonly rows="14" style="font:12px/1.5 ui-monospace,Consolas,monospace" onclick="this.select()">${h(this.SQL)}</textarea>
+      <div class="form-actions full">
+        <button type="button" class="btn" onclick="Ky.hop('${k}')">Quay lại</button>
+        <button type="button" class="btn primary" onclick="navigator.clipboard.writeText(Ky.SQL).then(()=>App.toast('Đã chép'),()=>App.toast('Bấm vào khung rồi Ctrl+C'))">Chép đoạn SQL</button></div>`);
+  },
+  async formQR(k){
+    const c = custById(App.state.custSel); if (!c) return;
+    if (!Cloud.loggedIn()) { App.toast('Ký qua mã QR cần có mạng và đăng nhập. Dùng nút Lấy chữ ký khách'); return; }
+    const o = this.oGiay(c, k); if (!o) return;
+    if (!KhoBA.daLap(k, o)) { App.toast('Phiếu này chưa lập, điền và lưu trước rồi mới lấy chữ ký'); return; }
+    const ep = Dot.dangChon(c);
+    const ma = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const p = {ma, cid: c.id, epId: ep ? ep.id : '', k, bam: this.bam(o), het: Date.now() + this.PHUT * 60000};
+    App.modal('Ký qua mã QR — ' + HoSo.ten(k), '<div class="sub-line">Đang tạo mã…</div>');
+    try {
+      Cloud.auth('/rest/v1/kyqr?het_han=lt.' + new Date(Date.now() - 3600000).toISOString(), {method: 'DELETE'}).catch(() => {});
+      await Cloud.auth('/rest/v1/kyqr', {method: 'POST', body: {ma, tieu: HoSo.ten(k), ten: c.name || '',
+        noidung: HoSo['p_' + k].call(HoSo, c, ep || {})}});
+    } catch(e) {
+      if (this.thieuBang(e)) { this.moSQL(k); return; }
+      App.modal('Ký qua mã QR', `<div class="note-block warn-block">Chưa tạo được mã: ${h(e.message)}.
+        Kiểm tra mạng rồi thử lại, hoặc cho khách ký ngay trên màn hình này.</div>
+        <div class="form-actions full"><button type="button" class="btn" onclick="Ky.hop('${k}')">Quay lại</button></div>`);
+      return;
+    }
+    if (this.phien) this.boPhien(this.phien);
+    this.phien = p;
+    const u = location.origin + location.pathname + '#ky=' + ma;
+    App.modal('Ký qua mã QR — ' + HoSo.ten(k), `
+      <div class="note-block">Khách mở camera điện thoại quét mã, đọc giấy rồi ký. Giữ màn hình này mở,
+        khách gửi xong là chữ ký tự vào hồ sơ.</div>
+      <div id="kyQR" data-ma="${ma}" style="text-align:center">
+        <div style="box-sizing:border-box;width:100%;max-width:270px;margin:0 auto;padding:10px;background:#fff;border-radius:12px;border:1px solid var(--line)">${QR.svg(u, 240).replace('<svg ', '<svg style="display:block;width:100%;height:auto" ')}</div>
+        <div style="margin-top:8px"><b>${h(c.name || '')}</b></div>
+        <div class="sub-line" id="kyQRTT">Đang chờ khách ký · mã dùng được ${this.PHUT} phút</div></div>
+      <div class="form-actions full">
+        <button type="button" class="btn" onclick="Ky.hop('${k}')">Hủy mã, quay lại</button></div>`);
+    this.canh(p);
+  },
+  dangMo(p){
+    const o = document.getElementById('kyQR'), nen = document.getElementById('modalBack');
+    return !!o && o.dataset.ma === p.ma && !!nen && nen.classList.contains('show');
+  },
+  async hoi(p){
+    const r = await Cloud.auth('/rest/v1/kyqr?select=net,nguoi,may,ky_luc&ma=eq.' + p.ma);
+    return (r && r[0]) || null;
+  },
+  canh(p){ p.hen = setTimeout(() => this.nhip(p), 3000); },
+  async nhip(p){
+    if (p.xong) return;
+    try {
+      let r = await this.hoi(p);
+      if (r && !r.net && (!this.dangMo(p) || Date.now() > p.het)) {
+        /* Chỉ xóa khi chưa có nét ký. Khách vừa kịp gửi thì dòng còn lại, đọc thêm một lần */
+        await this.xoaPhien(p, true);
+        r = await this.hoi(p);
+      }
+      if (p.xong) return;
+      if (r && r.net) { p.xong = true; this.nhan(p, r); return; }
+      if (!r) {
+        p.xong = true; if (this.phien === p) this.phien = null;
+        const tt = this.dangMo(p) && document.getElementById('kyQRTT');
+        if (tt) tt.textContent = 'Mã đã hết hạn. Bấm quay lại để tạo mã mới.';
+        return;
+      }
+    } catch(e) {
+      const tt = this.dangMo(p) && document.getElementById('kyQRTT');
+      if (tt) tt.textContent = 'Mất mạng, đang thử lại…';
+      if (!tt || Date.now() > p.het + 60000) { p.xong = true; return; }
+    }
+    this.canh(p);
+  },
+  boPhien(p){ if (p.xong) return; clearTimeout(p.hen); this.nhip(p); },
+  xoaPhien(p, chuaKy){
+    return Cloud.auth('/rest/v1/kyqr?ma=eq.' + p.ma + (chuaKy ? '&net=is.null' : ''), {method: 'DELETE'});
+  },
+  /* Trả về câu lỗi, hoặc '' nếu đã cất chữ ký. Tìm khách và đợt theo mã đã lưu lúc tạo,
+     vì trong lúc chờ nhân viên có thể đã chuyển sang khách khác. */
+  cat(p, r){
+    const c = custById(p.cid); if (!c) return 'không còn tìm thấy hồ sơ khách';
+    const ep = (db.episodes || []).find(e => e.id === p.epId);
+    const o = p.k === 'ba18' ? c.record : ((ep && ep.phieu) || {})[p.k];
+    if (!o) return 'không còn tìm thấy phiếu';
+    if (!this.coMau(r.net)) return 'nét ký gửi về không đúng dạng';
+    if (this.bam(o) !== p.bam) return 'nội dung phiếu đã bị sửa trong lúc khách ký';
+    const ten = String(r.nguoi || '').trim() || c.name || '';
+    o.chuKy = o.chuKy || [];
+    o.chuKy.push({id: uid(), vaiKy: 'nguoibenh', cach: 'dienthoai', ten,
+      luc: r.ky_luc ? new Date(r.ky_luc).toISOString() : new Date().toISOString(),
+      may: String(r.may || ''), net: r.net, bam: p.bam});
+    save();
+    if (typeof Vet !== 'undefined')
+      Vet.ghi('ky', HoSo.ten(p.k) + ' — người bệnh ' + ten + ' ký trên điện thoại qua mã QR',
+        {tbl: 'customers', rid: c.id, khach: c.id});
+    return '';
+  },
+  nhan(p, r){
+    const mo = this.dangMo(p), loi = this.cat(p, r);
+    if (this.phien === p) this.phien = null;
+    this.xoaPhien(p).catch(() => {});
+    if (loi) App.toast('Chưa nhận được chữ ký: ' + loi + '. Tạo mã mới cho khách ký lại');
+    else App.toast('Đã nhận chữ ký của khách ✓');
+    if (mo) { App.render(); if (App.state.custSel === p.cid) this.hop(p.k); else App.closeModal(); }
+  },
+
+  /* ---- Phía điện thoại của khách ---- */
+  kh: null,
+  khReq(ham, body){
+    return Cloud.req('/rest/v1/rpc/' + ham, {method: 'POST', timeout: 30000,
+      headers: {Authorization: 'Bearer ' + Cloud.cfg.key}, body});
+  },
+  /* App có thể gọi vẽ lại bất cứ lúc nào; đã vẽ rồi thì thôi, kẻo xóa mất nét khách đang ký */
+  veTrangKhach(ma){
+    if (this.kh && this.kh.ma === ma && document.getElementById('kyKhach')) return;
+    this.kh = {ma};
+    const cl = db.clinic || {};
+    document.getElementById('mainArea').innerHTML = `<div style="max-width:640px;margin:0 auto">
+      <div class="page-head"><h1>${h(cl.name || 'Nha khoa')}</h1><div class="sub">Đọc giấy và ký xác nhận</div></div>
+      <div id="kyKhach"></div></div>`;
+    this.khBao('Đang tải giấy…');
+    if (!/^[0-9a-f]{48}$/.test(ma)) { this.khBao('Mã không đúng. Nhờ nhân viên tạo lại mã mới.'); return; }
+    return this.khReq('kyqr_lay', {p_ma: ma}).then(r => {
+      const x = r && r[0];
+      if (!x) this.khBao('Mã này đã hết hạn hoặc đã ký rồi. Nhờ nhân viên tạo mã mới.');
+      else this.khGiay(x);
+    }).catch(() => this.khBao('Chưa tải được giấy. Kiểm tra mạng rồi thử lại.', true));
+  },
+  khBao(cau, thuLai){
+    const o = document.getElementById('kyKhach'); if (!o) return;
+    o.innerHTML = `<div class="card"><div class="card-b" style="text-align:center;padding:28px 16px">
+      <div style="font-size:16px">${h(cau)}</div>
+      ${thuLai ? '<button class="btn primary" style="margin-top:14px" onclick="location.reload()">Thử lại</button>' : ''}</div></div>`;
+  },
+  /* Lấy đúng kiểu dáng của bản in, để khách thấy tờ giấy y như bản giấy */
+  cssIn(){
+    const ra = [];
+    try { [...document.styleSheets].forEach(s => { let ds = []; try { ds = [...s.cssRules]; } catch(e){}
+      ds.forEach(r => { if (r.media && /print/.test(r.media.mediaText))
+        [...r.cssRules].forEach(x => { if (/#printArea/.test(x.selectorText || '')) ra.push(x.cssText); }); }); });
+    } catch(e){}
+    return ra.join('\n');
+  },
+  khGiay(x){
+    const o = document.getElementById('kyKhach'); if (!o) return;
+    o.innerHTML = `
+      <div class="card mb"><div class="card-h"><h3>${h(x.tieu)}</h3></div>
+        <iframe id="kyGiay" sandbox="" title="${h(x.tieu)}" style="display:block;width:100%;height:58vh;border:0;background:#fff"></iframe></div>
+      <div class="card"><div class="card-b">
+        <div class="f full"><label for="kyTen">Người ký</label><input id="kyTen" maxlength="120" value="${h(x.ten || '')}">
+          <div class="combo-hint">Người đại diện ký thay thì sửa lại tên và ghi rõ quan hệ, ví dụ "Trần Văn B (cha)".</div></div>
+        <div class="f full" style="margin-top:12px"><label>Ký bằng ngón tay vào khung</label>
+          <canvas id="kyBang" class="ky-bang"></canvas></div>
+        <div class="sub-line" id="kyLoi" role="alert"></div>
+        <div class="form-actions full">
+          <button type="button" class="btn" onclick="Ky.xoaBang()">Xóa, ký lại</button>
+          <button type="button" class="btn primary" id="kyGui" onclick="Ky.khGui()">Tôi đã đọc và ký</button></div></div></div>`;
+    document.getElementById('kyGiay').srcdoc = `<!doctype html><html lang="vi"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1"><style>${this.cssIn()}
+      body{margin:0;background:#fff;color:#111;font-family:"Times New Roman",serif}
+      #printArea{display:block!important;position:static!important;padding:14px;overflow-wrap:anywhere}
+      #printArea table{max-width:100%} #printArea img,#printArea svg{max-width:100%;height:auto}</style>
+      <body><div id="printArea">${x.noidung}</div></body></html>`;
+    setTimeout(() => this.moBang(), 30);
+  },
+  async khGui(){
+    const b = this.bang, loi = document.getElementById('kyLoi'), nut = document.getElementById('kyGui');
+    const ten = ((document.getElementById('kyTen') || {}).value || '').trim();
+    if (!ten) { loi.textContent = 'Chưa ghi tên người ký.'; return; }
+    const net = b && b.co ? this.goiAnh(b.cv) : '';
+    if (!net) { loi.textContent = 'Chưa có nét ký nào trong khung.'; return; }
+    nut.disabled = true; loi.textContent = 'Đang gửi…';
+    try {
+      const r = await this.khReq('kyqr_nop', {p_ma: this.kh.ma, p_ten: ten, p_net: net,
+        p_may: typeof Vet !== 'undefined' ? Vet.may() : ''});
+      if (r === 'ok') this.khBao('Đã gửi chữ ký. Cảm ơn quý khách, có thể đóng trang này.');
+      else if (r === 'het') this.khBao('Mã này đã hết hạn hoặc đã ký rồi. Nhờ nhân viên tạo mã mới.');
+      else { nut.disabled = false; loi.textContent = 'Nét ký chưa gửi được, bấm Xóa rồi ký lại.'; }
+    } catch(e) { nut.disabled = false; loi.textContent = 'Mất mạng, chữ ký chưa gửi. Bấm gửi lại lần nữa.'; }
   },
 
   /* ---------- Mở khóa ---------- */

@@ -272,3 +272,9 @@ Mã khách Thời Đại đổi từ `KH-` sang `RG-`, Gò Quao giữ `GQ-` (v30
 
 - `bang-nhan-vien.js` — bảng chung "Thông tin nhân viên" (dữ liệu giả): đủ cột, ô thiếu, lọc nhóm, trợ thủ không thấy hồ sơ người khác.
 - `tay-trang-ba-nhom.js`: tẩy trắng chia ba nhóm (v300): bác sĩ 30%, bác sĩ 10% (kể cả chưa đặt mức) và trợ thủ/phụ tá/lễ tân nhận khoán theo lần; PRF khoán 25k cho mọi người; bộ công đoạn mẫu cộng đủ 100 và không dịch vụ nào thuộc hai kỹ thuật; ô "Riêng trợ thủ" lưu rồi xoá được.
+
+## kho-benh-an.js
+Kho bệnh án (v306). Đếm đúng hồ sơ đang mở, đã đóng, đã ký đủ, còn phiếu chưa ký; phiếu sửa sau khi ký tính là chưa đủ; lọc và tìm đúng; xem kho không làm đổi dữ liệu. Chạy: `node kiem/kho-benh-an.js`.
+
+## ky-qr.js
+Khách ký trên điện thoại qua mã QR (v306), cả vòng với máy chủ giả: mã một lần, hết hạn, mất mạng, chữ ký về đúng khách và đúng đợt dù nhân viên đã chuyển màn, phiếu bị sửa trong lúc ký thì không nhận. Chạy: `node kiem/ky-qr.js`. `chung-ky.js` là phần dựng chung của hai bài này, không phải bài kiểm.

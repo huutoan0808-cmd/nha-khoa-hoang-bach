@@ -104,6 +104,12 @@ const HUONG_DAN = [
   { n:'Bệnh án điện tử', man:'benhan', t:'Ký hồ sơ và lấy chữ ký khách', k:'chu ky ky ten khach ky dien tu xac nhan cam ket',
     b:['Mở bệnh án → <b>Ký hồ sơ</b> → <b>Xác nhận ký</b>.', 'Bấm <b>Lấy chữ ký khách</b>, đưa điện thoại hoặc máy tính bảng cho khách ký, rồi <b>Lưu chữ ký</b>.', 'Xem lại bằng <b>Xem chữ ký</b>.'],
     y:'Giấy tờ đã ký thì bị khoá. Muốn sửa phải mở khoá rồi ký lại.' },
+  { n:'Bệnh án điện tử', man:'benhan', t:'Cho khách ký bằng điện thoại qua mã QR', k:'ky qr quet ma dien thoai khach ky tu xa chu ky',
+    b:['Mở phiếu cần ký, vào phần ký, bấm <b>Ký qua mã QR</b>.', 'Khách mở camera điện thoại quét mã, đọc giấy, ký rồi bấm <b>Tôi đã đọc và ký</b>.', 'Giữ màn hình có mã QR mở. Khách gửi xong thì chữ ký tự vào hồ sơ.'],
+    y:'Mỗi mã dùng một lần, trong 15 phút. Sửa phiếu trong lúc khách đang ký thì phải tạo mã mới cho khách ký lại.' },
+  { n:'Bệnh án điện tử', man:'benhan', t:'Kho bệnh án: xem hồ sơ còn thiếu chữ ký', k:'kho benh an chua ky du thieu chu ky dang mo da dong loc',
+    b:['Vào <b>Bệnh án điện tử</b> → <b>Kho bệnh án</b>.', 'Bấm một ô số để lọc: <b>Đang mở</b>, <b>Đã đóng</b>, <b>Đã ký đủ</b>, <b>Còn phiếu chưa ký</b>.', 'Cột <b>Còn thiếu</b> ghi phiếu nào thiếu chữ ký của ai. Bấm vào dòng để mở đúng hồ sơ đó.'],
+    y:'Phiếu sửa sau khi ký cũng tính là chưa ký đủ, phải ký lại.' },
   { n:'Bệnh án điện tử', man:'benhan', t:'Kết thúc hoặc mở lại đợt điều trị', k:'dot dieu tri ket thuc khoa mo khoa sua',
     b:['Điều trị xong bấm <b>Kết thúc đợt điều trị</b>.', 'Cần sửa thông tin đợt thì bấm <b>Sửa đợt</b>. Đợt đã khoá thì bấm <b>Mở khóa để sửa</b>.'] },
 
