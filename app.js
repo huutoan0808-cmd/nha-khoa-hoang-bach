@@ -3575,7 +3575,6 @@ SCREENS.customers = () => {
 
   return `
   <div class="page-head"><h1>Khách hàng</h1><span class="spacer"></span>
-    ${Perm.only('caidat', `<button class="btn" onclick="App.dedupeForm()">Dọn trùng lặp</button>`)}
     <button class="btn" onclick="Importer.anhForm()">${IC.cam} Nhập từ ảnh chụp</button>
     <button class="btn primary" onclick="Cust.form()">${IC.plus} Thêm khách hàng</button>
     <div class="sub">${db.customers.length} hồ sơ · thông tin hành chính theo mẫu BA-18</div></div>
