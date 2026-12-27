@@ -122,9 +122,13 @@ console.log('\n--- 8. Han muc luot ve som moi tuan ---');
 nen();
 /* Bs Mai lam ca T7 va CN -> duoc bu 2 buoi ve som trong tuan */
 vm.runInContext("db.staff.push({id:'m',name:'Bs Mai',role:'Bác sĩ điều trị',email:'m@vi-du.test',perm:'bacsi',active:true,veSomTuan:2});",ctx);
-/* Thu Hai 07/12/2026 la dau tuan chua 05/12? Khong — dung tuan co dinh de kiem */
-const T2='2026-12-07', T3='2026-12-08', T4b='2026-12-09', CN='2026-12-13', T2SAU='2026-12-14';
-kiem('tuan cua 09/12 la 07/12 - 13/12', JSON.stringify(Nghi.tuanCua(T4b))===JSON.stringify([T2,CN]),
+/* Ngày phải tính theo hôm nay: ghi cứng 07-14/12/2026 thì qua ngày đó là đơn thành
+   "xin gấp", bài kiểm hỏng dù app đúng. Lấy thứ Hai đầu tiên cách ít nhất 7 ngày. */
+let cach=7; while(new Date(ISO(cach)+'T00:00:00Z').getUTCDay()!==1) cach++;
+const T2=ISO(cach), T3=ISO(cach+1), T4b=ISO(cach+2), CN=ISO(cach+6), T2SAU=ISO(cach+7);
+kiem('tuan co dinh: 09/12/2026 thuoc 07/12 - 13/12',
+     JSON.stringify(Nghi.tuanCua('2026-12-09'))===JSON.stringify(['2026-12-07','2026-12-13']));
+kiem('tuan cua thu Tu la thu Hai - Chu nhat', JSON.stringify(Nghi.tuanCua(T4b))===JSON.stringify([T2,CN]),
      JSON.stringify(Nghi.tuanCua(T4b)));
 kiem('chua dung luot nao', Nghi.conLuot('m',T4b).con===2, JSON.stringify(Nghi.conLuot('m',T4b)));
 gui('m@vi-du.test',{staffId:'m',loai:'Về sớm',tuNgay:T2,gio:'16:00',lyDo:'bu T7'});
@@ -146,28 +150,28 @@ kiem('tuan sau con 1 luot', Nghi.conLuot('m',T2SAU).con===1, JSON.stringify(Nghi
 console.log('\n--- 10. De trong han muc = khong dem ---');
 nen();
 vm.runInContext("db.staff.push({id:'k',name:'Khong Han',role:'Phụ tá',email:'k@vi-du.test',perm:'trothu',active:true});",ctx);
-kiem('conLuot tra ve null khi chua dat han muc', Nghi.conLuot('k','2026-12-09')===null);
-for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:'2026-12-0'+(7+i),gio:'1'+(3+i)+':00',lyDo:'x'});
+kiem('conLuot tra ve null khi chua dat han muc', Nghi.conLuot('k',T4b)===null);
+for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:ISO(cach+i),gio:'1'+(3+i)+':00',lyDo:'x'});
 kiem('xin 4 luot deu duoc ghi nhan', don().filter(x=>x.trangThai==='Đã duyệt').length===4,
      don().map(x=>x.trangThai).join(','));
 
 console.log('\n--- 11. Han muc 0 = khong duoc ve som buoi nao ---');
 nen();
 vm.runInContext("db.staff.push({id:'z',name:'Khong Duoc',role:'Phụ tá',email:'z@vi-du.test',perm:'trothu',active:true,veSomTuan:0});",ctx);
-gui('z@vi-du.test',{staffId:'z',loai:'Về sớm',tuNgay:'2026-12-09',gio:'16:00',lyDo:'x'});
+gui('z@vi-du.test',{staffId:'z',loai:'Về sớm',tuNgay:T4b,gio:'16:00',lyDo:'x'});
 kiem('han muc 0 khac voi de trong -> cho duyet', don()[0].trangThai==='Chờ duyệt', don()[0].trangThai);
 
 
 console.log('\n--- 12. Nhan vien tu dang ky, khong can quan ly dat han muc truoc ---');
 nen();
 /* Khong ai duoc dat veSomTuan — dung canh phong kham binh thuong */
-gui('t1@vi-du.test',{staffId:'t1',loai:'Về sớm',tuNgay:'2026-12-09',gio:'17:00',lyDo:'bu gio'});
+gui('t1@vi-du.test',{staffId:'t1',loai:'Về sớm',tuNgay:T4b,gio:'17:00',lyDo:'bu gio'});
 kiem('ghi nhan luon, khong doi quan ly', don()[0].trangThai==='Đã duyệt', don()[0].trangThai);
 kiem('khong lam phien quan ly', tb().length===0, tb().length+' thong bao');
-gui('t2@vi-du.test',{staffId:'t2',loai:'Về sớm',tuNgay:'2026-12-09',gio:'17:00',lyDo:'cung gio'});
+gui('t2@vi-du.test',{staffId:'t2',loai:'Về sớm',tuNgay:T4b,gio:'17:00',lyDo:'cung gio'});
 kiem('CHI khi trung khung gio moi bao duyet', don()[1].trangThai==='Chờ duyệt', don()[1].trangThai);
 kiem('va day thong bao cho quan ly', tb().length===1 && tb()[0].choAi==='q');
-gui('t3@vi-du.test',{staffId:'t3',loai:'Về sớm',tuNgay:'2026-12-09',gio:'15:00',lyDo:'gio khac'});
+gui('t3@vi-du.test',{staffId:'t3',loai:'Về sớm',tuNgay:T4b,gio:'15:00',lyDo:'gio khac'});
 kiem('gio khac trong cung ngay van ghi nhan luon', don()[2].trangThai==='Đã duyệt', don()[2].trangThai);
 kiem('van chi mot thong bao', tb().length===1, tb().length+'');
 
