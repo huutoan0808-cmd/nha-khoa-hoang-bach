@@ -1165,7 +1165,14 @@ const App = {
     App.closeModal();
     App.toast('Đang đẩy nốt dữ liệu lên…');
     let xong = false;
-    try { xong = !!(await Sync.run(true)); } catch(e){ xong = false; }
+    try {
+      /* Chờ lượt đồng bộ đang chạy xong đã, và không để đối chiếu ngầm ghi lại dữ liệu
+         xuống máy sau khi đã xóa. */
+      await Sync.choRanh();
+      xong = !!(await Sync.run(true, true));
+      if (xong && Sync._moiDoi) xong = !!(await Sync.run(true, true));
+      clearTimeout(Sync._hen);
+    } catch(e){ xong = false; }
     /* Đẩy không được (mất mạng) thì GIỮ dữ liệu trên máy, đừng xóa kẻo mất phần vừa nhập */
     if (!xong && !confirm('Chưa đẩy được dữ liệu lên đám mây — có thể do mất mạng.\n\nVẫn đăng xuất? Phần vừa nhập sẽ được giữ lại trên máy, lần sau đăng nhập vào sẽ đẩy lên tiếp.')) return;
     /* Đăng xuất có thể xóa sạch dữ liệu trên máy — đẩy nhật ký lên trước, nếu không
@@ -9343,7 +9350,8 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       await Att.sync();
       /* Ghi vết sau khi đã kéo nhân viên về, lúc đó mới biết người đăng nhập là ai */
       if (typeof Vet !== 'undefined') { Vet.chup(); Vet.ghi('dangnhap', 'Đăng nhập vào ' + Vet.may()); }
-      App.render();
+      /* Dữ liệu đã hiện từ lúc tải về xong, người dùng có thể đang gõ dở */
+      if (!Sync.dangGo()) App.render();
       /* Đăng nhập được mà không có hồ sơ nhân viên nào mang email này thì người đó
          vào phần mềm với quyền thấp nhất và không chấm công được — phải nói ngay,
          không thì họ tưởng phần mềm hỏng. */

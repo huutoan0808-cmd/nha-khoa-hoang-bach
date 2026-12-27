@@ -99,8 +99,10 @@ const Sync = {
     });
     this.daMoc = true;
   },
+  /* Trả về số thay đổi mới bắt được (bản ghi vừa sửa/thêm + dấu xóa vừa sinh) */
   stamp(){
     const now = Date.now();
+    let doi = 0;
     if (!this.daMoc) this.moBaiDau();
     /* Dấu xóa cũng phải sống qua lần đóng app: đẩy lên hỏng giữa chừng mà mất dấu thì
        bản ghi đã xóa sẽ sống lại ở lần kéo về sau. */
@@ -125,10 +127,10 @@ const Sync = {
         const j = this.plain(r);
         /* Mốc so sánh đã được lấy lúc mở app (moBaiDau), nên tới đây mọi khác biệt
            đều là người dùng thật sự vừa sửa. Bản ghi chưa có trong mốc là bản ghi mới. */
-        if (m[r.id] !== j) { r._up = now; m[r.id] = j; }
+        if (m[r.id] !== j) { r._up = now; m[r.id] = j; doi++; }
       });
       Object.keys(m).forEach(id => {
-        if (!alive[id]) { delete m[id]; if (!da[t + ':' + id]) { this.tombs.push({tbl:t, id, at:now}); da[t + ':' + id] = 1; } }
+        if (!alive[id]) { delete m[id]; if (!da[t + ':' + id]) { doi++; this.tombs.push({tbl:t, id, at:now}); da[t + ':' + id] = 1; } }
       });
       /* Bản chụp trong bộ nhớ tạm trống (vừa mở app) thì so với danh sách ID đã ghi
          xuống db lần trước. KHÔNG có danh sách đó thì tuyệt đối không sinh dấu xóa —
@@ -136,11 +138,12 @@ const Sync = {
       if (coCu) {
         const dsId = Array.isArray(cuRaw) ? cuRaw : Object.keys(cuRaw);
         dsId.forEach(id => {
-          if (!alive[id] && !da[t + ':' + id]) { this.tombs.push({tbl:t, id, at:now}); da[t + ':' + id] = 1; }
+          if (!alive[id] && !da[t + ':' + id]) { doi++; this.tombs.push({tbl:t, id, at:now}); da[t + ':' + id] = 1; }
         });
       }
     });
     db.tombs = this.tombs.slice();
+    return doi;
   },
 
   /* ---------- Đẩy lên / kéo về ---------- */
@@ -202,6 +205,15 @@ const Sync = {
     if (db !== kho0) throw new Error(this.BI_THAY);
     const da = {}; daGui.forEach(x => { da[x.tbl + ':' + x.id] = 1; });
     this.tombs = this.tombs.filter(x => !da[x.tbl + ':' + x.id]);
+    /* Xóa xong rồi thì bỏ luôn khỏi danh sách ID đã biết. Nay stamp() còn chạy thêm lần
+       nữa sau khi đẩy: để sót id ở đây là nó sinh lại đúng dấu xóa vừa gửi. */
+    const boId = {};
+    daGui.forEach(x => (boId[x.tbl] || (boId[x.tbl] = {}))[x.id] = 1);
+    Object.keys(boId).forEach(t => {
+      const ds = (db.syncIds || {})[t];
+      if (Array.isArray(ds)) db.syncIds[t] = ds.filter(id => !boId[t][id]);
+      else if (ds) Object.keys(boId[t]).forEach(id => { delete ds[id]; });
+    });
     db.tombs = this.tombs.slice();
     db.dayLuc = batDau;
     return dem;
@@ -322,6 +334,9 @@ const Sync = {
        không trộn: dấu xóa của tệp chưa có trong this.tombs, trộn vào là làm sống lại
        đúng những bản ghi tệp vừa xóa (sự cố Thời Đại 28/11/2026, 22:10). */
     if (db !== kho0) throw new Error(this.BI_THAY);
+    /* Người dùng có thể đã sửa/xóa trong lúc chờ mạng. Đóng dấu NGAY TRƯỚC KHI TRỘN,
+       không thì bản cũ trên máy chủ đè mất chỗ vừa sửa, hoặc kéo lại dòng vừa xóa. */
+    this._moiDoi += this.stamp();
     let added = 0, updated = 0, removed = 0;
     const byTbl = {};
     rows.forEach(r => (byTbl[r.tbl] || (byTbl[r.tbl] = [])).push(r));
@@ -556,6 +571,10 @@ const Sync = {
   TU_DONG_MS: 60000,           /* định kỳ kéo về */
   CHO_SAU_KHI_LUU_MS: 4000,    /* gõ xong một lúc mới đẩy, khỏi đẩy theo từng phím */
   _hen: null, _timer: null,
+  _moiDoi: 0,                  /* số thay đổi phát sinh giữa lượt, chưa kịp đẩy */
+  _canVe: false,               /* có dữ liệu mới mà đang gõ dở nên chưa vẽ lại */
+  _nen: null,                  /* lượt đối chiếu đang chạy ngầm */
+  _boDoiChieu: false,          /* đang đăng xuất: bỏ ngang việc đối chiếu */
   /* Đang gõ dở thì hoãn: run() gọi App.render() vẽ lại cả màn hình, chữ đang gõ trong
      khung ghi răng bay sạch. Hộp thoại nằm ngoài #mainArea nên không sao. */
   dangGo(){
@@ -614,6 +633,7 @@ const Sync = {
   async demTren(t){
     const ids = new Set();
     for (let tu = 0; ; tu += this.TRANG) {
+      if (this._boDoiChieu) throw new Error('Bỏ đối chiếu vì đang đăng xuất');
       /* Đọc từng trang theo đúng thứ tự docTrang dùng (updated_at, id). Xếp theo id kèm
          lọc deleted thì Gò Quao (60 nghìn dòng) bị máy chủ cắt "statement timeout". */
       const r = await Cloud.auth('/rest/v1/' + this.kho(t) + '?select=id,deleted&tbl=eq.' + t
@@ -624,37 +644,92 @@ const Sync = {
     return ids;
   },
   async doiChieu(){
-    const lech = [];
+    const kho0 = db, tren = {}, lech = [];
     for (const t of Object.keys(this.DOI_CHIEU)) {
-      if (!Array.isArray(db[t])) continue;
-      const tren = await this.demTren(t), may = (db[t] || []).filter(r => r && r.id);
-      const thua = may.filter(r => !tren.has(r.id) && !(r._up > Date.now() - 10 * 60000)).length;
-      const thieu = tren.size - may.filter(r => tren.has(r.id)).length;
-      if (thua || thieu) lech.push({t, may: may.length, tren: tren.size, thua, thieu});
+      if (Array.isArray(db[t])) tren[t] = await this.demTren(t);
     }
+    if (db !== kho0) throw new Error(this.BI_THAY);
+    /* Đối chiếu chạy ngầm nên người dùng vẫn đang nhập. Bắt hết thay đổi rồi mới so:
+       dòng vừa thêm (_up mới) và dòng vừa xóa (có dấu xóa) không phải là lệch. */
+    this._moiDoi += this.stamp();
+    const xoa = new Set(this.tombs.map(x => x.tbl + ':' + x.id));
+    Object.keys(tren).forEach(t => {
+      const may = (db[t] || []).filter(r => r && r.id), coMay = new Set(may.map(r => r.id));
+      const thua = may.filter(r => !tren[t].has(r.id) && !(r._up > Date.now() - 10 * 60000)).length;
+      let thieu = 0;
+      tren[t].forEach(id => { if (!coMay.has(id) && !xoa.has(t + ':' + id)) thieu++; });
+      if (thua || thieu) lech.push({t, may: may.length, tren: tren[t].size, thua, thieu});
+    });
     return lech;
   },
+  /* Trả về true nếu có kéo bù (dữ liệu trên máy có thể đã đổi, cần vẽ lại) */
   async tuDoiChieu(){
-    if (Date.now() - this._doiChieuLuc < this.DOI_CHIEU_MS) return;
     this._doiChieuLuc = Date.now();
     let lech = await this.doiChieu();
-    if (!lech.length) { db.lechDongBo = null; return; }
-    await this.pull(true);
-    this.snapshot();
+    if (!lech.length) { db.lechDongBo = null; return false; }
+    if (typeof Vet !== 'undefined') Vet.ngung();
+    try { await this.pull(true); this.snapshot(); }
+    finally { if (typeof Vet !== 'undefined') Vet.chay(); }
+    this._canVe = true;
     lech = await this.doiChieu();
     db.lechDongBo = lech.length ? {luc: Date.now(), lech} : null;
     if (lech.length) App.toast('⚠ Dữ liệu máy này lệch với máy chủ: ' + lech.map(x =>
       (this.DOI_CHIEU[x.t] || x.t) + ' ' + x.may + ' / ' + x.tren).join(', ') + ' — báo quản lý');
+    return true;
+  },
+  /* Chạy ngầm sau khi run() đã trả kết quả. busy vẫn bật tới khi xong, để không lượt
+     đồng bộ nào chen vào và nút Phục hồi vẫn bị chặn như trước. */
+  async doiChieuNen(){
+    const kho0 = db;
+    try { await this.tuDoiChieu(); } catch(e){}
+    try {
+      if (db === kho0 && !this._boDoiChieu) {
+        this._moiDoi += this.stamp();
+        save();
+        this.veNeuCan();
+      }
+    } catch(e){}
+    finally { this._nen = null; this.nhaBusy(true); }
+  },
+  /* Vẽ lại nếu có dữ liệu mới. Đang gõ dở thì để dành cho lượt sau. Lỗi khi vẽ không
+     được phép làm hỏng việc đẩy dữ liệu lên. */
+  veNeuCan(){
+    if (!this._canVe || this.dangGo()) return;
+    this._canVe = false;
+    try { App.render(); } catch(e){ console.error(e); }
+  },
+  /* Xong lượt. Có thay đổi phát sinh giữa chừng (hen() bị bỏ qua vì đang bận) thì hẹn đẩy
+     sớm. Lượt hỏng thì KHÔNG hẹn, chờ nhịp 60 giây — không thì mất mạng là thử lại liên tục. */
+  nhaBusy(tot){
+    this.busy = false;
+    if (tot && this._moiDoi > 0) this.hen();
+  },
+  /* Đăng xuất: bỏ đối chiếu ngầm và chờ lượt đang chạy xong hẳn. Quá 3 phút thì thôi,
+     run() sẽ trả null và người dùng được hỏi như khi mất mạng. */
+  async choRanh(){
+    if (this._nen) this._doiChieuLuc = 0;      /* bỏ dở thì lần sau đối chiếu lại */
+    this._boDoiChieu = true;
+    try {
+      const han = Date.now() + 180000;
+      while (this.busy && Date.now() < han) await new Promise(r => setTimeout(r, 100));
+    } finally { this._boDoiChieu = false; }
   },
 
-  async run(quiet){
+  /* khongDoiChieu: dùng khi đăng xuất — không để việc gì chạy ngầm sau khi trả kết quả */
+  async run(quiet, khongDoiChieu){
     if (!Cloud.configured() || !Cloud.loggedIn() || this.busy) return null;
     /* Chưa mở khóa thì trong bộ nhớ đang là dữ liệu rỗng — đẩy lên là ghi đè bảng
        giá và quy trình thật trên đám mây bằng bản mặc định. */
     if (App.choMoKhoa) return null;
     this.busy = true;
+    this._moiDoi = 0;
+    let tot = false;
+    const kho0 = db;
+    /* Khóa app hoặc Phục hồi thay cả db giữa chừng: không được đóng dấu trên kho khác,
+       kho rỗng mà đem so với mốc cũ là sinh dấu xóa cho toàn bộ dữ liệu. */
+    const conKho = () => { if (db !== kho0) throw new Error(this.BI_THAY); };
     try {
-      if (await this.kiemPhien()) { this.lastAt = Date.now(); App.render(); return {added: 0, updated: 0, removed: 0}; }
+      if (await this.kiemPhien()) { tot = true; this.lastAt = Date.now(); App.render(); return {added: 0, updated: 0, removed: 0}; }
       this.stamp();
       /* KÉO VỀ TRƯỚC rồi mới đẩy lên. Nếu đẩy trước, máy nào còn dữ liệu cũ sẽ ghi đè
          lên dấu xóa trên đám mây, làm sống lại bản ghi đã xóa và sinh ra trùng lặp. */
@@ -664,6 +739,16 @@ const Sync = {
       let r;
       try { r = await this.pull(); }
       finally { if (typeof Vet !== 'undefined') Vet.chay(); }
+      /* HIỆN DỮ LIỆU MỚI NGAY. Trước đây phải đợi đẩy lên + đối chiếu xong mới vẽ, nên
+         đăng nhập xong dữ liệu đã về máy rồi mà màn hình vẫn trống một lúc lâu. pull() đã
+         đóng dấu mọi chỗ người dùng sửa nên chụp mốc ở đây không nuốt mất gì. */
+      if (r.added || r.updated || r.removed) {
+        this.snapshot();
+        save();
+        this._canVe = true;
+      }
+      this.veNeuCan();
+      this._moiDoi = 0;
       await this.push();
       /* Máy vừa phục hồi tệp: đẩy xong dữ liệu rồi mới báo số phiên mới cho cả phòng khám */
       if (db.phien) {
@@ -673,19 +758,28 @@ const Sync = {
       if (typeof Vet !== 'undefined') { try { await Vet.day(); } catch(e){} }
       /* File scan minh chứng đính kèm lúc chưa có mạng */
       if (typeof MinhChung !== 'undefined') MinhChung.guiCho();
+      conKho();
+      const cs = JSON.stringify(db.clinic || {});
       await this.syncMeta();
+      conKho();
+      if (JSON.stringify(db.clinic || {}) !== cs) this._canVe = true;
       const dup = this.fixDupReceipts();
-      if (dup.length) { await this.push(); App.toast('Đã đánh lại ' + dup.length + ' số phiếu thu bị trùng: ' + dup.slice(0,3).join(', ')); }
+      if (dup.length) { this._canVe = true; this.stamp(); this._moiDoi = 0; await this.push(); App.toast('Đã đánh lại ' + dup.length + ' số phiếu thu bị trùng: ' + dup.slice(0,3).join(', ')); }
+      conKho();
+      /* Sửa trong lúc đang đẩy thì chưa đi — đếm lại để hẹn lượt sau, rồi mới chụp mốc */
+      this._moiDoi += this.stamp();
       this.snapshot();
-      try { await this.tuDoiChieu(); } catch(e){}
       save(); this.lastAt = Date.now();
       if (!quiet) App.toast(`Đồng bộ xong ✓ (thêm ${r.added}, cập nhật ${r.updated}${r.removed?', xóa '+r.removed:''})`);
-      if (!quiet || r.added || r.updated || r.removed) App.render();
+      if (!quiet) { this._canVe = false; App.render(); } else this.veNeuCan();
+      tot = true;
+      if (!khongDoiChieu && !this._boDoiChieu && Date.now() - this._doiChieuLuc >= this.DOI_CHIEU_MS)
+        this._nen = this.doiChieuNen();
       return r;
     } catch(e){
       if (!quiet) App.toast('Đồng bộ lỗi: ' + e.message);
       return null;
-    } finally { this.busy = false; }
+    } finally { if (!this._nen) this.nhaBusy(tot); }
   },
   /* Mô tả cách đang kéo dữ liệu, cho màn hình Cài đặt */
   moTaMoc(){
