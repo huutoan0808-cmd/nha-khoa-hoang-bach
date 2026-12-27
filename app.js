@@ -942,7 +942,7 @@ const App = {
     if (!Perm.tabs().includes(id)) { App.toast('Bạn không có quyền vào mục này'); return; }
     /* Hủy lệnh giữ vị trí mà render() vừa đặt rồi mới kéo lên đầu — không hủy thì một
        khung hình sau nó kéo ngược về chỗ của màn CŨ. */
-    this.cur = id; this.closeSheet(); this.render(); this.cuonToi(); window.scrollTo({top:0});
+    this.cur = id; this.state.baKho = false; this.closeSheet(); this.render(); this.cuonToi(); window.scrollTo({top:0});
   },
   render(){
     /* Máy đã nối vào phòng khám thì BẮT BUỘC đăng nhập mới xem được dữ liệu.
@@ -957,6 +957,17 @@ const App = {
       $('#mainArea').innerHTML = DatHen.trangKhach();
       return;
     }
+    /* Khách quét mã QR để ký giấy: cũng không bắt đăng nhập, chỉ thấy đúng tờ giấy của mã đó */
+    if (location.hash.slice(0,4) === '#ky=') {
+      document.querySelector('.app').classList.add('solo');
+      document.querySelector('.sidebar').style.display = 'none';
+      document.querySelector('.bottom-nav').style.display = 'none';
+      /* Khách không cần thấy Sao lưu, Đồng bộ, Tài khoản của nhân viên */
+      document.querySelector('.topbar-right').style.display = 'none';
+      Ky.veTrangKhach(location.hash.slice(4));
+      return;
+    }
+    document.querySelector('.topbar-right').style.display = '';
     const quaQR = location.hash.slice(0,3) === '#cc';
     const chuaSanSang = !quaQR && (Cloud.configured()
       ? !Cloud.loggedIn()
@@ -3605,7 +3616,110 @@ SCREENS.customers = () => {
    không phải việc mỗi lần khách tới; để chung thì ngày nào mở hồ sơ cũng thấy năm cái
    phiếu "Chưa lập" nằm giữa đường, trong khi lễ tân chỉ cần ghi tình trạng răng.
    Dữ liệu vẫn là một: màn này đọc thẳng hồ sơ và đợt điều trị đã nhập bên kia. */
+/* ================= KHO BỆNH ÁN =================
+   Nhìn một lượt cả phòng khám: hồ sơ nào đang mở, đã đóng, đã ký đủ, còn phiếu chưa ký.
+   Mỗi ĐỢT điều trị là một dòng. Bệnh án BA-18 lập một bản cho mỗi khách nên được tính
+   vào mọi đợt của khách đó. Màn này CHỈ ĐỌC, không sửa gì trong hồ sơ. */
+const KhoBA = {
+  /* Phiếu nào cần chữ ký của ai thì mới gọi là ký đủ */
+  CAN: {ba18:['nhanvien'], theodoi:['nhanvien'], phieuthu:['nhanvien'],
+    tuvan:['nhanvien','nguoibenh'], camket:['nhanvien','nguoibenh']},
+  TEN: {nhanvien:'nhân viên', nguoibenh:'khách'},
+  LOC: [['mo','Đang mở','đợt chưa kết thúc'], ['dong','Đã đóng','đợt đã kết thúc'],
+    ['du','Đã ký đủ','mọi phiếu đã lập đều đủ chữ ký'], ['chua','Còn phiếu chưa ký','thiếu chữ ký hoặc sửa sau khi ký']],
+  loc: 'chua', tim: '', soDong: 100, ds: [],
+
+  daLap(k, o){ return !!o && (k === 'ba18' ? !!(o.lyDo || o.chanDoan || (o.vanDe||[]).length) : !!o._at); },
+  /* Không gọi Ky.oGiay ở đây: hàm đó tạo phiếu rỗng, mở kho ra xem là sinh rác */
+  phieu(c, ep){
+    return HoSo.DS.filter(d => this.CAN[d.k])
+      .map(d => ({k:d.k, ten:d.ten, o: d.k === 'ba18' ? c.record : ((ep && ep.phieu) || {})[d.k]}))
+      .filter(x => this.daLap(x.k, x.o)).map(x => {
+        const ds = Ky.ds(x.o), doi = ds.length ? Ky.nguyenVen(x.o) === false : false;
+        const thieu = this.CAN[x.k].filter(v => !ds.some(y => y.vaiKy === v));
+        return {k:x.k, ten:x.ten, thieu, doi, du: !thieu.length && !doi};
+      });
+  },
+  dong(c, ep){
+    const p = this.phieu(c, ep), ky = p.filter(x => x.du).length;
+    const dong = !!ep && (!!ep.denNgay || ep.status === 'Hoàn tất');
+    return {c, ep, p, ky, tong: p.length, dong, mo: !dong, du: p.length > 0 && ky === p.length, chua: ky < p.length,
+      ngay: ep ? (ep.tuNgay || '') : '', khoa: Combo.norm([c.name, c.code, c.phone].filter(Boolean).join(' '))};
+  },
+  tatCa(){
+    const theo = {};
+    (db.episodes || []).forEach(e => { (theo[e.customerId] = theo[e.customerId] || []).push(e); });
+    const ra = [];
+    db.customers.forEach(c => {
+      const ds = theo[c.id] || [];
+      ds.forEach(e => ra.push(this.dong(c, e)));
+      if (!ds.length && this.daLap('ba18', c.record)) ra.push(this.dong(c, null));
+    });
+    return ra.sort((a, b) => a.ngay < b.ngay ? 1 : a.ngay > b.ngay ? -1 : 0);
+  },
+
+  mo(cid, epId){ App.state.baKho = false; App.chonKhach(cid); App.state.dotSel = epId || ''; App.render(); window.scrollTo({top:0}); },
+  vao(){ this.soDong = 100; App.state.baKho = true; App.render(); window.scrollTo({top:0}); },
+  ra(){ App.state.baKho = false; App.render(); },
+  datLoc(l){ this.loc = this.loc === l ? '' : l; this.soDong = 100; App.render(); },
+  /* Gõ tìm thì chỉ vẽ lại phần bảng, vẽ cả trang là ô nhập mất con trỏ */
+  go(v){ this.tim = v; this.soDong = 100; this.veBang(); },
+  them(){ this.soDong += 100; this.veBang(); },
+  veBang(){ const o = document.getElementById('khoBABang'); if (o) o.innerHTML = this.bang(); },
+
+  thieuGi(x){
+    if (!x.tong) return '<span class="sub-line">Chưa lập phiếu nào</span>';
+    if (x.du) return '<span class="pill ok">Đã ký đủ</span>';
+    return x.p.filter(y => !y.du).map(y => `<div class="sub-line"><b>${h(y.ten)}</b>: ${
+      [y.thieu.length ? 'thiếu chữ ký ' + y.thieu.map(v => this.TEN[v]).join(' và ') : '',
+        y.doi ? '<span class="pill danger">nội dung đổi sau khi ký</span>' : ''].filter(Boolean).join(' · ')}</div>`).join('');
+  },
+  bang(){
+    const t = Combo.norm(this.tim || '').trim();
+    const ds = this.ds.filter(x => (!this.loc || x[this.loc]) && (!t || x.khoa.includes(t)));
+    if (!ds.length) return '<div class="card-b"><div class="sub-line">Không có hồ sơ nào khớp.</div></div>';
+    return `<div class="tbl-wrap"><table><thead><tr><th>Khách hàng</th><th>Đợt điều trị</th><th>Bác sĩ</th>
+      <th>Trạng thái</th><th>Phiếu ký / tổng</th><th>Còn thiếu</th><th></th></tr></thead><tbody>
+      ${ds.slice(0, this.soDong).map(x => {
+        const e = x.ep, bs = e && staffById(e.doctorId), mo = `KhoBA.mo('${x.c.id}','${e ? e.id : ''}')`;
+        return `<tr style="cursor:pointer" onclick="${mo}">
+          <td><b>${h(x.c.name)}</b><div class="sub-line num">${h(x.c.code || '')}</div></td>
+          <td>${e ? h(e.ten || 'Đợt điều trị') + `<div class="sub-line num">${fmtD(e.tuNgay)}${e.denNgay ? ' – ' + fmtD(e.denNgay) : ''}</div>`
+            : '<span class="sub-line">Chưa mở đợt nào</span>'}</td>
+          <td>${bs ? h(bs.name) : '—'}</td>
+          <td><span class="pill ${x.dong ? 'mutedp' : 'info'}">${x.dong ? 'Đã đóng' : e && e.status === 'Tạm dừng' ? 'Tạm dừng' : 'Đang mở'}</span></td>
+          <td class="num"><b>${x.ky} / ${x.tong}</b></td>
+          <td>${this.thieuGi(x)}</td>
+          <td><button class="btn small" onclick="event.stopPropagation();${mo}">Mở</button></td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <span class="sub-line">Đang hiện ${Math.min(ds.length, this.soDong)} trên ${ds.length} hồ sơ</span>
+        ${ds.length > this.soDong ? '<button class="btn small" onclick="KhoBA.them()">Xem thêm</button>' : ''}</div>`;
+  },
+  manHinh(){
+    this.ds = this.tatCa();
+    return `
+  <div class="page-head"><h1>Kho bệnh án</h1><span class="spacer"></span>
+    <button class="btn" onclick="KhoBA.ra()">← Hồ sơ một khách</button>
+    <div class="sub">Mỗi dòng là một đợt điều trị. Bấm vào ô số để lọc, bấm vào dòng để mở đúng hồ sơ đó.</div></div>
+  <div class="kpis">${this.LOC.map(([k, ten, mo]) => `
+    <div class="card kpi" role="button" tabindex="0" aria-pressed="${this.loc === k}" onclick="KhoBA.datLoc('${k}')"
+      onkeydown="if(event.key==='Enter')KhoBA.datLoc('${k}')"
+      style="cursor:pointer${this.loc === k ? ';outline:2px solid var(--accent)' : ''}">
+      <div class="k-label">${ten}</div><div class="k-value num">${this.ds.filter(x => x[k]).length}</div>
+      <div class="k-note">${mo}</div></div>`).join('')}</div>
+  <div class="card mb"><div class="card-b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <div class="searchbar" style="margin:0;flex:1;min-width:200px">${IC.search}<input value="${h(this.tim)}" oninput="KhoBA.go(this.value)"
+        placeholder="Tìm tên, mã khách hoặc số điện thoại" aria-label="Tìm hồ sơ"></div>
+      <button class="btn small ${this.loc ? '' : 'primary'}" onclick="KhoBA.datLoc('')">Tất cả (${this.ds.length})</button></div>
+    <div id="khoBABang">${this.bang()}</div></div>
+  <div class="hint">Phiếu tư vấn và giấy cam kết cần cả nhân viên lẫn khách ký; các phiếu còn lại cần nhân viên ký.
+    Bệnh án BA-18 lập một bản cho mỗi khách nên được tính vào mọi đợt của khách đó.</div>`;
+  },
+};
+
 SCREENS.benhan = () => {
+  if (App.state.baKho) return KhoBA.manHinh();
   const cid = App.state.custSel || (db.customers[0] && db.customers[0].id);
   const c = custById(cid);
   if (!c) return `<div class="page-head"><h1>Bệnh án điện tử</h1>
@@ -3616,6 +3730,7 @@ SCREENS.benhan = () => {
   const ep = Dot.dangChon(c);
   return `
   <div class="page-head"><h1>Bệnh án điện tử</h1><span class="spacer"></span>
+    <button class="btn" onclick="KhoBA.vao()">Kho bệnh án</button>
     <span style="min-width:300px;flex:2;max-width:620px">${Combo.html('cbBACust','baCust', custLabel(c), custOptions(),
       'Chọn khách: gõ tên, SĐT hoặc mã KH', HoSo.onCustPick)}</span>
     <div class="sub">Hồ sơ giấy tờ theo mẫu Bộ Y tế — điền trên máy rồi in khổ A4</div></div>

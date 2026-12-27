@@ -205,6 +205,51 @@ create policy p_datlich_them on datlich for insert to anon          with check (
 create policy p_datlich_ql   on datlich for all    to authenticated using (true) with check (true);
 
 
+-- KÝ BẰNG ĐIỆN THOẠI QUA MÃ QR (chạy lại nhiều lần được)
+create table if not exists kyqr (
+  ma text primary key check (length(ma) between 32 and 64),
+  tieu text not null,
+  ten text,
+  noidung text not null check (length(noidung) < 3000000),
+  net text, nguoi text, may text, ky_luc timestamptz,
+  tao_luc timestamptz not null default now(),
+  het_han timestamptz not null default now() + interval '15 minutes'
+);
+alter table kyqr enable row level security;
+revoke all on table kyqr from anon;
+grant select, insert, update, delete on table kyqr to authenticated;
+drop policy if exists p_kyqr on kyqr;
+create policy p_kyqr on kyqr for all to authenticated using (true) with check (true);
+
+-- Khách có mã thì đọc được đúng một tờ giấy, chỉ khi còn hạn và chưa ký
+create or replace function kyqr_lay(p_ma text)
+returns table(tieu text, ten text, noidung text)
+language sql security definer set search_path = public as $$
+  select k.tieu, k.ten, k.noidung from kyqr k
+  where k.ma = p_ma and k.het_han > now() and k.net is null
+$$;
+
+-- Khách gửi nét ký, mỗi mã một lần
+create or replace function kyqr_nop(p_ma text, p_ten text, p_net text, p_may text)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if p_net is null or length(p_net) > 200000
+     or p_net !~ '^data:image/png;base64,[A-Za-z0-9+/]+=*$' then
+    return 'sai';
+  end if;
+  update kyqr set net = p_net, nguoi = left(coalesce(p_ten,''),120),
+    may = left(coalesce(p_may,''),200), ky_luc = now()
+  where ma = p_ma and het_han > now() and net is null;
+  if found then return 'ok'; end if;
+  return 'het';
+end $$;
+
+revoke all on function kyqr_lay(text) from public;
+revoke all on function kyqr_nop(text,text,text,text) from public;
+grant execute on function kyqr_lay(text) to anon, authenticated;
+grant execute on function kyqr_nop(text,text,text,text) to anon, authenticated;
+notify pgrst, 'reload schema';
+
 /* =====================================================================
    PHẦN 5 — KIỂM TRA: chạy xong nhìn mấy bảng kết quả dưới đây
    ===================================================================== */
