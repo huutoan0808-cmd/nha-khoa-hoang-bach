@@ -75,5 +75,25 @@ kiem('ngay 10/12 dung moc 05/12', Att.gioCua('2026-12-10').sangVao==='08:00', At
 kiem('ngay 02/01/2027 dung moc moi', Att.gioCua('2027-01-02').sangVao==='07:00');
 kiem('ngay 28/11/2026 van dung ban dau', Att.gioCua(T7_CU).sangVao==='08:00' && Att.gioCua(T7_CU).chieuRa==='17:00');
 
+console.log('\n--- 6. Tu 01/01/2027 Thoi Dai tan ca 19:00 ca bay ngay ---');
+const VE=()=>vm.runInContext('veThoiDai()',ctx), LS=()=>vm.runInContext('db.clinic.caLS',ctx);
+nen(); VE();
+kiem('may moi chua co gio that: khong tu dung moc', !LS());
+/* dung nhu tren may chu 28/12/2026: chi con Chu nhat ra 17:00 */
+const CN17=CU('17:00'); CN17['6'].chieuRa='19:00';
+Att.datGio('2026-12-04', {sangVao:'08:00',sangRa:'12:00',chieuVao:'13:30',chieuRa:'19:00'}, CN17);
+kiem('them moc va bao co doi', VE()===true && LS().length===3 && LS()[2].tu==='2027-01-01');
+kiem('chay lai khong doi them', VE()===false && LS().length===3);
+kiem('Chu nhat 27/12/2026 van 17:00', Att.gioCua('2026-12-27').chieuRa==='17:00');
+kiem('bay ngay dau 2027 deu 19:00', [1,2,3,4,5,6,7].every(n=>Att.gioCua('2027-01-0'+n).chieuRa==='19:00'));
+kiem('gio vao va nghi trua giu nguyen', Att.gioCua('2027-01-03').sangVao==='08:00' && Att.gioCua('2027-01-03').chieuVao==='13:30');
+LS().pop();
+kiem('may chu de mat moc thi dung lai', VE()===true && LS()[2].tu==='2027-01-01');
+Att.datGio('2027-01-01', {sangVao:'08:00',sangRa:'12:00',chieuVao:'13:30',chieuRa:'18:00'}, CU('18:00'));
+kiem('quan ly tu dat gio 2027 thi khong de len', VE()===false && Att.gioCua('2027-01-03').chieuRa==='18:00');
+
+kiem('bang cai dat lay ngay sap toi, dung thu', [0,1,2,3,4,5,6].every(i=>{ const d=Att.ngayCuaThu(i);
+  return d>=vm.runInContext('todayISO()',ctx) && new Date(d+'T00:00').getDay()===i; }));
+
 console.log('\n'+bai.filter(Boolean).length+'/'+bai.length+' dat');
 process.exit(bai.every(Boolean)?0:1);

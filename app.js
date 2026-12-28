@@ -378,7 +378,24 @@ function veThoiDai() {
   if (cl.tenGQ) { delete cl.tenGQ; doi = true; }
   /* Từ v303 mã khách Thời Đại là RG-, thôi dùng KH- */
   if (String(cl.maKH || '').trim().toUpperCase() === 'KH') { cl.maKH = 'RG'; doi = true; }
+  if (gioTan19(cl)) doi = true;
   return doi;
+}
+
+/* Từ 01/01/2027 Thời Đại tan ca 19:00 cả bảy ngày (Toàn chốt 28/12/2026). Xét theo nội dung
+   chứ không đánh cờ: bản giờ trên đám mây có thể đè lên máy này, cờ thì còn mà mốc đã mất.
+   Đã có mốc nào từ ngày đó trở đi thì để nguyên, vì đó là giờ quản lý tự đặt. Máy mới chưa
+   tải được giờ thật (caLS trống) cũng không tự dựng. */
+const TU_2027 = '2027-01-01';
+function gioTan19(cl) {
+  const ls = Array.isArray(cl.caLS) ? cl.caLS.filter(x => x && x.chung) : [];
+  if (!ls.length || ls.some(x => (x.tu || '') >= TU_2027)) return false;
+  const cuoi = ls.reduce((a, b) => ((b.tu || '') >= (a.tu || '') ? b : a));
+  const moi = JSON.parse(JSON.stringify({tu: TU_2027, chung: cuoi.chung, tuan: cuoi.tuan || {}}));
+  moi.chung.chieuRa = '19:00';
+  Object.values(moi.tuan).forEach(x => { if (x) x.chieuRa = '19:00'; });
+  cl.caLS.push(moi);
+  return true;
 }
 
 function migrate() {
@@ -8604,7 +8621,9 @@ const Att = {
   /* Một ngày bất kỳ rơi đúng vào thứ cần xem — chỉ dùng để tra giờ, không dùng tính công */
   ngayCuaThu(thu){
     const d = new Date();
-    d.setDate(d.getDate() - d.getDay() + thu);
+    /* Lấy ngày SẮP TỚI: lấy ngày đã qua thì ngay sau mốc đổi giờ, bảng Cài đặt hiện giờ cũ,
+       bấm Lưu là giờ cũ đè lên mốc mới */
+    d.setDate(d.getDate() + (thu - d.getDay() + 7) % 7);
     return isoOf(d);
   },
 
@@ -11796,7 +11815,7 @@ SCREENS.hr = () => {
           }).join('')}</tbody></table></div>
         <div class="card-b"><div class="combo-hint">Ô vàng là đơn <b>đang chờ duyệt</b>, ô xanh là đã được ghi nhận.
           Phần mềm chỉ bắt quản lý duyệt khi <b>trùng khung giờ với người khác</b>, khi phòng còn dưới
-          ${NP_TOI_THIEU_TROTHU} trợ thủ, khi về sớm 15h quá ${NP_VESOM_TUAN} lần/tuần hay ${NP_VESOM_THANG} lần/tháng, hoặc khi báo gấp dưới ${NP_BAO_TRUOC} ngày.</div></div></div>`;
+          ${NP_TOI_THIEU_TROTHU} trợ thủ, khi về sớm quá ${NP_VESOM_TUAN} lần/tuần hay ${NP_VESOM_THANG} lần/tháng, hoặc khi báo gấp dưới ${NP_BAO_TRUOC} ngày.</div></div></div>`;
     })()}
 
     ${Nghi.bangBaoCao()}
@@ -13128,13 +13147,16 @@ const NP_LOAI = ['Cả ngày', 'Buổi sáng', 'Buổi chiều', 'Về sớm', '
    nghỉ phép là vắng cả buổi, về sớm và vào trễ thì vẫn đi làm, chỉ lệch giờ. */
 const NP_CHU_THICH = [
   ['Nghỉ phép', 'Cả ngày · Buổi sáng · Buổi chiều', 'Vắng mặt trọn buổi. Trừ công theo buổi vắng. Ngày nào có một trợ thủ nghỉ thì hai bạn còn lại ở đến hết ca.'],
-  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Nhân viên tự đăng ký ngày và giờ của mình. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt cuối tuần lẫn bù giờ; trùng thì chuyển quản lý duyệt. Về lúc 15:00 thì mỗi tuần 1 lần, cả tháng tối đa 4 lần; về từ 17:00 trở đi không tính vào số lần này.'],
+  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Nhân viên tự đăng ký ngày và giờ của mình. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt cuối tuần lẫn bù giờ; trùng thì chuyển quản lý duyệt. Về lúc 15:00 thì mỗi tuần 1 lần, cả tháng tối đa 4 lần; ' + (laRachGia()
+    ? 'từ 01/01/2027 các ngày còn lại đều 19:00 mới tan ca, về sớm giờ nào cũng tính một lần.'
+    : 'về từ 17:00 trở đi không tính vào số lần này.')],
   ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Giờ vào trễ được trừ vào giờ dư của tháng trước; xin quá số còn lại thì chuyển quản lý duyệt. Không chiếm suất về sớm của ai.'],
 ];
 const NP_BAO_TRUOC = 3;      /* ngày */
 const NP_TOI_THIEU_TROTHU = 2;
 /* Về sớm lúc 15h: mỗi tuần 1 lần, cả tháng 4 lần (Toàn chốt 28/12/2026). Lượt về từ
-   17:00 trở đi là luân phiên cuối tuần / tan ca sớm, không tính vào đây. */
+   17:00 trở đi là luân phiên cuối tuần / tan ca sớm, không tính vào đây.
+   Thời Đại từ 01/01/2027: ngày nào cũng 19:00 mới tan ca, nên về sớm giờ nào cũng là một lượt. */
 const NP_VESOM_GIO = '15:00', NP_VESOM_MOC = '17:00';
 const NP_VESOM_TUAN = 1, NP_VESOM_THANG = 4;
 
@@ -13296,7 +13318,9 @@ const Nghi = {
   },
   tenThang(t){ return t.slice(5) + '/' + t.slice(0, 4); },
   gioChu(p){ return !Math.round(p) ? '0h' : (p < 0 ? '-' : '') + gioPhut(Math.abs(p)); },
-  veSom15(x){ return x.loai === 'Về sớm' && !!x.gio && x.gio < NP_VESOM_MOC; },
+  luatMoi(ngay){ return laRachGia() && String(ngay || '') >= TU_2027; },
+  gioVeSom(ngay){ return this.luatMoi(ngay) ? NP_VESOM_GIO : NP_VESOM_MOC; },
+  veSom15(x){ return x.loai === 'Về sớm' && !!x.gio && (x.gio < NP_VESOM_MOC || this.luatMoi(x.tuNgay)); },
   /* Số phút làm việc mất đi vì vào trễ trong tháng t, bỏ giờ nghỉ trưa, theo ca của đúng ngày */
   phutTre(x, t){
     const g = x.loai === 'Vào trễ' ? hm2m(x.gio) : null;
@@ -13353,7 +13377,7 @@ const Nghi = {
       <input type="month" value="${t}" onchange="App.state.npThang=this.value;App.render()" style="margin-left:8px"></div>
       <div class="tbl-wrap"><table style="min-width:760px">
         <thead><tr><th>Nhân viên</th><th class="r">Giờ dư tháng ${this.tenThang(truoc)}</th><th class="r">Đã vào trễ</th>
-          <th class="r">Còn lại</th><th class="r">Về sớm 15h</th><th class="r">Ngày nghỉ</th></tr></thead>
+          <th class="r">Còn lại</th><th class="r">Về sớm</th><th class="r">Ngày nghỉ</th></tr></thead>
         <tbody>${this.baoCao(t).map(o => `<tr><td>${h(o.st.name)}</td>
           <td class="r num">${ql ? `<input type="number" id="gd_${h(o.st.id)}" min="0" step="0.25" inputmode="decimal" style="width:84px;text-align:right"
             value="${o.q.du === null ? '' : o.q.du / 60}" placeholder="giờ" onchange="Nghi.datGioDu('${h(o.st.id)}','${t}',this.value)">`
@@ -13399,11 +13423,11 @@ const Nghi = {
         <select name="loai" onchange="Nghi.hienGio(this.value)">
           ${NP_LOAI.map(l => `<option${x.loai === l ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="f"><label>Từ ngày</label>
-        <input type="date" name="tuNgay" value="${h(x.tuNgay || todayISO())}" required onchange="Nghi.xemTruoc()"></div>
+        <input type="date" name="tuNgay" value="${h(x.tuNgay || todayISO())}" required onchange="Nghi.doiNgay(this.value)"></div>
       <div class="f"><label>Đến ngày <span class="sub-line">(nghỉ một ngày thì để trống)</span></label>
         <input type="date" name="denNgay" value="${h(x.denNgay || '')}" onchange="Nghi.xemTruoc()"></div>
       <div class="f full" id="oGio"${(x.loai === 'Về sớm' || x.loai === 'Vào trễ') ? '' : ' style="display:none"'}>
-        <label>Giờ</label><input type="time" name="gio" value="${h(x.gio || '17:00')}" onchange="Nghi.xemTruoc()">
+        <label>Giờ</label><input type="time" name="gio" value="${h((this.gioMD = x.gio ? '' : this.gioVeSom(x.tuNgay || todayISO())) || x.gio)}" onchange="Nghi.xemTruoc()">
         <div class="combo-hint">Về sớm lúc mấy giờ, hoặc vào trễ từ mấy giờ.</div></div>
       <div class="f full"><label>Lý do</label>
         <input name="lyDo" value="${h(x.lyDo || '')}" required placeholder="Vd: đưa con đi khám, có việc gia đình"></div>
@@ -13420,16 +13444,23 @@ const Nghi = {
     </form>`);
     this.xemTruoc();
   },
+  /* Đổi sang ngày có luật khác thì giờ gợi ý đổi theo; giờ người xin tự gõ thì giữ nguyên */
+  doiNgay(ngay){
+    const e = document.querySelector('#modalBody form [name="gio"]'), md = this.gioVeSom(ngay);
+    if (e && this.gioMD && e.value === this.gioMD) e.value = md;
+    if (this.gioMD) this.gioMD = md;
+    this.xemTruoc();
+  },
   hienGio(v){
     const o = document.getElementById('oGio');
     if (o) o.style.display = (v === 'Về sớm' || v === 'Vào trễ') ? '' : 'none';
-    /* Giờ mặc định 17:00 chỉ hợp với Về sớm; chọn Vào trễ thì gợi ý giờ vào ca + 1 tiếng */
+    /* Giờ mặc định 15:00/17:00 chỉ hợp với Về sớm; chọn Vào trễ thì gợi ý giờ vào ca + 1 tiếng */
     const e = document.querySelector('#modalBody form [name="gio"]');
     if (e) {
       const d = (document.querySelector('#modalBody form [name="tuNgay"]') || {}).value || todayISO();
       const sang = Att.ca(d)[0], g = hm2m(e.value);
-      if (v === 'Vào trễ' && (g == null || e.value === '17:00')) e.value = m2hm(sang.s + 60);
-      if (v === 'Về sớm' && (g == null || g <= sang.e)) e.value = '17:00';
+      if (v === 'Vào trễ' && (g == null || e.value === '17:00' || e.value === this.gioVeSom(d))) e.value = m2hm(sang.s + 60);
+      if (v === 'Về sớm' && (g == null || g <= sang.e)) e.value = this.gioMD = this.gioVeSom(d);
     }
     this.xemTruoc();
   },
