@@ -278,3 +278,6 @@ Kho bệnh án (v306). Đếm đúng hồ sơ đang mở, đã đóng, đã ký 
 
 ## ky-qr.js
 Khách ký trên điện thoại qua mã QR (v306), cả vòng với máy chủ giả: mã một lần, hết hạn, mất mạng, chữ ký về đúng khách và đúng đợt dù nhân viên đã chuyển màn, phiếu bị sửa trong lúc ký thì không nhận. Chạy: `node kiem/ky-qr.js`. `chung-ky.js` là phần dựng chung của hai bài này, không phải bài kiểm.
+
+## cham-cong-vi-tri.js
+Chấm công theo vị trí (v310), GPS giả: mạng khớp thì không hỏi vị trí; mạng lệch mà trong bán kính thì tính công ngay; ở xa, từ chối quyền, vị trí mờ, GPS lỗi thì chờ duyệt kèm lý do; không lưu toạ độ nhân viên; thử lại sau hơn 5 phút lấy giờ lúc tới; bấm hai lần không thành ra ca. Chạy: `node kiem/cham-cong-vi-tri.js`.
