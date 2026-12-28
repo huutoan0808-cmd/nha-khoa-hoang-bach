@@ -151,7 +151,7 @@ console.log('\n--- 10. De trong han muc = khong dem ---');
 nen();
 vm.runInContext("db.staff.push({id:'k',name:'Khong Han',role:'Phụ tá',email:'k@vi-du.test',perm:'trothu',active:true});",ctx);
 kiem('conLuot tra ve null khi chua dat han muc', Nghi.conLuot('k',T4b)===null);
-for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:ISO(cach+i),gio:'1'+(3+i)+':00',lyDo:'x'});
+for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:ISO(cach+i),gio:'17:00',lyDo:'x'});   /* từ 17:00 thì không tính vào lượt 15h */
 kiem('xin 4 luot deu duoc ghi nhan', don().filter(x=>x.trangThai==='Đã duyệt').length===4,
      don().map(x=>x.trangThai).join(','));
 
@@ -198,6 +198,72 @@ gui('t2@vi-du.test',{staffId:'t2',loai:'Cả ngày',tuNgay:N14,lyDo:'x'});
 gui('t1@vi-du.test',{staffId:'t1',loai:'Vào trễ',tuNgay:N14,gio:'09:00',lyDo:'x'});
 kiem('vao tre cung tinh', don()[1].trangThai==='Chờ duyệt' && /trước 09:00/.test((don()[1].vuong||[]).join(' ')),
      (don()[1].vuong||[]).join(' '));
+
+/* ---- Từ 28/12/2026: giờ dư tháng trước + về sớm 15h ---- */
+/* Thứ Hai đầu tiên của tháng thứ hai tính từ nay — luôn đủ xa để không dính "báo gấp" */
+const D0=(()=>{const d=new Date();const x=new Date(Date.UTC(d.getFullYear(),d.getMonth()+2,1));
+  while(x.getUTCDay()!==1)x.setUTCDate(x.getUTCDate()+1);return x;})();
+const NG=n=>new Date(D0.getTime()+n*86400000).toISOString().slice(0,10), TH=NG(0).slice(0,7);
+const K='t1@vi-du.test', ch=x=>(x.vuong||[]).join(' ');
+const datGio=(id,t,v)=>{ctx.__AI='ql@vi-du.test';Nghi.datGioDu(id,t,v);};
+const cot=(id,ai)=>{ctx.__AI=ai||'ql@vi-du.test';return Nghi.baoCao(TH).find(o=>o.st.id===id);};
+
+console.log('\n--- 14. Vao tre tru vao gio du thang truoc ---');
+nen(); datGio('t1',TH,'2.5');
+kiem('luu duoc 2,5 gio', cot('t1').q.du===150, JSON.stringify(cot('t1').q));
+kiem('ban ghi co dau _up de dong bo', !!vm.runInContext("db.staff.find(s=>s.id==='t1')._up",ctx));
+gui(K,{staffId:'t1',loai:'Vào trễ',tuNgay:NG(0),gio:'08:30',lyDo:'x'});
+kiem('trong han muc -> ghi nhan luon', don()[0].trangThai==='Đã duyệt', ch(don()[0]));
+kiem('tru dung 1h30, con 1h', cot('t1').q.dung===90 && cot('t1').q.con===60, JSON.stringify(cot('t1').q));
+gui(K,{staffId:'t1',loai:'Vào trễ',tuNgay:NG(1),gio:'08:00',lyDo:'x'});
+kiem('vua het dung quy van duoc', don()[1].trangThai==='Đã duyệt' && cot('t1').q.con===0, ch(don()[1]));
+gui(K,{staffId:'t1',loai:'Vào trễ',tuNgay:NG(2),gio:'07:30',lyDo:'x'});
+kiem('xin du -> cho duyet, noi ro', don()[2].trangThai==='Chờ duyệt' && /giờ dư/.test(ch(don()[2])), ch(don()[2]));
+kiem('don cho duyet chua tru', cot('t1').q.con===0);
+kiem('sua lai don cu khong tu dem chinh no', Nghi.soat(don()[1]).length===0, Nghi.soat(don()[1]).join(' '));
+nen();
+gui(K,{staffId:'t1',loai:'Vào trễ',tuNgay:NG(0),gio:'09:00',lyDo:'x'});
+kiem('chua dien gio du -> khong chan', don()[0].trangThai==='Đã duyệt');
+nen(); datGio('t1',TH,'0');
+gui(K,{staffId:'t1',loai:'Vào trễ',tuNgay:NG(0),gio:'08:00',lyDo:'x'});
+kiem('dien 0 -> cho duyet', don()[0].trangThai==='Chờ duyệt', ch(don()[0]));
+nen(); datGio('t1',TH,'3,5');
+kiem('go dau phay cung hieu', cot('t1').q.du===210);
+datGio('t1',TH,'');
+kiem('xoa o thi ve chua dien', cot('t1').q.du===null);
+ctx.__AI=K; Nghi.datGioDu('t1',TH,'99');
+kiem('nhan vien khong tu dien duoc', cot('t1').q.du===null);
+kiem('nghi trua khong bi tinh', Nghi.phutTre({loai:'Vào trễ',tuNgay:NG(0),gio:'14:00'},TH)===
+  vm.runInContext("(()=>{const c=Att.ca('"+NG(0)+"');return c[0].e-c[0].s+14*60-c[1].s;})()",ctx));
+
+console.log('\n--- 15. Ve som 15h: tuan 1 lan, thang 4 lan ---');
+nen();
+gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(0),gio:'15:00',lyDo:'x'});
+kiem('lan dau duoc', don()[0].trangThai==='Đã duyệt', ch(don()[0]));
+gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(3),gio:'15:00',lyDo:'x'});
+kiem('lan 2 cung tuan -> cho duyet', don()[1].trangThai==='Chờ duyệt' && /mỗi tuần/.test(ch(don()[1])), ch(don()[1]));
+gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(4),gio:'17:00',lyDo:'x'});
+kiem('ve 17:00 khong tinh vao luot', don()[2].trangThai==='Đã duyệt', ch(don()[2]));
+gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(7),gio:'14:00',lyDo:'x'});
+kiem('som hon 15:00 -> cho duyet', don()[3].trangThai==='Chờ duyệt' && /15:00/.test(ch(don()[3])), ch(don()[3]));
+nen();
+vm.runInContext("db.staff[1].veSomTuan=2",ctx);
+[0,1,7,8,14].forEach(n=>gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(n),gio:'15:00',lyDo:'x'}));
+kiem('4 lan dau trong thang duoc, lan 5 cho duyet',
+  don().map(x=>x.trangThai==='Đã duyệt'?1:0).join('')==='11110' && /cả tháng/.test(ch(don()[4])), ch(don()[4]));
+kiem('han muc rieng 2 lan/tuan van giu', !/mỗi tuần/.test(ch(don()[1])));
+
+console.log('\n--- 16. Bang bao cao ---');
+gui(K,{staffId:'t1',loai:'Buổi sáng',tuNgay:NG(15),lyDo:'x'});
+gui(K,{staffId:'t1',loai:'Cả ngày',tuNgay:NG(16),denNgay:NG(17),lyDo:'x'});
+kiem('ve som 4 lan', cot('t1').som===4);
+kiem('nghi 2,5 ngay', cot('t1').nghi===2.5, String(cot('t1').nghi));
+ctx.__AI=K;
+kiem('nhan vien chi thay dong cua minh', Nghi.baoCao(TH).length===1);
+vm.runInContext("App.state=App.state||{};App.state.npThang='"+TH+"'",ctx);
+kiem('nhan vien khong co o dien', !/type="number"/.test(Nghi.bangBaoCao()));
+ctx.__AI='ql@vi-du.test';
+kiem('quan ly co o dien cho tung nguoi', (Nghi.bangBaoCao().match(/type="number"/g)||[]).length===4);
 
 console.log('\n' + bai.filter(Boolean).length + '/' + bai.length + ' dat');
 process.exit(bai.every(Boolean) ? 0 : 1);
