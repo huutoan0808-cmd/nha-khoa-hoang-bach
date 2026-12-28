@@ -27,8 +27,11 @@ const HUONG_DAN = [
   { n:'Chấm công, nghỉ phép', man:'hr', t:'Đi làm ở chi nhánh kia (công tác)', k:'cong tac chi nhanh go quao thoi dai cham cong',
     b:['Vào <b>Nhân sự</b> → <b>Chấm công</b>.', 'Lễ tân hoặc quản lý bấm nút tên chi nhánh kia ở dòng của người đi công tác.', 'Ngày đó được ghi là công tác, không bị báo chấm ngoài phòng khám.'] },
   { n:'Chấm công, nghỉ phép', man:'hr', t:'Xin nghỉ phép, xin về sớm, vào trễ', k:'nghi phep don xin nghi ve som vao tre buoi sang buoi chieu ca ngay',
-    b:['Vào <b>Nhân sự</b> → <b>Nghỉ phép</b> → <b>+ Xin nghỉ / về sớm</b>.', 'Chọn loại: Cả ngày, Buổi sáng, Buổi chiều, Về sớm hoặc Vào trễ. Chọn ngày và ghi lý do.', 'Bấm <b>Gửi đơn</b>. Đổi ý thì bấm <b>Xóa đơn</b>.'],
-    y:'Báo trước từ 3 ngày thì đơn được ghi nhận luôn. Báo gấp hơn, hoặc trùng giờ làm thiếu trợ thủ, thì đơn chờ quản lý duyệt.' },
+    b:['Vào <b>Nhân sự</b> → <b>Nghỉ phép</b> → <b>+ Xin nghỉ / về sớm</b>.', 'Chọn loại: Cả ngày, Buổi sáng, Buổi chiều, Về sớm hoặc Vào trễ. Chọn ngày và ghi lý do.', 'Vào trễ thì app trừ vào giờ dư của tháng trước. Về sớm lúc 15h được 1 lần mỗi tuần, 4 lần mỗi tháng.', 'Bấm <b>Gửi đơn</b>. Đổi ý thì bấm <b>Xóa đơn</b>.'],
+    y:'Báo trước từ 3 ngày thì đơn được ghi nhận luôn. Báo gấp hơn, trùng giờ làm thiếu trợ thủ, quá giờ dư hoặc quá số lần về sớm, thì đơn chờ quản lý duyệt.' },
+  { n:'Chấm công, nghỉ phép', man:'hr', t:'Điền giờ dư, xem báo cáo ngày nghỉ', k:'gio du thang truoc gio con lai bao cao nghi ve som may lan nghi may ngay tru gio vao tre',
+    b:['Vào <b>Nhân sự</b> → <b>Nghỉ phép</b>, kéo tới bảng <b>Báo cáo giờ dư và ngày nghỉ</b>, chọn tháng.', 'Quản lý điền số giờ dư của tháng trước cho từng người. Ví dụ 5,5 là 5 giờ 30 phút.', 'Bảng cho biết đã vào trễ bao nhiêu giờ, còn lại bao nhiêu, về sớm mấy lần, nghỉ mấy ngày.'],
+    y:'Để trống giờ dư thì app chưa trừ. Điền 0 là không còn giờ nào. Nhân viên chỉ xem được dòng của mình.' },
   { n:'Chấm công, nghỉ phép', man:'dashboard', t:'Xem hôm nay ai nghỉ', k:'lich nghi nhan vien ai nghi hom nay thang',
     b:['Mở <b>Tổng quan</b>, xem thẻ <b>Lịch nghỉ nhân viên</b>.'] },
 

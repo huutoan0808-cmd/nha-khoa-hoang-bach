@@ -11795,8 +11795,10 @@ SCREENS.hr = () => {
           }).join('')}</tbody></table></div>
         <div class="card-b"><div class="combo-hint">Ô vàng là đơn <b>đang chờ duyệt</b>, ô xanh là đã được ghi nhận.
           Phần mềm chỉ bắt quản lý duyệt khi <b>trùng khung giờ với người khác</b>, khi phòng còn dưới
-          ${NP_TOI_THIEU_TROTHU} trợ thủ, hoặc khi báo gấp dưới ${NP_BAO_TRUOC} ngày.</div></div></div>`;
+          ${NP_TOI_THIEU_TROTHU} trợ thủ, khi về sớm 15h quá ${NP_VESOM_TUAN} lần/tuần hay ${NP_VESOM_THANG} lần/tháng, hoặc khi báo gấp dưới ${NP_BAO_TRUOC} ngày.</div></div></div>`;
     })()}
+
+    ${Nghi.bangBaoCao()}
 
     ${ql && cho.length ? `<div class="card"><div class="card-h"><h2>Chờ duyệt</h2>
       <span class="hint">${cho.length} đơn</span></div>
@@ -13125,11 +13127,15 @@ const NP_LOAI = ['Cả ngày', 'Buổi sáng', 'Buổi chiều', 'Về sớm', '
    nghỉ phép là vắng cả buổi, về sớm và vào trễ thì vẫn đi làm, chỉ lệch giờ. */
 const NP_CHU_THICH = [
   ['Nghỉ phép', 'Cả ngày · Buổi sáng · Buổi chiều', 'Vắng mặt trọn buổi. Trừ công theo buổi vắng. Ngày nào có một trợ thủ nghỉ thì hai bạn còn lại ở đến hết ca.'],
-  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Nhân viên tự đăng ký ngày và giờ của mình. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt cuối tuần lẫn bù giờ; trùng thì chuyển quản lý duyệt.'],
-  ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Không chiếm suất về sớm của ai.'],
+  ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Nhân viên tự đăng ký ngày và giờ của mình. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt cuối tuần lẫn bù giờ; trùng thì chuyển quản lý duyệt. Về lúc 15:00 thì mỗi tuần 1 lần, cả tháng tối đa 4 lần; về từ 17:00 trở đi không tính vào số lần này.'],
+  ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Giờ vào trễ được trừ vào giờ dư của tháng trước; xin quá số còn lại thì chuyển quản lý duyệt. Không chiếm suất về sớm của ai.'],
 ];
 const NP_BAO_TRUOC = 3;      /* ngày */
 const NP_TOI_THIEU_TROTHU = 2;
+/* Về sớm lúc 15h: mỗi tuần 1 lần, cả tháng 4 lần (Toàn chốt 28/12/2026). Lượt về từ
+   17:00 trở đi là luân phiên cuối tuần / tan ca sớm, không tính vào đây. */
+const NP_VESOM_GIO = '15:00', NP_VESOM_MOC = '17:00';
+const NP_VESOM_TUAN = 1, NP_VESOM_THANG = 4;
 
 const Nghi = {
   ds(){ return db.nghiPhep || (db.nghiPhep = []); },
@@ -13239,7 +13245,109 @@ const Nghi = {
                  + ' đã dùng ' + dung + '/' + han + ' lượt về sớm, đơn này thêm ' + them + ' lượt nữa.');
       });
     }
+    /* 4. Về sớm lúc 15h: 1 lần/tuần, 4 lần/tháng. Ai có hạn mức tuần riêng (mục 3) thì
+       theo hạn mức riêng đó, chỉ còn giới hạn tháng. */
+    if (this.veSom15(don)) {
+      if (don.gio < NP_VESOM_GIO) v.push('Về sớm sớm nhất là lúc ' + NP_VESOM_GIO + ', đơn này xin về lúc ' + don.gio + '.');
+      const cua = cu.filter(x => x.staffId === don.staffId && this.veSom15(x)).flatMap(x => this.ngayCua(x));
+      const moi = this.ngayCua(don);
+      if (han === null) [...new Set(moi.map(n => this.tuanCua(n)[0]))].forEach(d1 => {
+        const d2 = isoAdd(d1, 6), trong = n => n >= d1 && n <= d2;
+        const dung = cua.filter(trong).length, them = moi.filter(trong).length;
+        if (dung + them > NP_VESOM_TUAN)
+          v.push('Tuần ' + fmtD(d1) + ' – ' + fmtD(d2) + ': ' + this.ten(don.staffId) + ' đã về sớm ' + dung
+                 + ' lần, đơn này thêm ' + them + ' lần — mỗi tuần chỉ được ' + NP_VESOM_TUAN + ' lần.');
+      });
+      [...new Set(moi.map(n => n.slice(0, 7)))].forEach(t => {
+        const dung = cua.filter(n => n.startsWith(t)).length, them = moi.filter(n => n.startsWith(t)).length;
+        if (dung + them > NP_VESOM_THANG)
+          v.push('Tháng ' + this.tenThang(t) + ': ' + this.ten(don.staffId) + ' đã về sớm ' + dung
+                 + ' lần, đơn này thêm ' + them + ' lần — cả tháng chỉ được ' + NP_VESOM_THANG + ' lần.');
+      });
+    }
+    /* 5. Vào trễ trừ vào giờ dư tháng trước. Chưa điền giờ dư thì không đếm. */
+    if (don.loai === 'Vào trễ' && don.gio) {
+      [...new Set(this.ngayCua(don).map(n => n.slice(0, 7)))].forEach(t => {
+        const q = this.quyGio(don.staffId, t, don.id);
+        const them = this.phutTre(don, t);
+        if (q.du !== null && them > q.con)
+          v.push('Tháng ' + this.tenThang(t) + ': ' + this.ten(don.staffId) + ' còn ' + this.gioChu(q.con)
+                 + ' giờ dư, đơn này xin vào trễ ' + this.gioChu(them) + ' — quá ' + this.gioChu(them - Math.max(0, q.con)) + '.');
+      });
+    }
     return v;
+  },
+  tenThang(t){ return t.slice(5) + '/' + t.slice(0, 4); },
+  gioChu(p){ return !Math.round(p) ? '0h' : (p < 0 ? '-' : '') + gioPhut(Math.abs(p)); },
+  veSom15(x){ return x.loai === 'Về sớm' && !!x.gio && x.gio < NP_VESOM_MOC; },
+  /* Số phút làm việc mất đi vì vào trễ trong tháng t, bỏ giờ nghỉ trưa, theo ca của đúng ngày */
+  phutTre(x, t){
+    const g = x.loai === 'Vào trễ' ? hm2m(x.gio) : null;
+    if (g == null || isNaN(g)) return 0;
+    return this.ngayCua(x).filter(n => n.startsWith(t)).reduce((s, n) =>
+      s + Att.ca(n).reduce((a, c) => a + Math.max(0, Math.min(g, c.e) - c.s), 0), 0);
+  },
+  /* Quỹ giờ dư dùng trong tháng t (phút). du = null là quản lý chưa điền; 0 là không có giờ nào.
+     st.gioDu = {'2027-01': 5.5}: khoá là tháng ĐƯỢC DÙNG, giá trị là số giờ dư của tháng liền trước. */
+  quyGio(staffId, t, boId){
+    const g = ((staffById(staffId) || {}).gioDu || {})[t];
+    const du = g == null || g === '' ? null : Math.round(+g * 60);
+    const dung = this.ds().filter(x => x.id !== boId && x.staffId === staffId && this.duyet(x))
+      .reduce((s, x) => s + this.phutTre(x, t), 0);
+    return {du, dung, con: du === null ? null : du - dung};
+  },
+  datGioDu(staffId, t, v){
+    if (!this.laQL()) { App.toast('Chỉ quản lý mới điền được giờ dư'); return; }
+    const st = staffById(staffId); if (!st) return;
+    const so = String(v == null ? '' : v).trim().replace(',', '.');
+    if (so !== '' && !(+so >= 0)) { App.toast('Số giờ dư chưa đúng'); App.render(); return; }
+    const m = Object.assign({}, st.gioDu);
+    if (so === '') delete m[t]; else m[t] = +so;
+    st.gioDu = m; st._up = Date.now();
+    save(); App.toast('Đã lưu giờ dư của ' + st.name + ' ✓');
+    /* Vẽ lại sau khi con trỏ đã sang ô kế tiếp, để bấm Tab điền liền một mạch */
+    setTimeout(() => {
+      const o = (document.activeElement || {}).id;
+      App.render();
+      const e = o && document.getElementById(o); if (e && e.focus) e.focus();
+    }, 0);
+  },
+  /* Bảng tháng: mỗi người một dòng, chỉ tính đơn đã duyệt */
+  baoCao(t){
+    const ql = this.laQL(), me = this.toi();
+    return (db.staff || []).filter(s => s.active !== false && (ql || s.id === me)).map(s => {
+      const don = this.ds().filter(x => x.staffId === s.id && this.duyet(x));
+      const trong = x => this.ngayCua(x).filter(n => n.startsWith(t));
+      const som = don.filter(x => this.veSom15(x)).flatMap(trong).length;
+      const somMuon = don.filter(x => x.loai === 'Về sớm' && !this.veSom15(x)).flatMap(trong).length;
+      const ngay = {};
+      don.forEach(x => {
+        const n = x.loai === 'Cả ngày' ? 1 : /^Buổi/.test(x.loai) ? 0.5 : 0;
+        if (n) trong(x).forEach(d => { ngay[d] = Math.min(1, (ngay[d] || 0) + n); });
+      });
+      return {st: s, q: this.quyGio(s.id, t), som, somMuon, tre: don.filter(x => x.loai === 'Vào trễ').flatMap(trong).length,
+        nghi: Object.values(ngay).reduce((a, b) => a + b, 0), khongPhep: Att.nghiThang(s, t).khongPhep};
+    });
+  },
+  bangBaoCao(){
+    const t = /^\d{4}-\d{2}$/.test(App.state.npThang || '') ? App.state.npThang : todayISO().slice(0, 7);
+    const truoc = isoAdd(t + '-01', -1).slice(0, 7), ql = this.laQL(), so = n => String(n).replace('.', ',');
+    return `<div class="card"><div class="card-h"><h2>Báo cáo giờ dư và ngày nghỉ</h2>
+      <input type="month" value="${t}" onchange="App.state.npThang=this.value;App.render()" style="margin-left:8px"></div>
+      <div class="tbl-wrap"><table style="min-width:760px">
+        <thead><tr><th>Nhân viên</th><th class="r">Giờ dư tháng ${this.tenThang(truoc)}</th><th class="r">Đã vào trễ</th>
+          <th class="r">Còn lại</th><th class="r">Về sớm 15h</th><th class="r">Ngày nghỉ</th></tr></thead>
+        <tbody>${this.baoCao(t).map(o => `<tr><td>${h(o.st.name)}</td>
+          <td class="r num">${ql ? `<input type="number" id="gd_${h(o.st.id)}" min="0" step="0.25" inputmode="decimal" style="width:84px;text-align:right"
+            value="${o.q.du === null ? '' : o.q.du / 60}" placeholder="giờ" onchange="Nghi.datGioDu('${h(o.st.id)}','${t}',this.value)">`
+            : o.q.du === null ? '<span class="sub-line">chưa điền</span>' : this.gioChu(o.q.du)}</td>
+          <td class="r num">${this.gioChu(o.q.dung)}${o.tre ? `<br><span class="sub-line">${o.tre} lần</span>` : ''}</td>
+          <td class="r num" style="font-weight:700${o.q.con < 0 ? ';color:var(--danger)' : ''}">${o.q.con === null ? '—' : this.gioChu(o.q.con)}</td>
+          <td class="r num"${o.som > NP_VESOM_THANG ? ' style="color:var(--danger)"' : ''}><b>${o.som}/${NP_VESOM_THANG}</b>${o.somMuon ? `<br><span class="sub-line">+${o.somMuon} lần từ ${NP_VESOM_MOC}</span>` : ''}</td>
+          <td class="r num"><b>${so(o.nghi)}</b>${o.khongPhep ? `<br><span class="sub-line" style="color:var(--danger)">+${so(o.khongPhep)} không phép</span>` : ''}</td></tr>`).join('')
+          || '<tr><td colspan="6" class="sub-line">Chưa có nhân viên.</td></tr>'}</tbody></table></div>
+      <div class="card-b"><div class="combo-hint">Tính theo đơn <b>đã duyệt</b>, gồm cả ngày sắp tới trong tháng.
+        ${ql ? 'Điền số giờ, ví dụ 5,5 là 5 giờ 30 phút. Để trống là chưa điền, app chưa trừ; điền 0 là không còn giờ nào.' : 'Giờ dư do quản lý điền.'}</div></div></div>`;
   },
   /* Tuần tính từ Thứ Hai tới Chủ nhật — đúng cách phòng khám xếp lịch */
   tuanCua(ngay){
@@ -13264,9 +13372,9 @@ const Nghi = {
     const me = this.toi();
     const ql = this.laQL();
     App.modal(id ? 'Sửa đơn nghỉ' : 'Xin nghỉ / về sớm', `
-    <form class="form-grid" onsubmit="Nghi.save(event,'${id || ''}')">
+    <form class="form-grid" data-don="${h(id || '')}" onsubmit="Nghi.save(event,'${id || ''}')">
       <div class="f"><label>Người nghỉ</label>
-        <select name="staffId"${ql ? '' : ' disabled'}>
+        <select name="staffId"${ql ? '' : ' disabled'} onchange="Nghi.xemTruoc()">
           ${(db.staff || []).filter(s => s.active !== false).map(s =>
             `<option value="${h(s.id)}"${(x.staffId || me) === s.id ? ' selected' : ''}>${h(s.name)}${s.role ? ' · ' + h(s.role) : ''}</option>`).join('')}
         </select>${ql ? '' : `<input type="hidden" name="staffId" value="${h(me)}">`}</div>
@@ -13298,6 +13406,14 @@ const Nghi = {
   hienGio(v){
     const o = document.getElementById('oGio');
     if (o) o.style.display = (v === 'Về sớm' || v === 'Vào trễ') ? '' : 'none';
+    /* Giờ mặc định 17:00 chỉ hợp với Về sớm; chọn Vào trễ thì gợi ý giờ vào ca + 1 tiếng */
+    const e = document.querySelector('#modalBody form [name="gio"]');
+    if (e) {
+      const d = (document.querySelector('#modalBody form [name="tuNgay"]') || {}).value || todayISO();
+      const sang = Att.ca(d)[0], g = hm2m(e.value);
+      if (v === 'Vào trễ' && (g == null || e.value === '17:00')) e.value = m2hm(sang.s + 60);
+      if (v === 'Về sớm' && (g == null || g <= sang.e)) e.value = '17:00';
+    }
     this.xemTruoc();
   },
   /* Nói trước cho người xin biết đơn sẽ được ghi nhận luôn hay phải chờ duyệt, và
@@ -13306,14 +13422,27 @@ const Nghi = {
     const box = document.getElementById('npTruoc'); if (!box) return;
     const f = document.querySelector('#modalBody form'); if (!f) return;
     const g = n => (f.querySelector('[name="' + n + '"]') || {}).value || '';
-    const don = {id: '', staffId: g('staffId') || this.toi(), loai: g('loai'),
+    const don = {id: (f.dataset || {}).don || '', staffId: g('staffId') || this.toi(), loai: g('loai'),
                  tuNgay: g('tuNgay'), denNgay: g('denNgay'), gio: g('gio')};
     if (!don.tuNgay) { box.innerHTML = 'Chọn ngày nghỉ.'; return; }
     const gap = this.gap(don.tuNgay);
     const v = this.soat(don);
     const cach = DanhGia.cachNgay(don.tuNgay, todayISO());
     const lu = (don.loai === 'Về sớm') ? this.conLuot(don.staffId, don.tuNgay) : null;
-    box.innerHTML = (lu ? `Tuần ${fmtD(lu.tu)} – ${fmtD(lu.den)}: đã dùng <b>${lu.dung}/${lu.han}</b> lượt về sớm,
+    let quy = '';
+    if (this.veSom15(don)) {
+      const t = don.tuNgay.slice(0, 7);
+      const n = this.ds().filter(x => x.id !== don.id && x.staffId === don.staffId && this.duyet(x) && this.veSom15(x))
+        .flatMap(x => this.ngayCua(x)).filter(d => d.startsWith(t)).length;
+      quy = `Tháng ${this.tenThang(t)}: đã về sớm <b>${n}/${NP_VESOM_THANG}</b> lần.<br>`;
+    }
+    if (don.loai === 'Vào trễ' && don.gio) {
+      const t = don.tuNgay.slice(0, 7), q = this.quyGio(don.staffId, t, don.id);
+      quy = q.du === null
+        ? `Đơn này vào trễ <b>${this.gioChu(this.phutTre(don, t))}</b>. Quản lý chưa điền giờ dư cho tháng ${this.tenThang(t)}.<br>`
+        : `Giờ dư tháng ${this.tenThang(t)}: còn <b>${this.gioChu(q.con)}</b>, đơn này trừ <b>${this.gioChu(this.phutTre(don, t))}</b>.<br>`;
+    }
+    box.innerHTML = quy + (lu ? `Tuần ${fmtD(lu.tu)} – ${fmtD(lu.den)}: đã dùng <b>${lu.dung}/${lu.han}</b> lượt về sớm,
       còn <b>${lu.con}</b>.<br>` : '') + (gap
       ? `<b>Xin gấp</b> — còn ${cach} ngày, dưới ${NP_BAO_TRUOC} ngày theo quy định.
          Đơn sẽ chuyển <b>chờ quản lý duyệt</b> và app báo cho quản lý ngay.`
