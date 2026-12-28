@@ -9089,7 +9089,7 @@ const Att = {
   /* Tổng hợp tháng từ nhật ký quét — dùng cho bảng lương */
   summary(staffId, month){
     const logs = (db.attLog||[]).filter(x => x.staffId===staffId && monthOf(x.date)===month);
-    let days = 0, late = 0, outside = 0, phut = 0, cong = 0, veTrua = 0, som = 0, phutTre = 0, kia = 0, veTre = 0, phutVeTre = 0;
+    let days = 0, late = 0, outside = 0, phut = 0, cong = 0, veTrua = 0, som = 0, phutTre = 0, kia = 0, veTre = 0, phutVeTre = 0, trePhep = 0, somPhep = 0;
     logs.forEach(l => {
       if (!l.inAt) return;
       days++;
@@ -9101,10 +9101,11 @@ const Att = {
       phut += t.phut; cong += t.cong;
       if (t.tre) { late++; phutTre += t.tre; }
       if (t.som) som++;
+      if (t.tre || t.som) { const p = Nghi.coPhep(l, t); if (p.tre) trePhep++; if (p.som) somPhep++; }
       if (t.veTrua) veTrua++;
       if (t.veTre) { veTre++; phutVeTre += t.veTre; }
     });
-    return {days, late, outside, logs, phut, cong, veTrua, som, phutTre, kia, veTre, phutVeTre};
+    return {days, late, outside, logs, phut, cong, veTrua, som, phutTre, kia, veTre, phutVeTre, trePhep, somPhep};
   },
   /* ---------- Ngày nghỉ trong tháng ----------
      Phòng khám mở cửa mọi ngày, nhân viên nghỉ luân phiên, nên ngày nghỉ = ngày KHÔNG
@@ -13162,6 +13163,22 @@ const Nghi = {
     if (x.loai === 'Về sớm' && !isNaN(g)) return [g, cuoi];
     if (x.loai === 'Vào trễ' && !isNaN(g)) return [dau, g];
     return null;
+  },
+  /* Lượt đi trễ / về sớm của một ngày công có đơn ĐÃ DUYỆT che hay không (t = Att.tinh(log)).
+     Vào muộn hơn hoặc ra sớm hơn giờ đã xin (quá số phút tha) thì không tính là có phép.
+     Dùng cho thưởng chuyên cần: lượt có phép không bị trừ (Toàn 28/12/2026). */
+  coPhep(log, t){
+    const r = {tre: false, som: false};
+    if (!t.tre && !t.som) return r;
+    const cho = +(db.clinic.treCho ?? 5), vao = hm2m(log.inAt), ra = log.outAt ? hm2m(log.outAt) : null;
+    this.ds().forEach(x => {
+      if (x.staffId !== log.staffId || !this.duyet(x) || !this.phu(x, log.date)) return;
+      const k = this.khoangVang(x, log.date);
+      if (!k) return;
+      if (t.tre && k[0] <= vao - t.tre && vao <= k[1] + cho) r.tre = true;
+      if (t.som && ra != null && k[1] >= ra + t.som && ra >= k[0] - cho) r.som = true;
+    });
+    return r;
   },
   /* Những khung giờ trong ngày mà số trợ thủ còn trong phòng < tối thiểu.
      ds: các đơn đang tính (đơn đã duyệt, hoặc mọi đơn chưa bị từ chối để hiện lịch).
