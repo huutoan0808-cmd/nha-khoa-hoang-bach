@@ -151,7 +151,10 @@ console.log('\n--- 10. De trong han muc = khong dem ---');
 nen();
 vm.runInContext("db.staff.push({id:'k',name:'Khong Han',role:'Phụ tá',email:'k@vi-du.test',perm:'trothu',active:true});",ctx);
 kiem('conLuot tra ve null khi chua dat han muc', Nghi.conLuot('k',T4b)===null);
-for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:ISO(cach+i),gio:'17:00',lyDo:'x'});   /* từ 17:00 thì không tính vào lượt 15h */
+/* Theo luật Gò Quao (về 17:00 không tính lượt) để chỉ còn hạn mức riêng được kiểm */
+ctx.__rg=vm.runInContext('laRachGia',ctx); vm.runInContext('laRachGia=()=>false',ctx);
+for (let i=0;i<4;i++) gui('k@vi-du.test',{staffId:'k',loai:'Về sớm',tuNgay:ISO(cach+i),gio:'17:00',lyDo:'x'});
+vm.runInContext('laRachGia=__rg',ctx);
 kiem('xin 4 luot deu duoc ghi nhan', don().filter(x=>x.trangThai==='Đã duyệt').length===4,
      don().map(x=>x.trangThai).join(','));
 
@@ -243,7 +246,14 @@ kiem('lan dau duoc', don()[0].trangThai==='Đã duyệt', ch(don()[0]));
 gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(3),gio:'15:00',lyDo:'x'});
 kiem('lan 2 cung tuan -> cho duyet', don()[1].trangThai==='Chờ duyệt' && /mỗi tuần/.test(ch(don()[1])), ch(don()[1]));
 gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(4),gio:'17:00',lyDo:'x'});
-kiem('ve 17:00 khong tinh vao luot', don()[2].trangThai==='Đã duyệt', ch(don()[2]));
+kiem('tu 2027 ve 17:00 cung tinh mot luot', don()[2].trangThai==='Chờ duyệt' && /mỗi tuần/.test(ch(don()[2])), ch(don()[2]));
+kiem('thang 12/2026 ve 17:00 van khong tinh', !Nghi.veSom15({loai:'Về sớm',tuNgay:'2026-12-31',gio:'17:00'})
+  && Nghi.veSom15({loai:'Về sớm',tuNgay:'2026-12-31',gio:'15:00'}));
+kiem('dung ngay 01/01/2027 bat dau tinh', Nghi.veSom15({loai:'Về sớm',tuNgay:'2027-01-01',gio:'17:00'}));
+kiem('gio goi y: thang 12 la 17:00, tu 2027 la 15:00', Nghi.gioVeSom('2026-12-31')==='17:00' && Nghi.gioVeSom('2027-01-01')==='15:00');
+{ const cu=vm.runInContext('laRachGia',ctx); vm.runInContext('laRachGia=()=>false',ctx);
+  kiem('Go Quao giu luat cu', !Nghi.veSom15({loai:'Về sớm',tuNgay:'2027-01-05',gio:'17:00'}) && Nghi.gioVeSom('2027-01-05')==='17:00');
+  ctx.__cu=cu; vm.runInContext('laRachGia=__cu',ctx); }
 gui(K,{staffId:'t1',loai:'Về sớm',tuNgay:NG(7),gio:'14:00',lyDo:'x'});
 kiem('som hon 15:00 -> cho duyet', don()[3].trangThai==='Chờ duyệt' && /15:00/.test(ch(don()[3])), ch(don()[3]));
 nen();
