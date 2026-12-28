@@ -168,7 +168,7 @@ const Luong = {
   congCua(stId, M){
     const s = Att.summary(stId, M);
     return {cong: Math.min(this.CONG_CHUAN, Number((s.cong || 0).toFixed(2))), ngay: Math.min(this.CONG_CHUAN, s.days || 0),
-            tre: s.late || 0, som: s.som || 0};
+            tre: s.late || 0, som: s.som || 0, trePhep: s.trePhep || 0, somPhep: s.somPhep || 0};
   },
 
   /* ---------- Khách mới (Điều 19.2, 19.3) ----------
@@ -345,9 +345,10 @@ const Luong = {
 
     /* Chuyên cần */
     if (N.chuyenCan) {
-      const kp = +nhap.nghiKP || 0, lan = Math.floor((cg.tre + cg.som) / 3);
+      const kp = +nhap.nghiKP || 0, phep = cg.trePhep + cg.somPhep,
+        lan = Math.floor((cg.tre + cg.som - phep) / 3);   /* lượt có đơn đã duyệt không trừ */
       d.chuyenCan = kp >= 2 ? 0 : Math.max(0, N.chuyenCan - 100000 * (kp + lan));
-      cc.chuyenCan = [`Mức tối đa ${money(N.chuyenCan)}; đi trễ ${cg.tre} lần, về sớm ${cg.som} lần (giảm ${lan} × 100.000); nghỉ không phép ${kp} ngày`
+      cc.chuyenCan = [`Mức tối đa ${money(N.chuyenCan)}; đi trễ ${cg.tre} lần, về sớm ${cg.som} lần${phep ? `, trong đó ${phep} lần có đơn đã duyệt không tính` : ''} (giảm ${lan} × 100.000); nghỉ không phép ${kp} ngày`
         + (kp >= 2 ? ' → từ 2 ngày trở lên không thưởng' : '')];
     } else { d.chuyenCan = 0; cc.chuyenCan = ['Chức danh không hưởng']; }
 
@@ -740,9 +741,10 @@ const Luong = {
         <td class="r num">${ca.filter(x => x.v.doctorId === s.id && x.k === 'implant').length}</td>
         <td class="r num">${ca.filter(x => x.v.doctorId === s.id && x.k === 'thaoMC').length}</td></tr>`;
     }).join('');
+    const phepNote = n => n ? `<div class="sub-line">${n} có phép</div>` : '';
     const ccRows = dsNV.map(s => { const g = this.congCua(s.id, M), p = this.phieu(s.id, M);
       return `<tr><td><b>${h(s.name)}</b></td><td class="r num">${g.cong}</td><td class="r num">${g.ngay}</td>
-        <td class="r num">${g.tre}</td><td class="r num">${g.som}</td><td class="r num">${(p && p.nhap && p.nhap.nghiKP) || 0}</td></tr>`; }).join('');
+        <td class="r num">${g.tre}${phepNote(g.trePhep)}</td><td class="r num">${g.som}${phepNote(g.somPhep)}</td><td class="r num">${(p && p.nhap && p.nhap.nghiKP) || 0}</td></tr>`; }).join('');
     const ls = (cs.lichSu || []).slice().reverse().map(x => `<tr><td class="num">${h(x.luc)}</td><td>${h(x.ai)}</td><td>${h(x.viec)}</td></tr>`).join('');
     return `
     <div class="page-head" style="margin-bottom:12px">${this.chonThang()}<span class="spacer"></span>
@@ -777,7 +779,7 @@ const Luong = {
     <div class="card mb"><div class="card-h"><h2>Bác sĩ — doanh thu và ca kỹ thuật cao (Điều 19.4)</h2></div>
       <div class="tbl-wrap"><table><thead><tr><th>Bác sĩ</th><th class="r">Thực thu</th><th class="r">Tiền lab</th><th class="r">Doanh thu thuần</th><th class="r">Buổi implant</th><th class="r">Tháo mắc cài</th></tr></thead>
         <tbody>${bsRows || '<tr><td colspan="6" class="sub-line">Không có bác sĩ.</td></tr>'}</tbody></table></div></div>
-    <div class="card mb"><div class="card-h"><h2>Chuyên cần (Điều 17)</h2><span class="hint">ngày nghỉ không phép nhập trong phiếu lương từng người</span></div>
+    <div class="card mb"><div class="card-h"><h2>Chuyên cần (Điều 17)</h2><span class="hint">lần có đơn đã duyệt không bị trừ thưởng · ngày nghỉ không phép nhập trong phiếu lương từng người</span></div>
       <div class="tbl-wrap"><table><thead><tr><th>Nhân viên</th><th class="r">Công</th><th class="r">Ngày có mặt</th><th class="r">Đi trễ</th><th class="r">Về sớm</th><th class="r">Nghỉ KP</th></tr></thead>
         <tbody>${ccRows}</tbody></table></div></div>
     ${dh.vang.length ? `<details class="card mb" style="padding:12px"><summary><b>${dh.vang.length} lượt hẹn khách không đến</b> (tính vào mẫu số tỷ lệ đúng hẹn)</summary>
