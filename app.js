@@ -292,7 +292,7 @@ function seed() {
              phone2:CFG('phone2', laRachGia() ? '0707 262 242' : ''),
              caSangVao:g.caSangVao||'07:00', caSangRa:g.caSangRa||'12:00',
              caChieuVao:g.caChieuVao||'13:00', caChieuRa:g.caChieuRa||'17:00',
-             treCho:5, wifiIp:''},
+             treCho:5, wifiIp:'', viTri:'', banKinh:100},
     seq: {cust: 1, receipt: 1},
     services, staff: [], customers: [], treatments: [], receipts: [], rx: [],
     inventory: [], appointments: [], labs: [], attLog: [], bonuses: [], datlich: []};
@@ -1589,7 +1589,7 @@ SCREENS.dashboard = () => {
     <div class="sub">${WEEKD[new Date().getDay()]}, ${fmtD(T)} · ${apptToday.length} lịch hẹn hôm nay</div></div>
   ${Att.myCardHTML()}
   ${Nghi.laQL() && Att.tatCaCho().length ? `<div class="note-block warn-block mb" style="cursor:pointer"
-    onclick="App.state.hrTab='attendance';App.go('hr')"><b>${Att.tatCaCho().length} giờ chấm công ngoài mạng phòng khám</b>
+    onclick="App.state.hrTab='attendance';App.go('hr')"><b>${Att.tatCaCho().length} giờ chấm công chưa xác nhận tại phòng khám</b>
     đang chờ duyệt — bấm để xem (chưa duyệt thì chưa tính công).</div>` : ''}
   ${Perm.chuaAiCoEmail() && !Perm.offline() ? `
   <div class="card mb" style="border-left:4px solid var(--warn)">
@@ -8663,7 +8663,132 @@ const Att = {
   },
 
   /* ---------- Chấm ngoài mạng: chờ quản lý duyệt (v247) ---------- */
-  canDuyet(net){ return !!(db.clinic && (db.clinic.wifiIp || '').trim()) && net !== 'clinic'; },
+  canDuyet(net){
+    return !!(db.clinic && ((db.clinic.wifiIp || '').trim() || this.toaDoPK())) && net !== 'clinic';
+  },
+
+  /* ---------- Chấm công theo vị trí điện thoại (v310) ----------
+     Địa chỉ mạng hay đổi (modem khởi động lại, điện thoại tự nhảy sang 4G, VPN…) nên người
+     đang đứng ở phòng khám vẫn bị báo ngoài mạng. Mạng khớp thì tính ngay như cũ; không khớp
+     thì hỏi thêm vị trí, trong bán kính là tính công luôn, không thì mới chờ duyệt.
+     Chỉ lưu KHOẢNG CÁCH và lý do của lượt chờ duyệt, KHÔNG lưu toạ độ của nhân viên. */
+  SAI_TOI_DA: 150,                       /* sai số lớn hơn thế này (mét) coi như vị trí mờ */
+  docToaDo(chuoi){
+    const m = String(chuoi || '').trim().match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
+    if (!m) return null;
+    const lat = +m[1], lng = +m[2];
+    /* Trong lãnh thổ Việt Nam: chặn dán ngược hai số hoặc gõ thiếu */
+    return (lat >= 8 && lat <= 24 && lng >= 102 && lng <= 118) ? {lat, lng} : null;
+  },
+  toaDoPK(){ return this.docToaDo(db.clinic && db.clinic.viTri); },
+  banKinhPK(){ const b = +(db.clinic && db.clinic.banKinh); return b >= 30 ? b : 100; },
+  cachNhau(a, b){
+    const rad = x => x * Math.PI / 180;
+    const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2
+      + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(x)));
+  },
+  noiMet(m){ return m >= 1000 ? (Math.round(m / 100) / 10).toLocaleString('vi-VN') + ' km' : Math.round(m) + ' m'; },
+  /* Lấy vị trí tốt nhất trong ~10 giây kể từ lần đọc đầu. du(mẫu) đúng thì dừng sớm.
+     Thời gian người dùng đọc bảng hỏi quyền KHÔNG bị tính vào 10 giây đó. */
+  docViTri(du){
+    return new Promise(xong => {
+      const geo = typeof navigator !== 'undefined' && navigator.geolocation;
+      if (!geo) { xong({loi:'khong'}); return; }
+      let tot = null, id = null, het = false, hen = null;
+      const dung = kq => {
+        if (het) return;
+        het = true; clearTimeout(hen); clearTimeout(tran);
+        if (id != null) geo.clearWatch(id);
+        xong(kq);
+      };
+      const tran = setTimeout(() => dung(tot || {loi:'khong'}), 45000);
+      id = geo.watchPosition(p => {
+        const m = {lat: p.coords.latitude, lng: p.coords.longitude, sai: p.coords.accuracy};
+        if (!tot) hen = setTimeout(() => dung(tot), 10000);
+        if (!tot || m.sai < tot.sai) tot = m;
+        if (du && du(m)) dung(m);
+      }, e => dung(e && e.code === 1 ? {loi:'tuchoi'} : (tot || {loi:'khong'})),
+      {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+      if (het && id != null) geo.clearWatch(id);
+    });
+  },
+  async kiemViTri(){
+    const pk = this.toaDoPK(), R = this.banKinhPK();
+    const dat = v => v.sai <= this.SAI_TOI_DA && this.cachNhau(v, pk) <= R;
+    const v = await this.docViTri(dat);
+    if (v.loi) return {ok: false, ly: v.loi};
+    if (dat(v)) return {ok: true};
+    if (v.sai > this.SAI_TOI_DA) return {ok: false, ly: 'mo', sai: Math.round(v.sai)};
+    return {ok: false, ly: 'xa', m: Math.round(this.cachNhau(v, pk) / 10) * 10};
+  },
+  /* Mạng trước, vị trí sau. Trả {net, vt}; vị trí đạt thì net = 'clinic' (tại phòng khám). */
+  async xacMinh(log){
+    const net = await this.checkNetwork();
+    if (net === 'clinic' || !this.toaDoPK() || (log && log.coSoKia)) return {net};
+    App.toast('Đang kiểm tra vị trí… nếu điện thoại hỏi thì bấm Cho phép');
+    const vt = await this.kiemViTri();
+    return vt.ok ? {net: 'clinic'} : {net, vt};
+  },
+  noiLyDo(vt){
+    if (!vt) return '';
+    return vt.ly === 'xa' ? 'cách phòng khám khoảng ' + this.noiMet(vt.m)
+      : vt.ly === 'mo' ? 'vị trí không đủ rõ (sai số ' + this.noiMet(vt.sai) + ')'
+      : vt.ly === 'tuchoi' ? 'chưa cho phép xem vị trí' : 'không lấy được vị trí';
+  },
+  meoViTri(vt){
+    return vt.ly === 'tuchoi' ? `<b>Bật quyền vị trí:</b><br>
+        • iPhone: Cài đặt → Quyền riêng tư &amp; Bảo mật → Dịch vụ định vị → bật, rồi chọn Safari (hoặc trình duyệt đang dùng) → <b>Khi dùng ứng dụng</b>.<br>
+        • Android: bật Vị trí của máy, rồi trong trình duyệt bấm biểu tượng bên trái địa chỉ trang → Quyền → Vị trí → <b>Cho phép</b>.`
+      : vt.ly === 'mo' ? `Bật <b>Vị trí chính xác</b> cho trình duyệt trong cài đặt điện thoại, bật WiFi, đứng gần cửa rồi thử lại.`
+      : vt.ly === 'khong' ? `Kiểm tra điện thoại đã bật Vị trí (GPS) chưa, đứng gần cửa rồi thử lại.`
+      : `Nếu bạn đang đứng ở phòng khám, ra gần cửa rồi thử lại.`;
+  },
+  /* Bấm nhầm quyền hoặc vị trí mờ thì thử lại ngay lượt đang chờ. KHÔNG dùng lại nút chấm
+     công cho việc này: đang chờ giờ vào mà bấm nút đó là thành ra ca. */
+  async thuLaiViTri(staffId, loai){
+    if (this.dangCham) return;
+    this.dangCham = true;
+    try {
+      const date = todayISO(), kq = await this.xacMinh(null);
+      const st = staffById(staffId), log = this.logOf(staffId, date), c = this.choCua(log, loai);
+      if (!st || !c) { App.closeModal(); App.render(); return; }
+      if (kq.net === 'clinic') {
+        /* Quá 5 phút thì lấy giờ hiện tại, kẻo bấm từ nhà rồi tới nơi mới xác nhận giờ cũ */
+        const g = Date.now() - Date.parse(c.luc) <= 5 * 60000 ? c.gio : nowHM();
+        if (loai === 'vao') { log.inAt = g; log.net = 'clinic'; } else { log.outAt = g; log.netOut = 'clinic'; }
+        log.cho = log.cho.filter(x => x !== c);
+        if (!log.cho.length) delete log.cho;
+        App.closeModal();
+        App.toast(st.name + (loai === 'vao' ? ' — vào ca ' : ' — ra ca ') + g + ' ✓');
+      } else {
+        if (kq.vt) c.vt = kq.vt;
+        this.baoNgoaiMang(st, log, c.gio, c);
+        App.toast('Vẫn chưa xác nhận được — giờ này chờ quản lý duyệt');
+      }
+      save(); App.render();
+      if (Cloud.configured() && Cloud.loggedIn()) {
+        try { await Cloud.pushAtt([log]); } catch(e){ App.toast('Đã lưu trên máy, chưa gửi lên đám mây được'); }
+      }
+    } finally { this.dangCham = false; }
+  },
+  /* Nút trong Cài đặt: chỉ ĐIỀN vào ô, bấm Lưu mới ghi */
+  async layViTriPK(){
+    App.toast('Đang lấy vị trí, đứng yên khoảng 10 giây…');
+    const v = await this.docViTri(m => m.sai <= 10);
+    if (v.loi) {
+      App.toast(v.loi === 'tuchoi' ? 'Trình duyệt chưa được phép xem vị trí — bật quyền Vị trí rồi bấm lại'
+        : 'Không lấy được vị trí, thử lại bằng điện thoại');
+      return;
+    }
+    if (v.sai > 60) {
+      App.toast('Vị trí chưa đủ rõ (sai số ' + this.noiMet(v.sai) + ') — dùng điện thoại, đứng gần cửa rồi bấm lại');
+      return;
+    }
+    document.querySelectorAll('input[name="viTri"]').forEach(el => { el.value = v.lat.toFixed(6) + ', ' + v.lng.toFixed(6); });
+    App.toast('Đã điền vị trí (sai số ' + this.noiMet(v.sai) + ') — bấm Lưu để ghi nhận');
+  },
+
   choCua(log, loai){ return ((log && log.cho) || []).find(x => x.loai === loai) || null; },
   daVao(log){ return !!(log && (log.inAt || this.choCua(log, 'vao'))); },
   daRa(log){ return !!(log && (log.outAt || this.choCua(log, 'ra'))); },
@@ -8672,7 +8797,7 @@ const Att = {
     const da = log ? (loai === 'vao' ? log.inAt : log.outAt) : '';
     const c = this.choCua(log, loai);
     return (da ? h(da) : (c ? '' : '—'))
-      + (c ? (da ? ' ' : '') + '<span class="pill warn" title="Chấm ngoài mạng phòng khám">' + h(c.gio) + ' chờ duyệt</span>' : '');
+      + (c ? (da ? ' ' : '') + '<span class="pill warn" title="Chưa xác nhận được là chấm tại phòng khám">' + h(c.gio) + ' chờ duyệt</span>' : '');
   },
   tatCaCho(){
     const ra = [];
@@ -8705,9 +8830,9 @@ const Att = {
     const ds = this.tatCaCho();
     if (!ds.length) return '';
     return `<div class="card mb" id="theChoDuyetCong"><div class="card-h"><h2>Chấm công chờ duyệt (${ds.length})</h2>
-      <span class="hint">chấm bằng 5G / mạng ngoài phòng khám — chưa tính công cho tới khi duyệt</span></div>
+      <span class="hint">không xác nhận được là chấm tại phòng khám — chưa tính công cho tới khi duyệt</span></div>
       <div class="tbl-wrap"><table style="min-width:620px">
-      <thead><tr><th></th><th>Nhân viên</th><th>Ngày</th><th>Loại</th><th>Giờ chấm</th><th>Mạng</th></tr></thead><tbody>
+      <thead><tr><th></th><th>Nhân viên</th><th>Ngày</th><th>Loại</th><th>Giờ chấm</th><th>Lý do</th></tr></thead><tbody>
       ${ds.map(({l, c}) => `<tr id="cc-${h(l.staffId)}-${h(l.date)}">
         <td style="white-space:nowrap"><button class="btn small primary" onclick="Att.duyet('${l.staffId}','${l.date}','${c.loai}',true)">Duyệt</button>
           <button class="btn small" onclick="Att.duyet('${l.staffId}','${l.date}','${c.loai}',false)">Không duyệt</button></td>
@@ -8715,18 +8840,27 @@ const Att = {
         <td class="num">${fmtD(l.date)}</td>
         <td>${c.loai === 'vao' ? 'Vào ca' : (l.outAt ? 'Cập nhật giờ ra (đang là ' + h(l.outAt) + ')' : 'Ra ca')}</td>
         <td class="num"><b>${h(c.gio)}</b></td>
-        <td>${c.net === 'outside' ? '<span class="pill danger">Ngoài mạng phòng khám</span>' : '<span class="pill mutedp">Không xác định được mạng</span>'}</td></tr>`).join('')}
+        <td>${c.net === 'outside' ? '<span class="pill danger">Ngoài mạng phòng khám</span>' : '<span class="pill mutedp">Không xác định được mạng</span>'}
+          ${c.vt ? `<div class="sub-line">${h(Att.noiLyDo(c.vt))}</div>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div>`;
   },
 
   /* Quét được mã → vào ca, quét lần nữa → ra ca */
   async record(staffId, viaQR){
+    /* Hỏi vị trí có thể mất cả chục giây: bấm hai lần thì lượt sau thành "ra ca" */
+    if (this.dangCham) { App.toast('Đang chấm công, đợi chút…'); return; }
+    this.dangCham = true;
+    try { await this.ghiCham(staffId, viaQR); } finally { this.dangCham = false; }
+  },
+  async ghiCham(staffId, viaQR){
     const st = staffById(staffId);
     if (!st) { App.toast('Mã QR không thuộc nhân viên nào của phòng khám'); return; }
     if (!db.attLog) db.attLog = [];
     const date = todayISO(), t = nowHM();
+    const {net, vt} = await this.xacMinh(this.logOf(staffId, date));
+    /* Lấy log SAU khi chờ: đồng bộ có thể đã thay cả attLog trong lúc hỏi vị trí */
+    if (!db.attLog) db.attLog = [];
     let log = this.logOf(staffId, date);
-    const net = await this.checkNetwork();
     /* Chấm ngoài wifi phòng khám (5G, wifi nhà…) thì KHÔNG ghi thẳng vào giờ công: giờ đó
        nằm chờ trong log.cho tới khi quản lý duyệt. Trước v247 app chỉ gắn nhãn "ngoài mạng"
        rồi vẫn tính công, còn bấm "Cập nhật giờ ra" thì không kiểm mạng gì cả — ở nhà bấm
@@ -8737,9 +8871,9 @@ const Att = {
     const choDuyet = this.canDuyet(net) && !(log && log.coSoKia);
     const ghiCho = loai => {
       log.cho = (log.cho || []).filter(x => x.loai !== loai);
-      log.cho.push({loai, gio: t, net, luc: new Date().toISOString()});
+      log.cho.push(Object.assign({loai, gio: t, net, luc: new Date().toISOString()}, vt ? {vt} : {}));
     };
-    const duoi = choDuyet ? ' — ngoài mạng phòng khám, chờ quản lý duyệt' : '';
+    const duoi = choDuyet ? ' — ' + (vt ? this.noiLyDo(vt) : 'ngoài mạng phòng khám') + ', chờ quản lý duyệt' : '';
     if (!log) {
       log = {id:uid(), staffId, date, inAt: choDuyet ? '' : t, outAt:'', net, viaQR:!!viaQR};
       db.attLog.push(log);
@@ -8756,7 +8890,7 @@ const Att = {
     /* Chấm công từ mạng lạ: không chặn (hôm mạng phòng khám trục trặc thì cả phòng
        không ai chấm được), nhưng nói thẳng là không hợp lệ, báo quản lý, và giờ đó
        chờ quản lý duyệt mới tính công (v247). */
-    if (choDuyet) this.baoNgoaiMang(st, log, t);
+    if (choDuyet) this.baoNgoaiMang(st, log, t, log.cho[log.cho.length - 1]);
     if (log.cho && !log.cho.length) delete log.cho;
     save(); App.render();
     if (Cloud.configured() && Cloud.loggedIn()) {
@@ -8782,7 +8916,7 @@ const Att = {
         <div style="margin-top:10px;font-weight:700">${h(db.clinic.name)}</div>
         <div class="sub-line">Dán mã này ở cửa hoặc quầy lễ tân</div>
       </div>
-      <div class="note-block" style="margin-top:12px">Nhân viên đến phòng khám, nối wifi phòng khám, mở camera điện thoại quét mã này
+      <div class="note-block" style="margin-top:12px">Nhân viên đến phòng khám, mở camera điện thoại quét mã này
         → phần mềm mở ra màn hình chấm công, đăng nhập một lần là xong. Những lần sau chỉ quét và bấm.</div>
       <div class="form-actions">
         <button type="button" class="btn" onclick="App.closeModal()">Đóng</button>
@@ -8793,7 +8927,7 @@ const Att = {
       <h1>CHẤM CÔNG</h1>
       <p style="margin:2px 0"><b>${h(db.clinic.name)}</b><br>${h(db.clinic.addr)}</p>
       <div style="margin:16px auto">${QR.svg(Att.clinicUrl(), 260)}</div>
-      <p style="font-size:13px">Nối wifi phòng khám → quét mã → chấm công</p></div>`);
+      <p style="font-size:13px">Quét mã → bấm chấm công (điện thoại hỏi vị trí thì bấm Cho phép)</p></div>`);
   },
 
   /* Thẻ chấm công ngay trên Tổng quan — để nhân viên khỏi phải quét mã QR mỗi ngày.
@@ -8878,7 +9012,7 @@ const Att = {
               <div><div class="sub-line">Làm được</div><div class="num" style="font-size:20px;font-weight:700">${gioPhut(Att.tinh(l).phut)}</div></div>
             </div>
             <div class="sub-line" style="margin-top:8px">${h(Att.moTaCa(todayISO()))} · nghỉ trưa không tính công</div>
-            ${l&&l.cho&&l.cho.length?'<div class="note-block warn-block" style="margin-top:10px">Có giờ chấm ngoài wifi phòng khám — chỉ tính công sau khi quản lý duyệt.</div>'
+            ${l&&l.cho&&l.cho.length?'<div class="note-block warn-block" style="margin-top:10px">Có giờ chưa xác nhận được là chấm tại phòng khám — chỉ tính công sau khi quản lý duyệt.</div>'
               : (l&&l.net==='outside'?'<div class="pill danger" style="margin-top:10px">Chấm ngoài mạng phòng khám</div>':'')}
           </div></div>
           <button class="btn primary" style="width:100%;justify-content:center;padding:14px" onclick="Att.selfCheck('${st.id}')">${next}</button>
@@ -8911,26 +9045,29 @@ const Att = {
 
   /* Báo một lần cho mỗi người mỗi ngày — quét vào rồi quét ra là hai lần, bắn hai
      thông báo giống nhau thì quản lý đọc vài hôm là bỏ qua hết. */
-  baoNgoaiMang(st, log, gio){
+  baoNgoaiMang(st, log, gio, c){
+    const vt = c && c.vt;
     const kia = typeof chiNhanhKia === 'function' ? chiNhanhKia() : 'chi nhánh kia';
     /* Hiện hẳn một hộp, không dùng toast: toast trôi mất sau vài giây, người vừa quét
        không kịp đọc rồi tưởng chấm công bình thường. */
     App.modal('⚠ Chấm công không hợp lệ', `
       <div class="note-block" style="border-color:var(--danger)">
         <b>${h(st.name)}</b> vừa chấm công lúc <b>${h(gio)}</b> nhưng
-        <b>không phải từ mạng của phòng khám</b>.<br><br>
+        <b>không phải từ mạng của phòng khám</b>${vt ? ', và <b>' + h(this.noiLyDo(vt)) + '</b>' : ''}.<br><br>
         Giờ này <b>chờ quản lý duyệt</b>, chưa duyệt thì <b>chưa tính công</b>. Quản lý đã nhận thông báo.
       </div>
+      ${vt ? `<div class="note-block">${this.meoViTri(vt)}</div>` : ''}
       <div class="combo-hint">Nếu hôm nay bạn làm ở <b>${h(kia)}</b> thì nhờ lễ tân vào
         <b>Nhân sự → Chấm công</b> bấm nút <b>${h(kia)}</b> ở dòng của bạn — ngày đó sẽ hết báo lỗi.<br>
-        Nếu bạn đang ở phòng khám mà vẫn báo thế này thì mạng phòng khám vừa đổi địa chỉ:
-        quản lý vào <b>Cài đặt → Địa chỉ mạng phòng khám</b> đặt lại.</div>
-      <div class="form-actions"><button class="btn primary" onclick="App.closeModal()">Đã hiểu</button></div>`);
+        ${vt ? '' : `Nếu bạn đang ở phòng khám mà vẫn báo thế này thì mạng phòng khám vừa đổi địa chỉ:
+        quản lý vào <b>Cài đặt → Địa chỉ mạng phòng khám</b> đặt lại.`}</div>
+      <div class="form-actions">${vt ? `<button class="btn" onclick="Att.thuLaiViTri('${st.id}','${c.loai}')">Thử lại vị trí</button><span class="spacer"></span>` : ''}
+        <button class="btn primary" onclick="App.closeModal()">Đã hiểu</button></div>`);
     if (log.daBaoNgoai) return;
     log.daBaoNgoai = 1;
     if (typeof CV !== 'undefined' && CV.baoQuanLy) {
       CV.baoQuanLy('chamcong', st.name + ' chấm công lúc ' + gio + ' ngày ' + fmtD(log.date)
-        + ' KHÔNG phải từ mạng phòng khám — giờ này chờ duyệt, chưa tính công. Vào Nhân sự → Chấm công'
+        + ' KHÔNG phải từ mạng phòng khám' + (vt ? ' (' + this.noiLyDo(vt) + ')' : '') + ' — giờ này chờ duyệt, chưa tính công. Vào Nhân sự → Chấm công'
         + ' để Duyệt / Không duyệt. Nếu hôm nay bạn ấy công tác ở ' + kia
         + ' thì bấm thêm nút "' + kia + '" cho dòng của bạn ấy.', log.date);
     }
@@ -9002,8 +9139,9 @@ const Att = {
             const raw = codes[0].rawValue || '';
             if (raw.startsWith(QR_PREFIX)) {
               this.stopScan();
-              await this.record(raw.slice(QR_PREFIX.length), true);
+              /* Đóng khung quét TRƯỚC, kẻo đóng luôn hộp cảnh báo của lượt chấm */
               App.closeModal();
+              await this.record(raw.slice(QR_PREFIX.length), true);
             } else { const e2 = msg(); if (e2) e2.textContent = 'Mã này không phải mã chấm công của phòng khám.'; }
           }
         } catch(e){}
@@ -9677,8 +9815,14 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       <div class="note-block full">Trình duyệt không đọc được tên wifi, nên phần mềm đối chiếu <b>địa chỉ mạng (IP)</b> của phòng khám thay thế: đứng ở phòng khám dùng wifi phòng khám thì IP trùng, chấm công ở nhà, bằng 5G hay khi không xác định được mạng thì giờ đó <b>chờ quản lý duyệt</b> (Nhân sự → Chấm công), chưa duyệt thì chưa tính công.
         Nhà mạng đổi IP (thường sau khi khởi động lại modem) thì cả phòng khám sẽ thành "ngoài mạng": khi đó bấm lại nút bên dưới.
         Bấm nút bên dưới khi đang ngồi tại phòng khám và <b>đã nối wifi phòng khám</b> để ghi nhận.</div>
+      <div class="full"><button type="button" class="btn" onclick="Att.saveClinicIp()">Lấy IP hiện tại làm mạng phòng khám</button></div>
+      <div class="f"><label>Vị trí phòng khám (vĩ độ, kinh độ)</label><input name="viTri" value="${h(db.clinic.viTri||'')}" placeholder="chưa đặt — chưa kiểm vị trí"></div>
+      <div class="f"><label>Bán kính cho phép (mét)</label><input name="banKinh" type="number" min="30" max="1000" value="${Att.banKinhPK()}"></div>
+      <div class="note-block full">Khi mạng không khớp, app hỏi thêm <b>vị trí điện thoại</b>: trong bán kính trên thì tính công ngay, ở xa, không cho phép hoặc vị trí mờ thì chờ quản lý duyệt.
+        App chỉ lưu khoảng cách của lượt chờ duyệt, không lưu toạ độ nhân viên.<br>
+        Đặt vị trí: cầm <b>điện thoại</b> đứng tại phòng khám bấm nút bên dưới, hoặc mở Google Maps, nhấn giữ vào phòng khám rồi chép hai con số dán vào ô. Để trống thì không kiểm vị trí.</div>
+      <div class="full"><button type="button" class="btn" onclick="Att.layViTriPK()">Lấy vị trí hiện tại làm vị trí phòng khám</button></div>
       <div class="form-actions full">
-        <button type="button" class="btn" onclick="Att.saveClinicIp()">Lấy IP hiện tại làm mạng phòng khám</button>
         <span class="spacer"></span>
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
     </form>`);
@@ -9686,6 +9830,9 @@ create policy p_rec   on records    for all to authenticated using (true) with c
   settingsSave(ev){
     ev.preventDefault();
     const d = Object.fromEntries(new FormData(ev.target).entries());
+    if ((d.viTri || '').trim() && !this.docToaDo(d.viTri)) {
+      App.toast('Vị trí phòng khám chưa đúng — cần dạng 10.012345, 105.081234'); return;
+    }
     /* Kiểm tra trước khi ghi, kẻo giờ sai lọt vào rồi tính công lệch */
     const g = ['caSangVao','caSangRa','caChieuVao','caChieuRa'].map(k => hm2m(d[k]));
     if (g.some(x => x == null)) { App.toast('Chưa nhập đủ bốn mốc giờ của hai ca'); return; }
@@ -9716,6 +9863,8 @@ create policy p_rec   on records    for all to authenticated using (true) with c
     db.clinic.phone = (d.phone||'').trim();
     db.clinic.phone2 = (d.phone2||'').trim();
     db.clinic.wifiIp = (d.wifiIp||'').trim();
+    db.clinic.viTri = (d.viTri||'').trim();
+    db.clinic.banKinh = Math.min(1000, Math.max(30, +d.banKinh || 100));
     /* Thông tin cơ sở: bỏ trống thì GIỮ NGUYÊN giá trị cũ, không xóa trắng — lỡ tay
        xóa tên phòng khám thì mọi phiếu in ra đều mất tên. */
     const dat = (k, v) => { v = (v || '').trim(); if (v) db.clinic[k] = v; };
@@ -11723,7 +11872,7 @@ SCREENS.hr = () => {
       ${Perm.only('caidat', `<button class="btn" onclick="HR.dsNhanVien()">Sửa nhân viên</button>
       <button class="btn" onclick="Att.settingsForm()">Cài đặt</button>`)}
       <span class="spacer"></span>
-      <span class="sub-line">${h(Att.moTaTuan())}${db.clinic.wifiIp?' · mạng phòng khám đã đặt':' · chưa đặt mạng phòng khám'}</span>
+      <span class="sub-line">${h(Att.moTaTuan())}${db.clinic.wifiIp?' · mạng phòng khám đã đặt':' · chưa đặt mạng phòng khám'}${Att.toaDoPK()?' · vị trí đã đặt':' · chưa đặt vị trí'}</span>
     </div>
     ${Att.choDuyetHTML()}
     <div class="card mb"><div class="card-h"><h2>Hôm nay — ${fmtD(T)}</h2><span class="hint">nhân viên tự bấm chấm công trên app bằng tài khoản của mình</span></div>
@@ -12606,7 +12755,7 @@ SCREENS.settings = () => {
   <div class="card mb"><div class="card-h"><h2>Phòng khám và nhân sự</h2></div>
     <div class="card-b">
       ${the('Thông tin phòng khám, giờ làm việc, chấm công',
-        `${h(Att.moTaTuan())}${cl.wifiIp ? ' · đã đặt mạng phòng khám' : ' · chưa đặt mạng phòng khám'}`,
+        `${h(Att.moTaTuan())}${cl.wifiIp ? ' · đã đặt mạng phòng khám' : ' · chưa đặt mạng phòng khám'}${Att.toaDoPK() ? ' · đã đặt vị trí' : ' · chưa đặt vị trí'}`,
         `<button class="btn small primary" onclick="Att.settingsForm()"${khoa}>Mở cài đặt</button>`)}
       ${the('Nhân viên', `${db.staff.filter(x=>x.active!==false).length} người đang làm việc · tên, chức danh, vai trò, tỷ lệ riêng`,
         `<button class="btn small primary" onclick="HR.dsNhanVien()"${khoa}>Sửa nhân viên</button>`)}
