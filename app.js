@@ -1756,7 +1756,7 @@ const Cust = {
   form(id){
     const c = id ? custById(id) : {doiTuong:'Thu phí'};
     const f = (label, name, val, ph, type) => `<div class="f"><label>${label}</label><input name="${name}" value="${h(val||'')}" placeholder="${ph||''}" type="${type||'text'}"></div>`;
-    App.modal(id ? 'Sửa hồ sơ khách hàng' : 'Thêm khách hàng (theo mẫu BA-18)', `
+    App.modal(id ? 'Sửa hồ sơ khách hàng' : 'Thêm khách hàng (theo mẫu 16/BV-01)', `
     <form id="custForm" class="form-grid" onsubmit="Cust.save(event,'${id||''}')">
       <div class="f"><label>Mã khách hàng</label>
         <input name="code" value="${h(c.code || Cust.ghepMa(''))}" placeholder="Gõ mã khách"
@@ -3059,7 +3059,7 @@ const Cust = {
       ${Combo.html('cb_'+name, name, val ? icdName(val) : '', icdOptions(),
         ph || 'Gõ tên bệnh hoặc mã ICD, vd: viem tuy, K04', null,
         'Gõ không dấu cũng ra. Chưa có mã thì cứ ghi tên bệnh.')}</div>`;
-    App.modal('Bệnh án ngoại trú RHM (BA-18) — ' + c.name, `
+    App.modal('Bệnh án ngoại trú RHM (16/BV-01) — ' + c.name, `
     <form class="form-grid" onsubmit="Cust.recordSave(event)">
       ${ta('I. Lý do vào viện, vấn đề sức khỏe','lyDo',r.lyDo)}
       ${ta('II.1. Quá trình bệnh lý và diễn biến lâm sàng','benhLy',r.benhLy,'Đặc điểm khởi phát, triệu chứng, diễn biến...')}
@@ -3605,7 +3605,7 @@ SCREENS.customers = () => {
   <div class="page-head"><h1>Khách hàng</h1><span class="spacer"></span>
     <button class="btn" onclick="Importer.anhForm()">${IC.cam} Nhập từ ảnh chụp</button>
     <button class="btn primary" onclick="Cust.form()">${IC.plus} Thêm khách hàng</button>
-    <div class="sub">${db.customers.length} hồ sơ · thông tin hành chính theo mẫu BA-18</div></div>
+    <div class="sub">${db.customers.length} hồ sơ · thông tin hành chính theo mẫu 16/BV-01</div></div>
   <div class="card mb"><div class="card-b">
     <div class="searchbar" style="margin:0">${IC.search}
       <input id="oTimKH" placeholder="Gõ mã KH, tên hoặc số điện thoại — kết quả hiện ngay"
@@ -3731,7 +3731,7 @@ const KhoBA = {
       <button class="btn small ${this.loc ? '' : 'primary'}" onclick="KhoBA.datLoc('')">Tất cả (${this.ds.length})</button></div>
     <div id="khoBABang">${this.bang()}</div></div>
   <div class="hint">Phiếu tư vấn và giấy cam kết cần cả nhân viên lẫn khách ký; các phiếu còn lại cần nhân viên ký.
-    Bệnh án BA-18 lập một bản cho mỗi khách nên được tính vào mọi đợt của khách đó.</div>`;
+    Bệnh án 16/BV-01 lập một bản cho mỗi khách nên được tính vào mọi đợt của khách đó.</div>`;
   },
 };
 
@@ -5558,7 +5558,7 @@ const Dot = {
 const HoSo = {
   /* Thứ tự đúng như phòng khám đánh số trên bộ giấy tờ */
   DS: [
-    {k:'ba18',    ten:'Bệnh án ngoại trú RHM',              ms:'MS: BA-18'},
+    {k:'ba18',    ten:'Bệnh án ngoại trú RHM',              ms:'MS: 16/BV-01'},
     {k:'tuvan',   ten:'Phiếu tư vấn + báo giá',             ms:''},
     {k:'theodoi', ten:'Phiếu theo dõi điều trị',            ms:'MS: 36/BV2'},
     {k:'camket',  ten:'Giấy cam kết phẫu thuật, thủ thuật', ms:'MS: 01/BV2'},
@@ -6307,7 +6307,7 @@ Object.assign(HoSo, {
     <table class="ba-dau"><tr>
       <td style="width:38%">${h(cl.authority || 'Sở Y tế An Giang')}<br>${h(cl.legal || cl.name || '')}</td>
       <td style="width:38%;text-align:center"><b class="ba-tieu">BỆNH ÁN NGOẠI TRÚ<br>RĂNG HÀM MẶT</b></td>
-      <td style="width:24%">MS: BA-18<br>Số HS: ${h(c.soHS || '……………')}<br>Mã KH: ${h(c.code || '……………')}</td>
+      <td style="width:24%">MS: 16/BV-01<br>Số HS: ${h(c.soHS || '……………')}<br>Mã KH: ${h(c.code || '……………')}</td>
     </tr></table>
     <div class="ba-h">A. THÔNG TIN CHUNG</div>
     <div class="ba-r">${f('1. Họ và tên <i>(In hoa)</i>:', (c.name || '').toUpperCase())}</div>
@@ -6401,7 +6401,7 @@ Object.assign(HoSo, {
   /* In BA-18: A4 thì trang 1-2-3 theo thứ tự; A3 ngang thì gấp đôi thành sổ —
      tờ 1 là trang 4 (trắng) bên trái + trang 1 bên phải, tờ 2 là trang 2 + trang 3. */
   chonInBA18(){
-    App.modal('In bệnh án ngoại trú RHM (BA-18)', `
+    App.modal('In bệnh án ngoại trú RHM (16/BV-01)', `
       <div class="form-actions full" style="flex-direction:column;align-items:stretch;gap:10px">
         <button class="btn primary" onclick="HoSo.inBA18('A4')">In khổ A4 — trang 1, 2, 3</button>
         <button class="btn" onclick="HoSo.inBA18('A3')">Xuất PDF khổ A3 gấp đôi — tờ 1: trang 4·1, tờ 2: trang 2·3</button></div>
