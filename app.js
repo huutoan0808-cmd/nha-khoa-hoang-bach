@@ -13591,8 +13591,14 @@ const Nghi = {
   phutTre(x, t){
     const g = x.loai === 'Vào trễ' ? hm2m(x.gio) : null;
     if (g == null || isNaN(g)) return 0;
-    return this.ngayCua(x).filter(n => n.startsWith(t)).reduce((s, n) =>
-      s + Att.ca(n).reduce((a, c) => a + Math.max(0, Math.min(g, c.e) - c.s), 0), 0);
+    /* Buổi đã có đơn nghỉ thì bỏ qua: nghỉ phép sáng rồi vào 15:00 là trễ 1h30 của buổi chiều,
+       không phải trễ từ sáng (Toàn 01/01/2027). Đơn bị từ chối thì không tính. */
+    return this.ngayCua(x).filter(n => n.startsWith(t)).reduce((s, n) => {
+      const nghi = this.ds().filter(y => y.staffId === x.staffId && y.trangThai !== 'Từ chối' && this.phu(y, n)).map(y => y.loai);
+      if (nghi.includes('Cả ngày')) return s;
+      return s + Att.ca(n).reduce((a, c, i) =>
+        nghi.includes(i ? 'Buổi chiều' : 'Buổi sáng') ? a : a + Math.max(0, Math.min(g, c.e) - c.s), 0);
+    }, 0);
   },
   /* Quỹ giờ dư dùng trong tháng t (phút). du = null là quản lý chưa điền; 0 là không có giờ nào.
      st.gioDu = {'2027-01': 5.5}: khoá là tháng ĐƯỢC DÙNG, giá trị là số GIỜ về trễ của tháng liền trước
