@@ -12188,7 +12188,10 @@ SCREENS.hr = () => {
 
   if (tab === 'congviec') body = CV.man(true);
 
-  if (tab === 'commission') body = `
+  if (tab === 'commission') {
+    /* Xem lại được tháng cũ; bỏ trống ô tháng thì về tháng này */
+    const MH = /^\d{4}-\d{2}$/.test(App.state.hhThang || '') ? App.state.hhThang : M;
+    body = `
     <div class="page-head" style="margin-bottom:12px">
       ${Perm.only('caidat', `<button class="btn" onclick="QT.bang()">Quy trình & tỷ lệ công đoạn</button>`)}
       <span class="spacer"></span></div>
@@ -12197,20 +12200,22 @@ SCREENS.hr = () => {
       Tiền công <b>tính theo mức khách đã thanh toán</b> cho hạng mục đó: khách trả 60% thì cả ca nhận 60%,
       trả nốt thì phần còn lại tự cộng vào tháng thu tiền.
       Ghi công đoạn ở tab <b>Điều trị</b> → cột <b>Công đoạn</b> của từng hạng mục.</div>
-    <div class="card mb"><div class="card-h"><h2>Tổng hoa hồng tháng ${M.slice(5)}/${M.slice(0,4)}</h2></div>
+    <div class="card mb"><div class="card-h"><h2>Tổng hoa hồng tháng ${MH.slice(5)}/${MH.slice(0,4)}</h2>
+        <input type="month" value="${MH}" max="${M}" onchange="App.state.hhThang=this.value;App.render()" style="margin-left:8px"></div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Nhân viên</th><th class="r">Số công đoạn</th><th class="r">Theo công đoạn</th><th class="r">Tổng hoa hồng</th><th></th></tr></thead>
-      <tbody>${db.staff.filter(st => !laDemo(st) && (st.active !== false || QT.congThang(M, st.id).length || HR.commissionOf(st, M))).map(st => {
-        const ds = QT.congThang(M, st.id);
+      <tbody>${db.staff.filter(st => !laDemo(st) && (st.active !== false || QT.congThang(MH, st.id).length || HR.commissionOf(st, MH))).map(st => {
+        const ds = QT.congThang(MH, st.id);
         return `<tr><td><b>${h(st.name)}</b><br><span class="sub-line">${h(st.role||'')}</span></td>
           <td class="r num">${ds.filter(x => !x.bh).length}</td>
-          <td class="r num">${money(QT.hoaHong(st.id, M))}</td>
-          <td class="r num" style="font-weight:700">${money(HR.commissionOf(st, M))}</td>
+          <td class="r num">${money(QT.hoaHong(st.id, MH))}</td>
+          <td class="r num" style="font-weight:700">${money(HR.commissionOf(st, MH))}</td>
           <td>${Perm.only('caidat', `<button class="btn small" onclick="HR.staffForm('${st.id}')">${QT.mucCua(st)}%</button>`)}</td></tr>`;
       }).join('')}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Chi tiết công đoạn đã làm</h2>
-      <span class="hint">tháng ${M.slice(5)}/${M.slice(0,4)}</span></div>
-      <div class="card-b">${QT.bangThang(M)}</div></div>`;
+      <span class="hint">tháng ${MH.slice(5)}/${MH.slice(0,4)}</span></div>
+      <div class="card-b">${QT.bangThang(MH)}</div></div>`;
+  }
 
   if (tab === 'kpi') body = `
     <div class="card mb"><div class="card-h"><h2>KPI doanh thu bác sĩ — tháng ${M.slice(5)}</h2></div><div class="card-b hbars" style="gap:16px">
