@@ -4626,7 +4626,7 @@ const Treat = {
       <input type="hidden" name="group" value="${h(t.group||'')}">
       <div class="f full" id="oKieuHam"${QT.laThaoLap(t) ? '' : ' style="display:none"'}><label>Kiểu tháo lắp</label>
         ${QT.chonKieuHam(t, '', 'kieuHam')}
-        <div class="combo-hint">Bán hàm và toàn hàm có <b>công đoạn và hoa hồng khác nhau</b>.</div></div>
+        <div class="combo-hint">Mỗi kiểu có <b>công đoạn và hoa hồng khác nhau</b>. Đệm, vá, thêm móc, lưới, ron, mắc cài thì chọn <b>Sửa hàm / phụ kiện</b>.</div></div>
       <div class="f full"><label>Răng / vị trí</label>
         ${Tooth.chonSoHTML('tooth', {giaTri: t.tooth || '', khach: App.state.treatCust, onchon: 'Treat.tinhLai()'})}
         <div class="combo-hint">Ghi nhiều răng thì <b>số lượng tự đếm theo số răng</b>. Ghi kiểu "2 hàm" thì số lượng để 1.</div></div>
@@ -4657,9 +4657,10 @@ const Treat = {
     if (kh) {
       kh.style.display = s.group === 'Phục hình tháo lắp' ? '' : 'none';
       /* Tên dịch vụ nói rõ thì chọn sẵn cho đúng */
-      const ten = Combo.norm(s.name || ''), o = kh.querySelector('select');
-      if (o && /toan ham/.test(ten)) o.value = 'qt_tltoan';
-      else if (o && /ban ham|1 don vi|hàm khung|ham khung|mac cai|moc/.test(ten)) o.value = 'qt_tlban';
+      const o = kh.querySelector('select'), k = QT.kieuHamTheoTen(s.name);
+      if (o && k) o.value = k;
+      /* Vừa chọn phụ kiện rồi đổi sang hàm chưa rõ kiểu: đừng để dính kiểu phụ kiện */
+      else if (o && o.value === 'qt_suaham') o.value = 'qt_tlban';
     }
     Treat.labTheoDV();
     Treat.tinhLai();
@@ -10288,11 +10289,26 @@ const QT = {
   },
 
   ds(){ return (db.quyTrinh || []).filter(q => !q.an); },
-  /* ---------- Tháo lắp: bán hàm hay toàn hàm ----------
-     Hai quy trình khác hẳn nhau về công đoạn và hoa hồng (qt_tlban / qt_tltoan).
+  /* ---------- Tháo lắp: bán hàm, toàn hàm hay sửa hàm / phụ kiện ----------
+     Ba quy trình khác hẳn nhau về công đoạn và hoa hồng (qt_tlban / qt_tltoan / qt_suaham).
+     Ca đang thuộc bộ khác thì ô chọn để "Giữ nguyên": lưu lại không được đổi bộ, đổi là
+     mất các công đoạn đã tick.
      Nhóm "Phục hình tháo lắp" mặc định rơi vào toàn hàm, nên ca bán hàm phải chọn
      tay — lưu bằng qtId của hạng mục, chỗ tính hoa hồng đã đọc sẵn trường này. */
-  KIEU_HAM: [['qt_tlban', 'Bán hàm'], ['qt_tltoan', 'Toàn hàm']],
+  KIEU_HAM: [['qt_tlban', 'Tháo lắp bán hàm'], ['qt_tltoan', 'Tháo lắp toàn hàm'],
+    ['qt_suaham', 'Sửa hàm / phụ kiện']],
+  /* Đoán kiểu từ tên dịch vụ: danh mục đã gán bộ nào thì theo bộ đó, chưa gán mới nhìn
+     chữ trong tên. Không rõ, hoặc bộ đó không có/đã bỏ, thì trả rỗng. */
+  kieuHamTheoTen(ten){
+    const k = Combo.norm(ten || ''); if (!k) return '';
+    const q = this.chuCua(ten);
+    const id = q && this.KIEU_HAM.some(([i]) => i === q.id) ? q.id
+      : /toan ham/.test(k) ? 'qt_tltoan'
+      : /ban ham|1 don vi|ham khung/.test(k) ? 'qt_tlban'
+      : /dem ham|va ham|mac cai|\bmoc\b|\bluoi\b|\bron\b|chot bi/.test(k) ? 'qt_suaham' : '';
+    const b = id && this.boId(id);
+    return b && !b.an ? id : '';
+  },
   laThaoLap(t){
     if (!t) return false;
     if (t.group === 'Phục hình tháo lắp') return true;
@@ -10305,9 +10321,10 @@ const QT = {
   },
   chonKieuHam(t, onchange, ten){
     const cur = this.kieuHamCua(t);
-    return `<select class="chon-kieu-ham"${ten ? ` name="${ten}"` : ''} onchange="${onchange || ''}" title="Bán hàm và toàn hàm khác công đoạn, khác hoa hồng">
+    return `<select class="chon-kieu-ham"${ten ? ` name="${ten}"` : ''} onchange="${onchange || ''}" title="Mỗi kiểu khác công đoạn, khác hoa hồng">
+      ${t && t.id && !cur ? '<option value="" selected>— Giữ nguyên —</option>' : ''}
       ${this.KIEU_HAM.filter(([id]) => this.boId(id) && !this.boId(id).an)
-        .map(([id, nhan]) => `<option value="${id}"${cur === id ? ' selected' : ''}>Tháo lắp ${nhan.toLowerCase()}</option>`).join('')}
+        .map(([id, nhan]) => `<option value="${id}"${cur === id ? ' selected' : ''}>${nhan}</option>`).join('')}
     </select>`;
   },
   datKieuHam(t, qtId){
