@@ -10619,9 +10619,7 @@ const QT = {
           ${g >= r.giamNang ? 'theo quy tắc thì <b>không có hoa hồng</b>.'
                             : `hoa hồng bị hạ về mức <b>${r.mucKhiGiam}%</b>.`}</div>`; })()}
       ${q.truLab && Perm.xemGiaLab()?`<div class="f full"><label>Tiền lab (trừ trước khi tính %)${t.tenLab ? ' — ' + h(t.tenLab) : ''}</label>
-        ${Tien.o('tienLab', t.tienLab||0, `oninput="QT.tinhLai('${tid}')"`)}
-        ${(() => { const gy = GiaLab.goiY().length ? GiaLab.goiY() : q.labGY; return gy.length?`<div class="combo-hint">Mức thường dùng: ${gy.map(([n,v])=>
-          `<button type="button" class="link-btn" onclick="this.form.tienLab.value=Tien.dinh('${v}')">${h(n)} ${money(v)}</button>`).join(' · ')}</div>`:''; })()}</div>`:''}
+        ${Tien.o('tienLab', t.tienLab||0, `oninput="QT.tinhLai('${tid}')"`)}</div>`:''}
       <div class="f full"><label>Làm xong hết trong một lần hẹn?</label>
         <div class="form-actions" style="justify-content:flex-start;gap:6px;flex-wrap:wrap">
           <select id="nguoiTatCa" style="max-width:260px">
@@ -12332,8 +12330,6 @@ const GiaLab = {
     if (!db.giaLab || !db.giaLab.length) db.giaLab = this.MAC_DINH.map(x => Object.assign({id: uid()}, x));
     return db.giaLab;
   },
-  /* Dùng cho nút điền nhanh "Tiền lab" trong bảng công đoạn */
-  goiY(){ return this.ds().map(x => [x.n, +x.p || 0]); },
   bang(){
     if (!Perm.xemGiaLab()) { App.toast('Giá lab chỉ quản lý xem được'); return; }
     const sua = Perm.can('caidat');
@@ -12356,7 +12352,7 @@ const GiaLab = {
     App.modal('Bảng giá gia công răng sứ (lab)', `
       <div class="note-block mb">Đây là <b>tiền trả cho lab</b>, không phải giá bán cho khách.
         Khi tính hoa hồng phục hình, phần mềm <b>trừ tiền lab trước rồi mới tính %</b> —
-        mức ở đây hiện ra thành nút bấm nhanh trong bảng công đoạn.<br>
+        mức ở đây dùng khi lab được chọn không có giá riêng.<br>
         Tên đặt <b>đúng như trong bảng giá dịch vụ</b> để nhìn là biết dòng nào ăn với dòng nào.</div>
       ${thieu ? `<div class="note-block warn-block mb"><b>${thieu} loại chưa có giá lab.</b>
         Phần mềm để trống chứ không đặt đại, vì tiền lab bị trừ ra trước khi tính hoa hồng —
