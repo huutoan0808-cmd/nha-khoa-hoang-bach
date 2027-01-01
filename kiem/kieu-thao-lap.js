@@ -1,4 +1,4 @@
-/* Ô KIỂU THÁO LẮP: có Sửa hàm / phụ kiện, tự chọn theo tên, và lưu lại một ca cũ thì
+/* Ô KIỂU THÁO LẮP: có Sửa hàm tháo lắp, tự chọn theo tên, và lưu lại một ca cũ thì
    không được đổi bộ công đoạn (đổi là mất tick, mất tiền công). */
 const fs=require('fs'), vm=require('vm'), path=require('path');
 const G=path.join(__dirname,'..');
@@ -23,16 +23,17 @@ J(`App.toast=()=>{};App.closeModal=()=>{};App.render=()=>{};
   db.quyTrinh=[
    {id:'qt_tlban',ten:'Tháo lắp bán hàm',nhom:[],dv:['Hàm khung Titan'],buoc:[{b:'a'}]},
    {id:'qt_tltoan',ten:'Tháo lắp toàn hàm',nhom:['Phục hình tháo lắp'],dv:[],buoc:[{b:'t'}]},
-   {id:'qt_suaham',ten:'Sửa hàm / phụ kiện',nhom:[],dv:['Đệm hàm','Lưới'],buoc:[{b:'sh_giao'}]},
+   {id:'qt_suaham',ten:'Sửa hàm tháo lắp',nhom:[],dv:['Đệm hàm','Lưới'],buoc:[{b:'sh_giao'}]},
    {id:'qt_khac',ten:'Bộ khác',nhom:[],dv:['Hàm lạ'],buoc:[{b:'x'}]}];
   App.state.treatCust='k1';`);
 const G1='Phục hình tháo lắp';
 const html=t=>{ctx.__t=t;return J("QT.chonKieuHam(__t,'','kieuHam')");};
 const chon=h=>{const m=h.match(/<option value="([^"]*)" selected/);return m?m[1]:(h.match(/<option value="([^"]*)"/)||[])[1];};
 const nhan=h=>[...h.matchAll(/>([^<>]+)<\/option>/g)].map(x=>x[1]);
-kiem('o chon du 3 kieu',nhan(html({})),['Tháo lắp bán hàm','Tháo lắp toàn hàm','Sửa hàm / phụ kiện']);
+kiem('o chon du 3 kieu',nhan(html({})),['Tháo lắp bán hàm','Tháo lắp toàn hàm','Sửa hàm tháo lắp']);
 const ten=n=>{ctx.__n=n;return J('QT.kieuHamTheoTen(__n)');};
-for(const n of ['Đệm hàm','Vá hàm','Thêm móc','Móc dẻo','Lưới','Ron','Mắc cài bi','Chốt bi']) kiem('phu kien: '+n,ten(n),'qt_suaham');
+for(const n of ['Gắn lại răng rơi','Sửa hàm','Vá hàm','Thêm móc','Móc dẻo','Lưới','Ron','Mắc cài bi','Chốt bi']) kiem('phu kien: '+n,ten(n),'qt_suaham');
+for(const n of ['Gắn lại răng toàn sứ','Gắn lại răng sứ kim loại']) kiem('rang su khong lan: '+n,ten(n),'');
 kiem('ham khung',ten('Hàm khung Titan'),'qt_tlban');
 kiem('ham khung co moc van la ban ham',ten('Hàm khung móc đúc'),'qt_tlban');
 kiem('toan ham',ten('Tháo lắp toàn hàm Mỹ'),'qt_tltoan');

@@ -2572,7 +2572,7 @@ const Cust = {
     pontic:  ['Gắn lại răng sứ kim loại','Gắn lại răng toàn sứ','Trụ Implant Hàn Quốc','Răng toàn sứ Zirconia'],
     missing: ['Trụ Implant Hàn Quốc','Trụ Implant Pháp','Răng tháo lắp nhựa — Nhật',
               'Hàm khung hợp kim Titan','Răng toàn sứ Zirconia'],
-    thaolap: ['Răng tháo lắp nhựa — Nhật','Hàm khung hợp kim Titan','Đệm hàm','Thêm móc','Vá hàm nứt, vỡ'],
+    thaolap: ['Răng tháo lắp nhựa — Nhật','Hàm khung hợp kim Titan','Đệm hàm','Thêm móc','Vá hàm nứt, vỡ','Gắn lại răng rơi'],
     implant: ['Răng toàn sứ Zirconia','Hàm tạm trên Implant','Thanh bar liên kết'],
     ok:      ['Cạo vôi răng — mức độ 1','Khám và tư vấn','Trám sâu răng phía trong — tiêu chuẩn'],
   },
@@ -4626,7 +4626,7 @@ const Treat = {
       <input type="hidden" name="group" value="${h(t.group||'')}">
       <div class="f full" id="oKieuHam"${QT.laThaoLap(t) ? '' : ' style="display:none"'}><label>Kiểu tháo lắp</label>
         ${QT.chonKieuHam(t, '', 'kieuHam')}
-        <div class="combo-hint">Mỗi kiểu có <b>công đoạn và hoa hồng khác nhau</b>. Đệm, vá, thêm móc, lưới, ron, mắc cài thì chọn <b>Sửa hàm / phụ kiện</b>.</div></div>
+        <div class="combo-hint">Mỗi kiểu có <b>công đoạn và hoa hồng khác nhau</b>. Vá hàm, đệm hàm, gắn lại răng rơi, thêm móc, lưới, ron, mắc cài thì chọn <b>Sửa hàm tháo lắp</b>.</div></div>
       <div class="f full"><label>Răng / vị trí</label>
         ${Tooth.chonSoHTML('tooth', {giaTri: t.tooth || '', khach: App.state.treatCust, onchon: 'Treat.tinhLai()'})}
         <div class="combo-hint">Ghi nhiều răng thì <b>số lượng tự đếm theo số răng</b>. Ghi kiểu "2 hàm" thì số lượng để 1.</div></div>
@@ -10290,14 +10290,14 @@ const QT = {
   },
 
   ds(){ return (db.quyTrinh || []).filter(q => !q.an); },
-  /* ---------- Tháo lắp: bán hàm, toàn hàm hay sửa hàm / phụ kiện ----------
+  /* ---------- Tháo lắp: bán hàm, toàn hàm hay sửa hàm ----------
      Ba quy trình khác hẳn nhau về công đoạn và hoa hồng (qt_tlban / qt_tltoan / qt_suaham).
      Ca đang thuộc bộ khác thì ô chọn để "Giữ nguyên": lưu lại không được đổi bộ, đổi là
      mất các công đoạn đã tick.
      Nhóm "Phục hình tháo lắp" mặc định rơi vào toàn hàm, nên ca bán hàm phải chọn
      tay — lưu bằng qtId của hạng mục, chỗ tính hoa hồng đã đọc sẵn trường này. */
   KIEU_HAM: [['qt_tlban', 'Tháo lắp bán hàm'], ['qt_tltoan', 'Tháo lắp toàn hàm'],
-    ['qt_suaham', 'Sửa hàm / phụ kiện']],
+    ['qt_suaham', 'Sửa hàm tháo lắp']],
   /* Đoán kiểu từ tên dịch vụ: danh mục đã gán bộ nào thì theo bộ đó, chưa gán mới nhìn
      chữ trong tên. Không rõ, hoặc bộ đó không có/đã bỏ, thì trả rỗng. */
   kieuHamTheoTen(ten){
@@ -10306,7 +10306,7 @@ const QT = {
     const id = q && this.KIEU_HAM.some(([i]) => i === q.id) ? q.id
       : /toan ham/.test(k) ? 'qt_tltoan'
       : /ban ham|1 don vi|ham khung/.test(k) ? 'qt_tlban'
-      : /dem ham|va ham|mac cai|\bmoc\b|\bluoi\b|\bron\b|chot bi/.test(k) ? 'qt_suaham' : '';
+      : /sua ham|dem ham|va ham|rang roi|mac cai|\bmoc\b|\bluoi\b|\bron\b|chot bi/.test(k) ? 'qt_suaham' : '';
     const b = id && this.boId(id);
     return b && !b.an ? id : '';
   },
