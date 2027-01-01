@@ -9724,12 +9724,14 @@ create policy p_rec   on records    for all to authenticated using (true) with c
     const rows = ds.map(s => {
       const role = s.perm || guessRole(s.role);
       const off = s.active === false;
-      return `<tr${off?' style="opacity:.55"':''}>
-        <td><b>${h(s.name)}</b><br><span class="sub-line">${h(s.role||'')}</span></td>
-        <td>${s.email ? `<span class="num">${h(s.email)}</span>` : '<span class="sub-line">chưa có tài khoản</span>'}</td>
-        <td><span class="pill ${Perm.rolesOf(s).includes('quanly')?'info':'mutedp'}">${h(Perm.nhanCua(s)||role)}</span></td>
-        <td>${off?'<span class="pill danger">Đã khóa</span>':'<span class="pill ok">Đang làm</span>'}</td>
-        <td style="white-space:nowrap">
+      return `<div class="tk-dong${off?' tk-nghi':''}">
+        <div class="tk-nguoi">
+          <div><b>${h(s.name)}</b>${s.role ? ` <span class="sub-line">· ${h(s.role)}</span>` : ''}</div>
+          <div class="tk-email${s.email?'':' sub-line'}">${s.email ? h(s.email) : 'chưa có tài khoản'}</div></div>
+        <div class="tk-nhan">
+          <span class="pill ${Perm.rolesOf(s).includes('quanly')?'info':'mutedp'}">${h(Perm.nhanCua(s)||role)}</span>
+          ${off?'<span class="pill danger">Đã khóa</span>':'<span class="pill ok">Đang làm</span>'}</div>
+        <div class="tk-nut">
           <button class="btn small" onclick="HR.staffForm('${s.id}','tk')">Sửa</button>
           ${/* Nút này trước đây chỉ hiện cho người ĐÃ có email, nên người nghỉ việc mà
                 chưa từng được cấp tài khoản thì không đánh dấu nghỉ được từ đây — phải
@@ -9739,14 +9741,13 @@ create policy p_rec   on records    for all to authenticated using (true) with c
           ${off
             ? `<button class="btn small" onclick="Att.setActive('${s.id}',true)">Nhận lại</button>`
             : `<button class="btn small danger" onclick="Att.setActive('${s.id}',false)">Đã nghỉ</button>`}
-        </td></tr>`;
+        </div></div>`;
     }).join('');
     App.modal('Tài khoản truy cập', `
-      <div class="tbl-wrap"><table style="min-width:620px">
-        <thead><tr><th>Nhân viên</th><th>Email đăng nhập</th><th>Quyền</th><th>Trạng thái</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="5" class="sub-line">Chưa có nhân viên nào.</td></tr>'}</tbody></table></div>
+      <div class="tk-ds">${rows || '<div class="sub-line">Chưa có nhân viên nào.</div>'}</div>
       ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;Att.accountsPanel();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ / tài khoản thử nghiệm</a></div>` : ''}
-      <div class="note-block" style="margin-top:12px">
+      <details class="tk-ghi"><summary>Ghi chú về khóa tài khoản và mật khẩu</summary>
+      <div class="note-block" style="margin-top:8px">
         <b>Khóa</b> = người đó đăng nhập vào sẽ không còn quyền xem gì, dùng khi nhân viên nghỉ việc.<br>
         <b>Mỗi người tự đổi mật khẩu</b> ở nút tròn góc trên phải → <i>Đổi mật khẩu</i>.</div>
       <div class="note-block" style="background:var(--warn-soft);color:var(--warn)">
@@ -9754,7 +9755,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
         không lưu mật khẩu dạng đọc được mà chỉ lưu bản mã hóa một chiều. Đây là cách bảo vệ tiêu chuẩn.<br>
         Nhân viên quên mật khẩu thì bạn <b>cấp lại cái mới</b>: vào Supabase → <b>Authentication → Users</b>
         → bấm dấu <b>⋮</b> cuối dòng người đó → <b>Update user</b> → đặt mật khẩu mới rồi báo cho họ.
-        Xóa hẳn tài khoản cũng ở đó (⋮ → Delete user).</div>
+        Xóa hẳn tài khoản cũng ở đó (⋮ → Delete user).</div></details>
       <div class="form-actions">
         <button type="button" class="btn" onclick="App.closeModal()">Đóng</button>
         <button type="button" class="btn" onclick="HR.staffForm('','tk')">${IC.plus} Thêm nhân viên</button>
