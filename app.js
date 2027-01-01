@@ -12217,16 +12217,21 @@ SCREENS.hr = () => {
       <div class="card-b">${QT.bangThang(MH)}</div></div>`;
   }
 
-  if (tab === 'kpi') body = `
-    <div class="card mb"><div class="card-h"><h2>KPI doanh thu bác sĩ — tháng ${M.slice(5)}</h2></div><div class="card-b hbars" style="gap:16px">
-      ${db.staff.filter(s=>s.kpiTarget>0 && s.active!==false&&!laDemo(s)).map(st => { const rev = HR.revenueOf(st, M); const pct = Math.min(100, Math.round(rev/st.kpiTarget*100));
+  if (tab === 'kpi') {
+    const MK = /^\d{4}-\d{2}$/.test(App.state.kpiThang || '') ? App.state.kpiThang : M;
+    /* Khoản thưởng/phạt mới luôn ghi ngày hôm nay, nên xem tháng cũ thì giấu nút Thêm */
+    body = `
+    <div class="card mb"><div class="card-h"><h2>KPI doanh thu bác sĩ — tháng ${MK.slice(5)}/${MK.slice(0,4)}</h2>
+        <input type="month" value="${MK}" max="${M}" onchange="App.state.kpiThang=this.value;App.render()" style="margin-left:8px"></div><div class="card-b hbars" style="gap:16px">
+      ${db.staff.filter(s=>s.kpiTarget>0 && !laDemo(s) && (s.active!==false || HR.revenueOf(s, MK))).map(st => { const rev = HR.revenueOf(st, MK); const pct = Math.min(100, Math.round(rev/st.kpiTarget*100));
         return `<div class="hbar"><div class="hb-top"><b>${h(st.name)}</b><span class="num">${money(rev)} / ${money(st.kpiTarget)} · ${pct}%</span></div><div class="hb-track"><div class="hb-fill" style="width:${pct}%"></div></div></div>`;}).join('')}
     </div></div>
-    <div class="card"><div class="card-h"><h2>Thưởng & phạt tháng này</h2><span class="spacer"></span><button class="btn small" onclick="HR.bonusForm()">${IC.plus} Thêm</button></div>
+    <div class="card"><div class="card-h"><h2>Thưởng & phạt tháng ${MK.slice(5)}/${MK.slice(0,4)}</h2><span class="spacer"></span>${MK === M ? `<button class="btn small" onclick="HR.bonusForm()">${IC.plus} Thêm</button>` : '<span class="hint">Muốn thêm thì chọn về tháng này</span>'}</div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Ngày</th><th>Nhân viên</th><th>Lý do</th><th class="r">Số tiền</th></tr></thead>
-      <tbody>${db.bonuses.filter(b=>monthOf(b.date)===M).map(b=>`<tr><td class="num">${fmtD(b.date)}</td><td>${h((staffById(b.staffId)||{}).name)}</td><td>${h(b.reason)}</td>
+      <tbody>${db.bonuses.filter(b=>monthOf(b.date)===MK).map(b=>`<tr><td class="num">${fmtD(b.date)}</td><td>${h((staffById(b.staffId)||{}).name)}</td><td>${h(b.reason)}</td>
         <td class="r num" style="font-weight:700;color:var(--${b.amount>0?'ok':'danger'})">${b.amount>0?'+':'−'}${money(Math.abs(b.amount))}</td></tr>`).join('') || '<tr><td colspan="4" class="sub-line">Chưa có ghi nhận.</td></tr>'}</tbody></table></div></div>`;
+  }
 
   if (tab === 'danhgia') body = DanhGia.tab();
   if (tab === 'loi') body = LoiNS.tab();
