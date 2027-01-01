@@ -17,7 +17,7 @@ const ctx={console,Date,JSON,Math,Set,Map,String,Object,Array,parseInt,parseFloa
   Sync:{status(){return{k:'ok',t:''};},snapshot(){}},confirm:()=>true,alert(){}};
 ctx.window=ctx;ctx.globalThis=ctx;ctx.self=ctx;
 vm.createContext(ctx);
-for(const f of ['config.js','danhgia.js'])
+for(const f of ['config.js','danhgia.js','banglab.js'])
   vm.runInContext(fs.readFileSync(path.join(G,f),'utf8'),ctx,{filename:f});
 try{ vm.runInContext(fs.readFileSync(path.join(G,'app.js'),'utf8')
   +';try{ globalThis.App=App; globalThis.Treat=Treat; globalThis.Cust=Cust; globalThis.custDebt=custDebt;'
