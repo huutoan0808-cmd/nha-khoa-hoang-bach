@@ -119,6 +119,7 @@ const BANG_GIA = [
   {g:'Phục hình tháo lắp', n:'Ron',                                   p:500000,   d:'cái'},
   {g:'Phục hình tháo lắp', n:'Vá hàm nứt, vỡ',                        p:500000,   d:'cái'},
   {g:'Phục hình tháo lắp', n:'Đệm hàm',                               p:500000,   d:'cái'},
+  {g:'Phục hình tháo lắp', n:'Gắn lại răng rơi',                      p:300000,   d:'răng'},
   {g:'Phục hình tháo lắp', n:'Thêm móc',                              p:500000,   d:'cái'},
 
   /* ---- Chinh nha ---- */
