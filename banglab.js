@@ -234,9 +234,12 @@ const BangLab = {
      "Răng sứ Zirconia — 1.200.000 đ/đơn vị" — tên phục hình dính luôn cái giá, in
      phiếu lab ra cũng mang theo, mà sau đó dò lại bảng giá cũng không khớp tên nữa.
      Nay `t` là tên trần, giá để bên phải cho dễ chọn. */
+  /* Giá chỉ quản lý thấy; người khác chỉ thấy đơn vị. */
   goiY(lab){
-    if (lab && this.co(lab)) return this.cua(lab).map(x => ({t: x.n, s: money(x.p) + '/' + x.d}));
-    return this.ten().flatMap(l => this.cua(l).map(x => ({t: x.n, s: money(x.p) + '/' + x.d + ' · ' + l})));
+    const gia = typeof Perm === 'undefined' || Perm.xemGiaLab();
+    const s = x => (gia ? money(x.p) + '/' : '') + x.d;
+    if (lab && this.co(lab)) return this.cua(lab).map(x => ({t: x.n, s: s(x)}));
+    return this.ten().flatMap(l => this.cua(l).map(x => ({t: x.n, s: s(x) + ' · ' + l})));
   },
   /* Tìm một món trong bảng của lab. So tên đã bỏ dấu để gõ thiếu dấu vẫn ra. */
   mon(lab, ten){

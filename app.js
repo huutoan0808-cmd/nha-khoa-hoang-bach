@@ -37,6 +37,10 @@ const Tien = {
     return `<input type="text" inputmode="numeric" name="${h(name)}" value="${h(v)}" autocomplete="off"
       class="o-tien" oninput="Tien.go(this)" ${them || ''}>`;
   },
+  /* Giữ số tiền trong form mà không hiện ra — người không được xem vẫn lưu đúng số cũ */
+  an(name, val, them){
+    return `<input type="hidden" name="${h(name)}" value="${h(val ? this.dinh(String(val)) : '')}" ${them || ''}>`;
+  },
   dinh(s){
     const am = /^-/.test(String(s));
     const d = String(s).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
@@ -1388,6 +1392,9 @@ const Perm = {
   chuaAiCoEmail(){ return !(db.staff || []).some(x => (x.email || '').trim()); },
   /* Vai trò CHÍNH của người đang đăng nhập. Ai kiêm thêm Quản lý thì trả về quanly,
      để các chỗ hỏi "có phải quản lý không" vẫn đúng. */
+  /* Giá lab, tiền lab: chỉ quản lý thấy. Chỉ là ẩn trên màn hình — app vẫn ngầm lấy giá,
+     trừ tiền lab và tính hoa hồng như cũ cho mọi người. */
+  xemGiaLab(){ return this.role() === 'quanly'; },
   role(){
     const v = this.roles();
     return v.includes('quanly') ? 'quanly' : v[0];
@@ -4198,13 +4205,14 @@ const Treat = {
     const dsLab = [...new Set(BangLab.ten().concat(Object.keys(db.giaLabRieng || {}), LABS))];
     return `<div class="f full" id="oLab" data-lab="${h(lab)}" data-mon="${h(t.monLab || '')}" data-sl="${slCoDinh || ''}"
         data-dv="${h((t.name || '').trim())}" data-tay="${tay ? 1 : ''}"
+        data-goc="${h(this.khoaLab(lab, t.monLab, t.name))}" data-gocgia="${gia}"
         style="${this.laPhucHinh(t.group) ? '' : 'display:none'}" onchange="Treat.labDoi(event)" oninput="Treat.veLab()">
       <div class="form-grid">
         <div class="f"><label>Lab</label>
           ${Combo.html('cbDVLab', 'tenLab', lab, dsLab, 'Chọn lab làm răng', v => Treat.chonLab(v))}</div>
         <div class="f"><label>Loại răng lab</label>
           ${Combo.html('cbDVMon', 'monLab', t.monLab || '', BangLab.goiY(lab), 'Chọn loại trong bảng giá lab', v => Treat.chonMonLab(v))}</div>
-        <div class="f"><label>Giá lab / đơn vị (₫)</label>${Tien.o('giaLab', gia || '')}</div>
+        ${Perm.xemGiaLab() ? `<div class="f"><label>Giá lab / đơn vị (₫)</label>${Tien.o('giaLab', gia || '')}</div>` : Tien.an('giaLab', gia)}
         <div class="f"><label>Số lượng lab</label><input type="number" name="slLab" min="1" step="1" value="${sl}"
           oninput="this.closest('#oLab').dataset.tay = 1"></div>
         <div class="f full"><div class="note-block" id="labTinh" style="margin:0;padding:9px 12px"></div></div>
@@ -4242,7 +4250,12 @@ const Treat = {
     }
     this.veLab();
   },
+  khoaLab(lab, mon, dv){ return [lab, mon, dv].map(x => Combo.norm(String(x || '').trim())).join('|'); },
   datMonLab(f, ten, gia){
+    /* Người không thấy giá lab: về lại đúng lab + loại cũ thì trả giá cũ (quản lý có khi
+       đã sửa tay), vì họ không thấy để biết giá vừa bị thay */
+    const o = document.getElementById('oLab').dataset;
+    if (!Perm.xemGiaLab() && +o.gocgia && this.khoaLab(o.lab, ten, o.dv) === o.goc) gia = +o.gocgia;
     f.querySelector('[name="monLab"]').value = ten;
     f.querySelector('[name="giaLab"]').value = gia ? Tien.dinh(String(gia)) : '';
     const b = document.getElementById('oLab'); b.dataset.mon = ten; b.dataset.tay = '';
@@ -4272,7 +4285,9 @@ const Treat = {
     b.dataset.mon = v;
     const lab = f.querySelector('[name="tenLab"]').value.trim(), m = lab && BangLab.mon(lab, v);
     if (m) this.datMonLab(f, m.n, m.p);
-    else if (!v) this.datMonLab(f, '');
+    /* Loại không có trong bảng: quản lý thấy ô giá nên để họ tự sửa; người khác không thấy,
+       phải bỏ giá loại trước kẻo nó dính âm thầm sang loại mới */
+    else if (!v || !Perm.xemGiaLab()) this.datMonLab(f, v);
     this.veLab();
   },
   /* Chỉ tự chọn khi trong bảng của lab có DUY NHẤT một món khớp tên dịch vụ. Một lab có
@@ -4299,8 +4314,14 @@ const Treat = {
     const slLab = Math.max(1, +oSl.value || 1);
     if (!gia) {
       o.innerHTML = !lab ? 'Chưa chọn lab — hoa hồng <b>chưa trừ</b> tiền lab.'
-        : g('monLab').trim() ? 'Loại này <b>chưa có giá</b> trong bảng của lab — gõ giá vào ô Giá lab.'
+        : g('monLab').trim() ? 'Loại này <b>chưa có giá</b> trong bảng của lab — ' + (Perm.xemGiaLab() ? 'gõ giá vào ô Giá lab.' : 'báo quản lý điền giá.')
         : 'Chọn <b>loại răng lab</b> để lấy giá trong bảng của lab.';
+      return;
+    }
+    if (!Perm.xemGiaLab()) {
+      const qt = QT.cua({name: ten, group: nhom});
+      o.innerHTML = qt && !qt.truLab ? 'Đã có giá lab — quy trình của dịch vụ này đang <b>không trừ</b> tiền lab.'
+        : 'Đã có giá lab — app tự trừ trước khi tính hoa hồng.';
       return;
     }
     const tien = gia * slLab;
@@ -5067,7 +5088,7 @@ SCREENS.treatment = () => {
     const phu = staffById(t.assistantId);
     const q = QT.cua(t), xong = (t.cd||[]).length;
     const kq = CDHA.cua(t);
-    return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b>${t.baoHanh ? ' <span class="pill" style="background:#fdecc8;color:#8a5a00">Bảo hành</span>' : ''}<br><span class="sub-line">${h(t.group)}${t.tenLab && Treat.laPhucHinh(t.group) ? ` · Lab: ${h(t.tenLab)}${+t.tienLab ? ' (' + money(t.tienLab) + ')' : ''}` : ''}</span>${kq ? CDHA.dong(kq) : ''}</td>
+    return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b>${t.baoHanh ? ' <span class="pill" style="background:#fdecc8;color:#8a5a00">Bảo hành</span>' : ''}<br><span class="sub-line">${h(t.group)}${t.tenLab && Treat.laPhucHinh(t.group) ? ` · Lab: ${h(t.tenLab)}${+t.tienLab && Perm.xemGiaLab() ? ' (' + money(t.tienLab) + ')' : ''}` : ''}</span>${kq ? CDHA.dong(kq) : ''}</td>
     <td class="num">${h(t.tooth||'—')}</td>
     <td>${(() => {
       /* Ai làm thì lấy từ công đoạn đã ghi — form hạng mục không còn hỏi bác sĩ nữa.
@@ -10584,7 +10605,7 @@ const QT = {
     App.modal('Công đoạn — ' + t.name + (t.tooth ? ' (R' + t.tooth + ')' : ''), `
     <form class="form-grid" onsubmit="QT.ghiSave(event,'${tid}')">
       <div class="note-block full">Khách: <b>${h(c?c.name:'')}</b> · Quy trình: <b>${h(q.ten)}</b> ·
-        Giá dịch vụ: <b>${money(t.price)}</b>${q.truLab?` · Tiền lab: <b>${money(t.tienLab||0)}</b> → tính % trên <b id="qtGoc">${money(goc)}</b>`:''}</div>
+        Giá dịch vụ: <b>${money(t.price)}</b>${q.truLab && !Perm.xemGiaLab() ? ' · đã trừ tiền lab trước khi tính %' : q.truLab?` · Tiền lab: <b>${money(t.tienLab||0)}</b> → tính % trên <b id="qtGoc">${money(goc)}</b>`:''}</div>
       <div class="note-block full" style="border-color:var(--accent)">Khách đã thanh toán cho hạng mục này:
         <b>${money(thu)} / ${money(t.price)}</b> = <b>${Math.round(ty*100)}%</b>.
         Tiền công mọi người nhận <b>đúng bằng phần khách đã trả</b>; khách trả nốt thì phần còn lại tự cộng vào.</div>
@@ -10597,7 +10618,7 @@ const QT = {
         return `<div class="note-block full warn-block">Ca này giảm <b>${Math.round(g)}%</b> —
           ${g >= r.giamNang ? 'theo quy tắc thì <b>không có hoa hồng</b>.'
                             : `hoa hồng bị hạ về mức <b>${r.mucKhiGiam}%</b>.`}</div>`; })()}
-      ${q.truLab?`<div class="f full"><label>Tiền lab (trừ trước khi tính %)${t.tenLab ? ' — ' + h(t.tenLab) : ''}</label>
+      ${q.truLab && Perm.xemGiaLab()?`<div class="f full"><label>Tiền lab (trừ trước khi tính %)${t.tenLab ? ' — ' + h(t.tenLab) : ''}</label>
         ${Tien.o('tienLab', t.tienLab||0, `oninput="QT.tinhLai('${tid}')"`)}
         ${(() => { const gy = GiaLab.goiY().length ? GiaLab.goiY() : q.labGY; return gy.length?`<div class="combo-hint">Mức thường dùng: ${gy.map(([n,v])=>
           `<button type="button" class="link-btn" onclick="this.form.tienLab.value=Tien.dinh('${v}')">${h(n)} ${money(v)}</button>`).join(' · ')}</div>`:''; })()}</div>`:''}
@@ -12314,6 +12335,7 @@ const GiaLab = {
   /* Dùng cho nút điền nhanh "Tiền lab" trong bảng công đoạn */
   goiY(){ return this.ds().map(x => [x.n, +x.p || 0]); },
   bang(){
+    if (!Perm.xemGiaLab()) { App.toast('Giá lab chỉ quản lý xem được'); return; }
     const sua = Perm.can('caidat');
     const ds = this.ds();
     const dong = x => `<tr>
@@ -12389,11 +12411,12 @@ const Lab = {
           onchon: 'Lab.theoRang()'})}</div>
       <div class="f"><label>Số lượng (đơn vị)</label>
         <input type="number" name="qty" value="${l.qty||1}" min="1" oninput="Lab.tinhTien()"></div>
-      <div class="f"><label>Đơn giá lab (đ)</label>
+      ${Perm.xemGiaLab() ? `<div class="f"><label>Đơn giá lab (đ)</label>
         ${Tien.o('donGia', l.donGia || 0, 'oninput="Lab.tinhTien()"')}
         <div class="combo-hint">Tự điền theo bảng giá của lab; sửa tay được nếu lab báo khác.</div></div>
       <div class="f"><label>Thành tiền</label>
-        <div class="tooth-info" id="labTien" style="margin-top:0">${money((+l.donGia||0) * (+l.qty||1))}</div></div>
+        <div class="tooth-info" id="labTien" style="margin-top:0">${money((+l.donGia||0) * (+l.qty||1))}</div></div>`
+        : Tien.an('donGia', l.donGia, `data-mon="${h(Lab.khoaMon(l.labName, l.type))}" data-goc="${+l.donGia || 0}"`)}
       <div class="f"><label>Ngày gởi</label><input type="date" name="sent" value="${h(l.sent||'')}" required></div>
       <div class="f"><label>Hẹn nhận về</label><input type="date" name="due" value="${h(l.due||'')}" required></div>
       <div class="f full"><label>Gắn với lịch hẹn khách (để cảnh báo)</label><select name="apptId"><option value="">— không —</option>
@@ -12421,13 +12444,20 @@ const Lab = {
   },
   /* Điền đơn giá theo bảng của lab. Lab không có bảng giá, hoặc món không có trong
      bảng, thì GIỮ NGUYÊN số đang có — đừng xoá về 0, vì có thể quản lý vừa gõ tay. */
+  khoaMon(lab, ten){ return Combo.norm(String(lab || '').trim()) + '|' + Combo.norm(String(ten || '').trim()); },
   apGia(lab, ten){
     const m = BangLab.mon(lab, ten);
     const ghi = document.getElementById('labGhi');
     if (ghi) ghi.textContent = m ? (m.ghi || '') : '';
     if (m) {
       const o = document.querySelector('[name="donGia"]');
-      if (o) { o.value = Tien.dinh(String(m.p)); }
+      const cu = o && !Perm.xemGiaLab() && o.dataset.mon === Lab.khoaMon(lab, ten) && +o.dataset.goc;
+      if (o) { o.value = Tien.dinh(String(cu || m.p)); }
+    } else if (!Perm.xemGiaLab()) {
+      /* Người này không thấy ô giá để sửa: đổi sang món chưa có giá thì để trống cho
+         quản lý điền, đừng lặng lẽ giữ giá của món trước. Về lại món cũ thì trả giá cũ. */
+      const o = document.querySelector('[name="donGia"]');
+      if (o) o.value = o.dataset.mon === Lab.khoaMon(lab, ten) ? Tien.dinh(String(o.dataset.goc || 0)) : '';
     }
     Lab.tinhTien();
   },

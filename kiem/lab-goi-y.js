@@ -7,6 +7,7 @@ const ctx={console,Date,JSON,Math,Set,Map,String,Object,Array,parseInt,parseFloa
   navigator:{userAgent:'node'},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},
   location:{href:'http://x/'},setTimeout:()=>0,clearTimeout,setInterval:()=>0,clearInterval};
 ctx.window=ctx;ctx.globalThis=ctx;ctx.self=ctx;
+ctx.Cloud={configured:()=>false,who:()=>''};  /* chay offline = quan ly, nen goi y co kem gia */
 vm.createContext(ctx);
 /* money() và Combo.norm() nằm trong app.js; nạp app.js trước rồi mới tới banglab.js */
 vm.runInContext(fs.readFileSync(path.join(G,'config.js'),'utf8'),ctx,{filename:'config.js'});
