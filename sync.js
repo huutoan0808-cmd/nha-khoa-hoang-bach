@@ -376,14 +376,23 @@ const Sync = {
        Trước đây chúng bị đẩy lên thành bản trùng (28/11/2026: 57 dòng mẫu chen vào bảng
        giá thật của Thời Đại). Lần kéo đầy đủ đầu tiên: phòng khám đã có bảng đó trên
        đám mây thì bỏ các dòng mẫu chưa từng đồng bộ của máy này. */
+    /* Nhận ra dòng mẫu bằng _up: dòng người dùng thêm/sửa đều được stamp() đóng _up, dòng
+       mẫu thì không bao giờ có. ĐỪNG dựa vào db.syncIds — app.js gọi snapshot() ngay lúc
+       mở app, trước lần kéo đầu, nên id mẫu đã nằm sẵn trong đó (lỗi tới v322: mỗi máy
+       mới đẩy lên thêm một bộ mẫu). Bỏ dòng mẫu thì bỏ id ở cả hai bản chụp, để sót là
+       stamp() sinh dấu xóa rác. */
     if (lanDau) ['services', 'giaLab'].forEach(t => {
       const coTren = new Set((byTbl[t] || []).filter(r => !r.deleted).map(r => String(r.id).slice(t.length + 1)));
       if (!coTren.size) return;
-      const daBiet = (db.syncIds || {})[t] || {};
-      const sh = this.shadow[t] || {};
-      const truoc = (db[t] || []).length;
-      db[t] = (db[t] || []).filter(r => !r || !r.id || coTren.has(r.id) || daBiet[r.id]);
-      (truoc !== db[t].length) && Object.keys(sh).forEach(id => { if (!coTren.has(id) && !daBiet[id]) delete sh[id]; });
+      const bo = new Set();
+      db[t] = (db[t] || []).filter(r => {
+        if (!r || !r.id || r._up || coTren.has(r.id)) return true;
+        bo.add(r.id); return false;
+      });
+      if (!bo.size) return;
+      const sh = this.shadow[t] || {}, ds = (db.syncIds || {})[t];
+      bo.forEach(id => { delete sh[id]; if (ds && !Array.isArray(ds)) delete ds[id]; });
+      if (Array.isArray(ds)) db.syncIds[t] = ds.filter(id => !bo.has(id));
     });
     /* Kết quả của Cơ sở CĐHA (cdha.html ghi). Chỉ đọc: không nằm trong SYNC_TABLES nên
        không bao giờ bị đẩy ngược lên đè mất kết luận KTV vừa ghi.
