@@ -307,7 +307,12 @@ async function load() {
   /* Đọc từ IndexedDB; máy cũ còn dữ liệu ở localStorage thì Kho tự chép sang một
      lần rồi mới xoá bản cũ (xem kho.js). */
   let raw = '';
-  try { raw = await Kho.layChuoi(); } catch(e){ raw = ''; }
+  try { raw = await Kho.layChuoi(); }
+  catch(e){
+    /* Quá giờ: để nguyên db = null, KHÔNG dựng dữ liệu rỗng, KHÔNG save() */
+    if (e && e.quaGio) return;
+    raw = '';
+  }
   /* Bản trên máy đang mã hóa: chưa mở khóa thì chưa có dữ liệu thật. Tuyệt đối
      KHÔNG gọi save() ở nhánh này — save() sẽ ghi đè bản mã hóa bằng dữ liệu rỗng. */
   if (typeof Mahoa !== 'undefined' && Mahoa.laGoi(raw)) {
@@ -320,6 +325,8 @@ async function load() {
   migrate(); save();
 }
 function save() {
+  /* Chưa đọc được kho thì không có gì đúng để ghi — ghi là đè mất hồ sơ thật */
+  if (typeof Kho !== 'undefined' && Kho.quaGio) return false;
   /* Bảng phân bổ tiền đã thu tính sẵn cho nhanh — dữ liệu đổi thì phải tính lại */
   if (typeof QT !== 'undefined') QT._thu = null;
   _noBang = null;          /* dữ liệu vừa đổi — bảng tra công nợ phải dựng lại */
@@ -14629,11 +14636,26 @@ function veThanhDau(){
   if (nut && !CFG('coCDHA', true)) nut.style.display = 'none';
 }
 
+/* Màn hình khi chờ đọc kho quá lâu. Giấu các nút trên thanh đầu (sao lưu, phục hồi,
+   đồng bộ, tài khoản) vì chúng đều cần dữ liệu đã nạp. */
+function veThuLai(){
+  const nut = document.querySelector('.topbar-right');
+  if (nut) nut.style.display = 'none';
+  $('#mainArea').innerHTML = `<div class="card" role="alert" style="max-width:520px;margin:32px auto;padding:24px">
+    <h2 style="margin:0 0 12px">Chưa mở được dữ liệu trên máy này</h2>
+    <p style="margin:0 0 8px">App đã chờ ${Math.round(Kho.CHO_TOI_DA / 1000)} giây mà chưa đọc được. App đang dừng, không ghi và không đồng bộ gì.</p>
+    <p style="margin:0 0 8px">Đóng các tab hoặc cửa sổ khác đang mở app này, rồi bấm Thử lại. Vẫn vậy thì đóng hẳn trình duyệt và mở lại.</p>
+    <p style="margin:0 0 16px"><b>Đừng xoá lịch sử hay dữ liệu trình duyệt</b>, hồ sơ chưa đồng bộ sẽ mất.</p>
+    <button class="btn primary" onclick="location.reload()">Thử lại</button></div>`;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   /* CHỜ đọc kho xong. Không chờ thì mọi thứ bên dưới chạy trên db rỗng: màn hình vẽ
      trắng, Vet.chup() chụp bản rỗng làm mốc, Sync đẩy bản rỗng lên đám mây. */
   try { await daNapKho; } catch(e){}
   veThanhDau();
+  /* Dừng hẳn ở đây: mọi thứ bên dưới (đồng bộ, tự động, vẽ màn hình) đều cần db */
+  if (Kho.quaGio) { veThuLai(); return; }
   $('#restoreFile').addEventListener('change', ev => {
     const f = ev.target.files[0]; if (!f) return;
     if (!confirm('Phục hồi từ file "' + f.name + '"? Dữ liệu hiện tại trên máy sẽ bị THAY THẾ toàn bộ.')) { ev.target.value=''; return; }

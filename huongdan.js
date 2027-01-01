@@ -197,7 +197,7 @@ const HUONG_DAN = [
   { n:'Gặp sự cố', man:'', t:'Mất mạng giữa chừng', k:'mat mang rot mang wifi internet offline',
     b:['Cứ nhập tiếp, dữ liệu nằm trên máy đang dùng.', 'Đừng đăng xuất, đừng xoá lịch sử trình duyệt.', 'Có mạng lại thì bấm <b>⟳ Đồng bộ dữ liệu</b>.'] },
   { n:'Gặp sự cố', man:'', t:'Màn hình trắng, bấm không ăn', k:'trang man hinh dung treo lag loi khong bam duoc',
-    b:['Bấm nút tròn <b>Tài khoản</b> → <b>Tải lại bản mới nhất</b>.', 'Không bấm được thì đóng hẳn app rồi mở lại.', 'Vẫn lỗi: chụp màn hình gửi quản lý, ghi rõ lúc đó đang làm gì.'] },
+    b:['Hiện “Chưa mở được dữ liệu trên máy này”: đóng các tab khác đang mở app, rồi bấm <b>Thử lại</b>. Đừng xoá dữ liệu trình duyệt.', 'Màn hình trắng: bấm nút tròn <b>Tài khoản</b> → <b>Tải lại bản mới nhất</b>.', 'Không bấm được thì đóng hẳn app rồi mở lại.', 'Vẫn lỗi: chụp màn hình gửi quản lý, ghi rõ lúc đó đang làm gì.'] },
   { n:'Gặp sự cố', man:'', t:'Ba điều tuyệt đối tránh', k:'cam khong duoc luu y quan trong an toan bao mat',
     b:['Không dùng chung tài khoản hoặc cho mượn mật khẩu.', 'Không xoá lịch sử, dữ liệu trình duyệt khi app chưa đồng bộ xong.', 'Không chụp hồ sơ khách gửi ra ngoài phòng khám.'] },
 ];

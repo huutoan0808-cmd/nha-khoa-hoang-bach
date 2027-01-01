@@ -25,6 +25,13 @@ chừng thì bản ghi mới lên hết còn dấu xoá ở lại, hai bản cù
 Bài kiểm giả lập mất mạng sau lô thứ 3 trên **cả hai kho** (`emr` và `records`) và đòi:
 phần gửi được phải toàn là dấu xoá, không dòng sống nào chen lên trước.
 
+## gioi-han-cho-kho.js
+
+Gò Quao 01/2027: app mở lên trắng trơn. Nghi IndexedDB treo, không trả lời mà cũng không
+báo lỗi. Bài kiểm giả kho treo và đòi: hết giờ chờ thì `load()` dừng, `db` để trống,
+không ghi chỗ nào; đọc chậm mà chưa quá giờ thì vẫn mở bình thường; kho báo lỗi thật thì
+vẫn lùi về localStorage như trước.
+
 ## menu-tai-khoan.js
 
 Nút **Tải lại bản mới nhất** phải nằm trong menu Tài khoản, hiện cho **mọi quyền**.
