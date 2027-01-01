@@ -292,3 +292,8 @@ Chấm công theo vị trí (v310), GPS giả: mạng khớp thì không hỏi v
 
 Tab Hoa hồng có ô chọn tháng: tổng, từng người và bảng chi tiết phải cùng đi theo tháng đã chọn;
 bỏ trống thì về tháng này.
+
+## kpi-chon-thang.js
+
+Tab KPI có ô chọn tháng: doanh thu, thưởng/phạt đi theo tháng đã chọn; xem tháng cũ thì giấu nút Thêm
+vì khoản mới luôn ghi ngày hôm nay.
