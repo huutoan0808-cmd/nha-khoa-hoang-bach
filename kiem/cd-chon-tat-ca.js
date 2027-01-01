@@ -33,7 +33,7 @@ kiem('co o Chon tat ca', o.includes('id="cdTatCa"') && o.includes('Chọn tất 
 kiem('chua tick buoc nao thi khong tick', !/id="cdTatCa" checked/.test(o));
 o=Cust.khoiCongDoanNhieu(['t1'],{congDoan:['b1','b2']});
 kiem('du buoc thi tu tick', /id="cdTatCa" checked/.test(o));
-const hop=[{checked:false},{checked:false}], tc={checked:false,indeterminate:false};
+const hop=[{checked:false,dataset:{}},{checked:false,dataset:{}}], tc={checked:false,indeterminate:false};
 ctx.document.querySelector=s=>s==='#modalBody form'?{querySelectorAll:q=>q.includes('congDoan')?hop:[],querySelector:q=>q==='#cdTatCa'?tc:null}:null;
 Cust.cdChonTatCa(true); kiem('bam chon tat ca tick het', hop.every(x=>x.checked));
 hop[0].checked=false; Cust.cdDongBoTatCa(); kiem('bo mot buoc thi o tat ca gach ngang', !tc.checked && tc.indeterminate);

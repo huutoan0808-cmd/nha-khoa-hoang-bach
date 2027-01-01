@@ -701,6 +701,21 @@ function migrate() {
     });
     db.clinic.tuVan2 = 1;
   }
+  /* Đặt chốt / đổi vật liệu (02/01/2027): là phần CỘNG THÊM 10%, không nằm trong tổng
+     các công đoạn. Trước đây là dòng "Trám kết thúc CÓ ĐẶT CHỐT" 20% tick THAY cho trám
+     kết thúc. Giữ dòng đó cho ca đã ghi (cu) để tiền công cũ không đổi, thêm dòng mới.
+     Quản lý đã tự sửa số khác thì không đụng. Chạy lại mỗi lần mở app cũng vô hại vì
+     dòng cũ đã mang cờ cu. */
+  {
+    const q = (db.quyTrinh || []).find(x => x.id === 'qt_noinha'), ds = (q && q.buoc) || [];
+    const i = ds.findIndex(b => b.b === 'nn_tramchot'), c = ds[i];
+    if (c && !c.cu && c.tien == null && +c.tt === 20 && +c.p10 === 2 && +c.p30 === 6
+        && ds.some(b => b.b === 'nn_tram') && !ds.some(b => b.b === 'nn_chot')) {
+      c.cu = 1; c.thay = 'nn_tram';
+      ds.splice(i + 1, 0, {b:'nn_chot', t:'Có đặt chốt / đổi vật liệu', tt:10, p10:1, p30:3, them:1});
+      q._up = Date.now();
+    }
+  }
   /* Danh sách 15 dịch vụ cơ bản trước đây được TỰ THÊM LẠI mỗi lần mở app nếu thiếu.
      Nay đã có bảng giá chính thức 140 món thay thế, nên bỏ hẳn việc tự thêm — không thì
      mỗi lần mở app nó lại dựng lại 15 món giá 0 trùng tên với bảng giá, làm ô gợi ý
@@ -3383,16 +3398,21 @@ const Cust = {
     const buoiNay = new Set(this.maBuoc(cuaCu || []));
     const rang = ds.map(t => t.tooth ? 'R' + t.tooth : t.name).join(', ');
     const ten = id => (staffById(id) || {}).name || '';
-    const buoc = q.buoc.map(b => {
+    /* Dòng ngừng dùng chỉ hiện khi ca này đã ghi nó từ trước */
+    const hien = q.buoc.filter(b => !b.cu || cua.has(b.b) || ds.some(t => (t.cd || []).some(x => x.b === b.b)));
+    const buoc = hien.map(b => {
       const muc = ds.map(t => (t.cd || []).find(x => x.b === b.b));
       const xong = muc.every(Boolean) && !buoiNay.has(b.b);
-      return {b, xong, an: xong && !!bs && muc.every(x => x.s === bs),
+      /* Ca cũ đã ghi "trám có đặt chốt" thì bước trám coi như tính rồi, tick thêm là tính đôi */
+      const thay = !b.cu && QT.maTuongDuong(q, b.b).some(ma => ma !== b.b && ds.some(t => (t.cd || []).some(x => x.b === ma)));
+      return {b, xong, thay, tay: !!(b.them || b.cu || thay), an: xong && !!bs && muc.every(x => x.s === bs),
         daLam: ds.filter((t, i) => muc[i]),
         nguoi: [...new Set(muc.filter(Boolean).map(x => ten(x.s)).filter(Boolean))].join(', ')};
     });
     /* "Chọn tất cả" chỉ gồm bước chưa làm xong: gom luôn bước của người khác là một cú
-       bấm chuyển hết hoa hồng của họ mà không ai hay */
-    const conLai = buoc.filter(x => !x.xong);
+       bấm chuyển hết hoa hồng của họ mà không ai hay. Phần cộng thêm (đặt chốt...) không
+       phải ca nào cũng có nên cũng để tự tay tick */
+    const conLai = buoc.filter(x => !x.xong && !x.tay);
     const du = conLai.every(x => cua.has(x.b.b));
     const coChuyen = !!bs && buoc.some(x => x.xong && !x.an);
     return `${conLai.length ? `<div class="check-row" style="margin-bottom:4px"><label style="font-weight:600">
@@ -3405,8 +3425,8 @@ const Cust = {
       if (x.an) return `<span class="sub-line" title="${h(x.nguoi)} đã làm công đoạn này">✓ ${h(b.t)}</span>`;
       const nhan = n === ds.length ? ' ✓' : n ? ` (${n}/${ds.length})` : '';
       return `<label title="${n ? 'Đã làm ở ' + h(x.daLam.map(t => 'R' + (t.tooth||'?')).join(', ') + (x.nguoi ? ' — ' + x.nguoi : '')) : 'Chưa làm'}">
-        <input type="checkbox" name="congDoan" value="${h(b.b)}"${x.xong ? ' data-xong="1"' : ''}${cua.has(b.b) ? ' checked' : ''}>
-        ${h(b.t)}${nhan}${n && x.nguoi ? ` <span class="sub-line">${h(x.nguoi)}</span>` : ''}</label>`;
+        <input type="checkbox" name="congDoan" value="${h(b.b)}"${x.xong ? ' data-xong="1"' : ''}${x.tay ? ' data-them="1"' : ''}${cua.has(b.b) ? ' checked' : ''}>
+        ${h(b.t)}${b.them ? ' <span class="sub-line">(cộng thêm)</span>' : x.thay ? ' <span class="sub-line">(đã tính ở dòng có đặt chốt)</span>' : ''}${nhan}${n && x.nguoi ? ` <span class="sub-line">${h(x.nguoi)}</span>` : ''}</label>`;
     }).join('')}</div>
     ${coChuyen ? `<div class="combo-hint">Công đoạn đã ✓ của người khác: tick vào là <b>chuyển hoa hồng</b> công đoạn đó sang <b>${h(ten(bs) || 'bác sĩ đang chọn')}</b>. Không làm lại thì để trống.</div>` : ''}
     <div class="combo-hint">Tick một lần là ghi cho <b>cả ${ds.length} răng</b>: ${h(rang)}.
@@ -3428,14 +3448,14 @@ const Cust = {
   cdChonTatCa(dang){
     const f = document.querySelector('#modalBody form'); if (!f) return;
     f.querySelectorAll('[name="congDoan"]').forEach(x => {
-      if (!dang) x.checked = false; else if (!(x.dataset || {}).xong) x.checked = true;
+      if (!dang) x.checked = false; else if (!(x.dataset || {}).xong && !(x.dataset || {}).them) x.checked = true;
     });
     this.tinhTrangThaiDV();
   },
   cdDongBoTatCa(){
     const f = document.querySelector('#modalBody form'); if (!f) return;
     const o = f.querySelector('#cdTatCa'); if (!o) return;
-    const ds = [...f.querySelectorAll('[name="congDoan"]')].filter(x => !(x.dataset || {}).xong);
+    const ds = [...f.querySelectorAll('[name="congDoan"]')].filter(x => !(x.dataset || {}).xong && !(x.dataset || {}).them);
     const co = ds.filter(x => x.checked).length;
     o.checked = !!ds.length && co === ds.length;
     o.indeterminate = co > 0 && co < ds.length;
@@ -3498,8 +3518,8 @@ const Cust = {
     const q = QT.cua(ds[0]);
     if (!q || !(q.buoc || []).length) return false;
     const boDi = this.maBuoc(cuaCu).filter(b => !tick.includes(b));
-    return ds.every(t => q.buoc.every(b =>
-      tick.includes(b.b) || ((t.cd || []).some(x => x.b === b.b) && !boDi.includes(b.b))));
+    const co = (t, ma) => tick.includes(ma) || ((t.cd || []).some(x => x.b === ma) && !boDi.includes(ma));
+    return ds.every(t => QT.buocThuong(q).every(b => QT.maTuongDuong(q, b.b).some(ma => co(t, ma))));
   },
   tinhTrangThaiDV(){
     const f = document.querySelector('#modalBody form'); if (!f) return;
@@ -5138,7 +5158,7 @@ SCREENS.treatment = () => {
   const itemRows = items.map(t => {
     const st = trangThaiMau(t.status);
     const phu = staffById(t.assistantId);
-    const q = QT.cua(t), xong = (t.cd||[]).length;
+    const q = QT.cua(t), xong = QT.demXong(q, t);
     const kq = CDHA.cua(t);
     return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b>${t.baoHanh ? ' <span class="pill" style="background:#fdecc8;color:#8a5a00">Bảo hành</span>' : ''}<br><span class="sub-line">${h(t.group)}${t.tenLab && Treat.laPhucHinh(t.group) ? ` · Lab: ${h(t.tenLab)}${+t.tienLab && Perm.xemGiaLab() ? ' (' + money(t.tienLab) + ')' : ''}` : ''}</span>${kq ? CDHA.dong(kq) : ''}</td>
     <td class="num">${h(t.tooth||'—')}</td>
@@ -5153,7 +5173,7 @@ SCREENS.treatment = () => {
     <td><span class="pill ${st}">${t.status}</span></td>
     <td class="r num">${money(t.price)}${(t.sl>1||t.giamPct||t.giamTien)?`<br><span class="sub-line">${money(t.donGia!=null?t.donGia:t.price)}${t.sl>1?' × '+t.sl:''}${(t.giamPct||t.giamTien)?' · giảm'+(t.giamPct?' '+t.giamPct+'%':'')+(t.giamTien?' '+money(t.giamTien):''):''}</span>`:''}</td>
     <td onclick="event.stopPropagation()">${q
-      ? `<button class="btn small" onclick="QT.ghi('${t.id}')">Công đoạn ${xong}/${q.buoc.length}</button>`
+      ? `<button class="btn small" onclick="QT.ghi('${t.id}')">Công đoạn ${xong}/${QT.buocThuong(q).length}</button>`
       : '<span class="sub-line">—</span>'}</td></tr>`;
   }).join('') || '<tr><td colspan="6" class="sub-line">Chưa có dịch vụ nào — bấm "Thêm dịch vụ".</td></tr>';
 
@@ -7743,7 +7763,7 @@ const Svc = {
       <td class="r num">${dem(g)}</td>
       <td>${(() => {
         const q = QT.ds().find(x => (x.nhom||[]).includes(g));
-        const n = q ? (q.buoc||[]).length : 0;
+        const n = q ? (q.buoc||[]).filter(b => !b.cu).length : 0;
         if (q && q.khongChia) return `<span class="pill mutedp">không chia hoa hồng</span>
           <br><button class="btn small" onclick="QT.bangNhom('${h(g).replace(/'/g,"\\'")}')">Sửa</button>`;
         return `${n ? `<b>${n} công đoạn</b> · tổng tỷ trọng ${QT.tongPct(q)}%`
@@ -10192,7 +10212,8 @@ const QT = {
       {b:'nn_bot',     t:'Trám bít ống tuỷ (BOT)',                  tt:10, p10:1,   p30:3},
       {b:'nn_thuoc',   t:'Đặt / thay thuốc (mỗi lần)',              tt:5,  p10:0.5, p30:1.5},
       {b:'nn_tram',    t:'Trám kết thúc',                           tt:10, p10:1,   p30:3},
-      {b:'nn_tramchot',t:'Trám kết thúc CÓ ĐẶT CHỐT (đổi vật liệu)',tt:20, p10:2,   p30:6},
+      {b:'nn_tramchot',t:'Trám kết thúc CÓ ĐẶT CHỐT (đổi vật liệu)',tt:20, p10:2,   p30:6, cu:1, thay:'nn_tram'},
+      {b:'nn_chot',    t:'Có đặt chốt / đổi vật liệu',              tt:10, p10:1,   p30:3, them:1},
       {b:'nn_tk',      t:'Tái khám + chụp phim kiểm tra sau 6 tháng',tt:5, p10:0.5, p30:1.5},
      ]},
     {id:'qt_tram', ten:'Trám răng', nhom:['Trám răng'], truLab:false, labGY:[],
@@ -10451,7 +10472,9 @@ const QT = {
     return null;
   },
   /* Dòng ghi thêm dưới tên công đoạn khi trợ thủ ăn khoán */
-  dongTT(b){ return b.tien == null && b.tienTT != null
+  dongTT(b){ return (b.them ? '<br><span class="sub-line">Cộng thêm khi có làm, không tính vào tổng</span>' : '')
+    + this.dongKhoanTT(b); },
+  dongKhoanTT(b){ return b.tien == null && b.tienTT != null
     ? `<br><span class="sub-line">Trợ thủ: ${money(b.tienTT)}/lần</span>` : ''; },
   /* Tiền công ĐẦY ĐỦ của một bước, chưa xét khách đã trả tới đâu */
   tienBuocDay(t, q, buoc, st){
@@ -10633,7 +10656,7 @@ const QT = {
     }
     const daLam = t.cd || [];
     const ty = this.tyLeThu(t), thu = this.daThu(t);
-    const rows = q.buoc.map(b => {
+    const rows = q.buoc.filter(b => !b.cu || daLam.some(y => y.b === b.b)).map(b => {
       const x = daLam.find(y => y.b === b.b) || {};
       const st = staffById(x.s);
       /* Chưa chọn người làm thì để gạch ngang, đừng hiện số — hiện số lúc chưa có ai
@@ -10642,8 +10665,8 @@ const QT = {
       const thuc = day == null ? null : day * ty;
       return `<tr>
         <td><label style="display:flex;gap:8px;align-items:center;cursor:pointer">
-          <input type="checkbox" name="lam" value="${b.b}"${x.s?' checked':''} onchange="QT.tickBuoc(this,'${tid}')"> <b>${h(b.t)}</b></label>
-          <span class="sub-line" id="ty_${b.b}">${st ? this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%')
+          <input type="checkbox" name="lam" value="${b.b}"${b.them || b.cu ? ' data-them="1"' : ''}${x.s?' checked':''} onchange="QT.tickBuoc(this,'${tid}')"> <b>${h(b.t)}</b></label>
+          ${b.them ? '<span class="sub-line">Cộng thêm, tick khi có làm · </span>' : ''}<span class="sub-line" id="ty_${b.b}">${st ? this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%')
                                       : this.moTaBuoc(b) + ' (10% · 30%)'}</span></td>
         <td data-l="Người làm"><select name="ng_${b.b}" onchange="QT.doiNguoi(this,'${b.b}','${tid}')">
           <option value="">— chọn người làm —</option>
@@ -10697,11 +10720,17 @@ const QT = {
     const f = document.querySelector('#modalBody form'); if (!f) return;
     const ai = (document.getElementById('nguoiTatCa') || {}).value || '';
     if (!ai) { App.toast('Chọn người làm trước đã'); return; }
-    f.querySelectorAll('[name="lam"]').forEach(x => { x.checked = true; });
-    f.querySelectorAll('select[name^="ng_"]').forEach(x => { x.value = ai; });
+    /* Phần cộng thêm (đặt chốt / đổi vật liệu) chỉ tính khi có làm thật: không tự tick,
+       nhưng đã tick sẵn thì gán người như các dòng khác. */
+    let n = 0, sot = false;
+    f.querySelectorAll('[name="lam"]').forEach(x => {
+      if (x.dataset.them && !x.checked) { sot = true; return; }
+      x.checked = true; n++;
+      const o = f.querySelector(`select[name="ng_${x.value}"]`); if (o) o.value = ai;
+    });
     this.tinhLai(tid);
-    App.toast('Đã gán cả ' + f.querySelectorAll('[name="lam"]').length + ' công đoạn cho '
-      + ((staffById(ai) || {}).name || ''));
+    App.toast('Đã gán ' + n + ' công đoạn cho ' + ((staffById(ai) || {}).name || '')
+      + (sot ? '. Có phần cộng thêm thì tick riêng' : ''));
   },
   /* Tick một công đoạn: chưa có người làm thì tự điền (người ở ô "làm tất cả",
      không thì người của dòng gần nhất đã chọn). Không có ai để điền thì đưa ô
@@ -10819,12 +10848,12 @@ const QT = {
         Áp cho: ${(q.dv || []).length ? (q.dv).map(h).join(' · ') : '<i>chưa gán danh mục nào</i>'}</div>
       ${(q.buoc || []).length ? `<div class="tbl-wrap"><table style="min-width:480px">
         <thead><tr><th>Công đoạn</th><th class="r">Lương 10%</th><th class="r">Lương 30%</th><th></th></tr></thead>
-        <tbody>${q.buoc.map((b, i) => `<tr><td>${h(b.t)}${this.dongTT(b)}</td>
+        <tbody>${q.buoc.map((b, i) => b.cu ? '' : `<tr><td>${h(b.t)}${this.dongTT(b)}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p10 != null ? b.p10 : (b.p || 0)) + '%'}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p30 != null ? b.p30 : (b.p || 0)) + '%'}</td>
           <td style="white-space:nowrap">
-            <button class="btn small" ${i === 0 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},-1)">↑</button>
-            <button class="btn small" ${i === q.buoc.length - 1 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},1)">↓</button>
+            <button class="btn small" ${this.buocKe(q, i, -1) < 0 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},-1)">↑</button>
+            <button class="btn small" ${this.buocKe(q, i, 1) < 0 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},1)">↓</button>
             <button class="btn small" onclick="QT.buocForm('${q.id}','${b.b}')">Sửa</button></td></tr>`).join('')}</tbody></table></div>`
         : '<div class="note-block warn-block">Chưa có công đoạn nào.</div>'}
       <div class="form-actions" style="margin-top:12px;flex-wrap:wrap;gap:6px">
@@ -10857,13 +10886,13 @@ const QT = {
       })()}
       ${(q.buoc || []).length ? `<div class="tbl-wrap"><table style="min-width:520px">
         <thead><tr><th>Công đoạn</th><th class="r">Tỷ trọng</th><th class="r">Lương 10%</th><th class="r">Lương 30%</th><th></th></tr></thead>
-        <tbody>${q.buoc.map((b, i) => `<tr><td>${h(b.t)}${this.dongTT(b)}</td>
-          <td class="r num">${b.tien != null ? '—' : (b.tt != null ? b.tt + '%' : '—')}</td>
+        <tbody>${q.buoc.map((b, i) => b.cu ? '' : `<tr><td>${h(b.t)}${this.dongTT(b)}</td>
+          <td class="r num">${b.tien != null ? '—' : (b.tt != null ? (b.them ? '+' : '') + b.tt + '%' : '—')}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p10 != null ? b.p10 : (b.p || 0)) + '%'}</td>
           <td class="r num">${b.tien != null ? money(b.tien) : (b.p30 != null ? b.p30 : (b.p || 0)) + '%'}</td>
           <td style="white-space:nowrap">
-            <button class="btn small" ${i === 0 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},-1)">↑</button>
-            <button class="btn small" ${i === q.buoc.length - 1 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},1)">↓</button>
+            <button class="btn small" ${this.buocKe(q, i, -1) < 0 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},-1)">↑</button>
+            <button class="btn small" ${this.buocKe(q, i, 1) < 0 ? 'disabled' : ''} onclick="QT.buocDoiCho('${q.id}',${i},1)">↓</button>
             <button class="btn small" onclick="QT.buocForm('${q.id}','${b.b}')">Sửa</button></td></tr>`).join('')}</tbody>
         <tfoot><tr><td><b>Cộng</b></td><td class="r num"><b>${tong}%</b></td><td class="r num">${+(tong*0.1).toFixed(1)}%</td>
           <td class="r num">${+(tong*0.3).toFixed(1)}%</td><td></td></tr></tfoot></table></div>`
@@ -10892,8 +10921,8 @@ const QT = {
   /* Đổi thứ tự công đoạn — thứ tự này là thứ tự làm thật ở ghế nên phải sửa được */
   buocDoiCho(qid, i, huong){
     const q = this.boId(qid); if (!q || !q.buoc) return;
-    const j = i + huong;
-    if (j < 0 || j >= q.buoc.length) return;
+    const j = this.buocKe(q, i, huong);
+    if (j < 0) return;
     const t = q.buoc[i]; q.buoc[i] = q.buoc[j]; q.buoc[j] = t;
     q._up = Date.now();
     save();
@@ -10938,8 +10967,8 @@ const QT = {
           <span class="spacer"></span><span class="pill ${this.tongPct(q)>100?'danger':'mutedp'}">${this.tongPct(q)}%</span></div>
         <div class="card-b">${(q.buoc||[]).length ? `<div class="tbl-wrap"><table style="min-width:520px">
           <thead><tr><th>Công đoạn</th><th class="r">Tỷ trọng</th><th class="r">Lương 10%</th><th class="r">Lương 30%</th><th></th></tr></thead>
-          <tbody>${q.buoc.map(b=>`<tr><td>${h(b.t)}${this.dongTT(b)}</td>
-            <td class="r num">${b.tien!=null?'—':(b.tt!=null?b.tt+'%':'—')}</td>
+          <tbody>${q.buoc.filter(b=>!b.cu).map(b=>`<tr><td>${h(b.t)}${this.dongTT(b)}</td>
+            <td class="r num">${b.tien!=null?'—':(b.tt!=null?(b.them?'+':'')+b.tt+'%':'—')}</td>
             <td class="r num">${b.tien!=null?money(b.tien):(b.p10!=null?b.p10:(b.p||0))+'%'}</td>
             <td class="r num">${b.tien!=null?money(b.tien):(b.p30!=null?b.p30:(b.p||0))+'%'}</td>
             <td><button class="btn small" onclick="QT.buocForm('${q.id}','${b.b}')">Sửa</button></td></tr>`).join('')}</tbody></table></div>`
@@ -10953,7 +10982,20 @@ const QT = {
         ${an.map(q => `<span style="display:inline-block;margin:6px 8px 0 0">${h(q.ten)}
           <button class="btn small" onclick="QT.qtDungLai('${q.id}')">Dùng lại</button></span>`).join('')}</div>` : ''}`);
   },
-  tongPct(q){ return +(q.buoc||[]).reduce((s,b) => s + (b.tt != null ? +b.tt : (b.p || 0)), 0).toFixed(1); },
+  /* Ba loại công đoạn: thường; "them" = cộng thêm khi có làm (đặt chốt / đổi vật liệu),
+     không nằm trong tổng; "cu" = dòng ngừng dùng, chỉ giữ để ca đã ghi tính đúng tiền. */
+  buocThuong(q){ return ((q && q.buoc) || []).filter(b => !b.them && !b.cu); },
+  /* Dòng cũ có thể đã ghi THAY cho một công đoạn thường (trám có chốt thay trám kết thúc) */
+  maTuongDuong(q, ma){ return [ma].concat(((q && q.buoc) || []).filter(b => b.cu && b.thay === ma).map(b => b.b)); },
+  demXong(q, t){ return this.buocThuong(q).filter(b =>
+    this.maTuongDuong(q, b.b).some(ma => (t.cd || []).some(x => x.b === ma))).length; },
+  /* Vị trí công đoạn kế bên đang hiện, bỏ qua dòng ngừng dùng; hết thì -1 */
+  buocKe(q, i, huong){
+    let j = i + huong;
+    while (q.buoc[j] && q.buoc[j].cu) j += huong;
+    return q.buoc[j] ? j : -1;
+  },
+  tongPct(q){ return +this.buocThuong(q).reduce((s,b) => s + (b.tt != null ? +b.tt : (b.p || 0)), 0).toFixed(1); },
   /* Mô tả một công đoạn cho gọn: trả khoán thì ghi tiền, còn lại ghi cả hai nhóm lương */
   moTaBuoc(b){
     if (b.tien != null) return money(b.tien) + '/lần';
@@ -10981,6 +11023,8 @@ const QT = {
         <input type="number" name="p30" step="0.1" min="0" max="100" value="${b.p30!=null?b.p30:(b.p!=null?b.p:'')}"></div>
       <div class="f"><label>Hoặc trả khoán theo lần (₫)</label>${Tien.o('tien', b.tien!=null?b.tien:'')}</div>
       <div class="f"><label>Riêng trợ thủ: trả khoán theo lần (₫)</label>${Tien.o('tienTT', b.tienTT!=null?b.tienTT:'')}</div>
+      <div class="f full"><div class="check-row"><label><input type="checkbox" name="them" value="1"${b.them ? ' checked' : ''}>
+        Phần <b>cộng thêm</b> khi có làm, không tính vào tổng tỷ trọng</label></div></div>
       <div class="note-block full">Gõ <b>tỷ trọng</b> thì hai ô dưới tự điền (tỷ trọng × 10% và × 30%) — sửa đè lên được
         nếu bảng của phòng khám ghi khác. Có <b>tiền khoán</b> thì mọi phần trăm bị bỏ qua, dùng cho
         tư vấn implant, phụ implant, PRF. Ô <b>riêng trợ thủ</b>: trợ thủ, phụ tá, lễ tân nhận đúng số tiền đó,
@@ -11008,6 +11052,7 @@ const QT = {
       App.toast('Phải nhập phần trăm cho ít nhất một nhóm lương, hoặc tiền khoán'); return;
     }
     const o = {t: (d.t||'').trim()};
+    if (d.them) o.them = 1;
     if (tien) o.tien = tien;
     else {
       if (tt != null) o.tt = tt;
@@ -11016,8 +11061,9 @@ const QT = {
       if (tienTT) o.tienTT = tienTT;
     }
     let b = bid && this.buocCua(q, bid);
-    if (b) { delete b.p; delete b.p10; delete b.p30; delete b.tt; delete b.tien; delete b.tienTT; Object.assign(b, o); }
+    if (b) { delete b.p; delete b.p10; delete b.p30; delete b.tt; delete b.tien; delete b.tienTT; delete b.them; Object.assign(b, o); }
     else q.buoc.push(Object.assign({b: 'b' + uid()}, o));
+    q._up = Date.now();
     save();
     if (this._veNhom) this.bangNhom(this._veNhom); else this.bang();
     App.toast('Đã lưu công đoạn ✓');
