@@ -54,8 +54,14 @@ const tb=()=>db().thongBao;
 console.log('--- 1. Don nghi gap -> thong bao mang ma don, bam vao mo dung don ---');
 nen(); ctx.__AI='t1@vi-du.test';
 Nghi.save({preventDefault(){},target:{__d:{staffId:'t1',loai:'Cả ngày',tuNgay:ISO(1),lyDo:'Con om'}}},'');
-const maDon=db().nghiPhep[0].id;
-kiem('thong bao co ref = ma don', tb()[0] && tb()[0].ref===maDon, tb()[0]&&tb()[0].ref);
+kiem('don gap khong duoc nhan, quan ly co thong bao', db().nghiPhep.length===0 && tb()[0] && tb()[0].loai==='nghichan');
+ctx.__AI='ql@vi-du.test'; sach(); CV.moThongBao(tb()[0].id);
+kiem('bam vao toi tab Nghi phep', ctx.__DI==='hr' && App.state.hrTab==='nghiphep');
+/* đơn chờ duyệt từ trước vẫn phải mở đúng đơn */
+const maDon='cho1'; db().thongBao.length=0;
+db().nghiPhep.push({id:maDon,staffId:'t1',loai:'Cả ngày',tuNgay:ISO(1),trangThai:'Chờ duyệt'});
+ctx.__AI='t1@vi-du.test'; CV.baoQuanLy('nghi','Thao xin nghi',maDon);
+kiem('thong bao co ref = ma don', tb()[0] && tb()[0].ref===maDon);
 ctx.__AI='ql@vi-du.test'; sach();
 CV.moThongBao(tb()[0].id);
 kiem('di toi trang Nhan su', ctx.__DI==='hr');
