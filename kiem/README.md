@@ -287,3 +287,8 @@ Chấm công theo vị trí (v310), GPS giả: mạng khớp thì không hỏi v
 
 ## kieu-thao-lap.js
 Ô Kiểu tháo lắp có thêm Sửa hàm / phụ kiện (v316): phụ kiện tự chọn đúng kiểu, mở ca cũ rồi lưu lại không đổi bộ công đoạn, bộ đã ẩn thì không hiện. Chạy: `node kiem/kieu-thao-lap.js`.
+
+## hoa-hong-chon-thang.js
+
+Tab Hoa hồng có ô chọn tháng: tổng, từng người và bảng chi tiết phải cùng đi theo tháng đã chọn;
+bỏ trống thì về tháng này.
