@@ -297,3 +297,7 @@ bỏ trống thì về tháng này.
 
 Tab KPI có ô chọn tháng: doanh thu, thưởng/phạt đi theo tháng đã chọn; xem tháng cũ thì giấu nút Thêm
 vì khoản mới luôn ghi ngày hôm nay.
+
+## gia-lab-chi-quan-ly.js
+
+Giá lab và tiền lab chỉ vai trò Quản lý thấy. Các vai khác vẫn lưu được dịch vụ, phiếu lab mà không làm mất hay đổi sai `tienLab`.

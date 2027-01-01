@@ -734,10 +734,11 @@ const Luong = {
       return `<tr><td><b>${h(s.name)}</b></td>${c.map(n => `<td class="r num">${n}</td>`).join('')}</tr>`;
     }).join('');
     const khongPhu = ca.filter(x => !x.v.assistantId && this.LOAI_CA.find(l => l.k === x.k).phuTa);
+    const xemLab = Perm.xemGiaLab();
     const bsRows = dsNV.filter(s => this.nhomCua(s) === 'bs').map(s => {
       const d2 = this.dtThuan(M, s.id);
-      return `<tr><td><b>${h(s.name)}</b></td><td class="r num">${money(d2.thu)}</td><td class="r num">−${money(d2.lab)}</td>
-        <td class="r num" style="font-weight:700">${money(d2.thuan)}</td>
+      return `<tr><td><b>${h(s.name)}</b></td><td class="r num">${money(d2.thu)}</td>${xemLab ? `<td class="r num">−${money(d2.lab)}</td>
+        <td class="r num" style="font-weight:700">${money(d2.thuan)}</td>` : ''}
         <td class="r num">${ca.filter(x => x.v.doctorId === s.id && x.k === 'implant').length}</td>
         <td class="r num">${ca.filter(x => x.v.doctorId === s.id && x.k === 'thaoMC').length}</td></tr>`;
     }).join('');
@@ -777,7 +778,7 @@ const Luong = {
             <td>${h(p.kpiNguoiCham || '—')}</td><td><button class="btn small" onclick="Luong.inKPI('${s.id}')">${IC.print}</button></td></tr>`; }).join('')
           || '<tr><td colspan="5" class="sub-line">Không có phụ tá trọn thời gian.</td></tr>'}</tbody></table></div></div>` : ''}
     <div class="card mb"><div class="card-h"><h2>Bác sĩ — doanh thu và ca kỹ thuật cao (Điều 19.4)</h2></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Bác sĩ</th><th class="r">Thực thu</th><th class="r">Tiền lab</th><th class="r">Doanh thu thuần</th><th class="r">Buổi implant</th><th class="r">Tháo mắc cài</th></tr></thead>
+      <div class="tbl-wrap"><table><thead><tr><th>Bác sĩ</th><th class="r">Thực thu</th>${xemLab ? '<th class="r">Tiền lab</th><th class="r">Doanh thu thuần</th>' : ''}<th class="r">Buổi implant</th><th class="r">Tháo mắc cài</th></tr></thead>
         <tbody>${bsRows || '<tr><td colspan="6" class="sub-line">Không có bác sĩ.</td></tr>'}</tbody></table></div></div>
     <div class="card mb"><div class="card-h"><h2>Chuyên cần (Điều 17)</h2><span class="hint">lần có đơn đã duyệt không bị trừ thưởng · ngày nghỉ không phép nhập trong phiếu lương từng người</span></div>
       <div class="tbl-wrap"><table><thead><tr><th>Nhân viên</th><th class="r">Công</th><th class="r">Ngày có mặt</th><th class="r">Đi trễ</th><th class="r">Về sớm</th><th class="r">Nghỉ KP</th></tr></thead>
