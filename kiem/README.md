@@ -281,3 +281,6 @@ Khách ký trên điện thoại qua mã QR (v306), cả vòng với máy chủ 
 
 ## cham-cong-vi-tri.js
 Chấm công theo vị trí (v310), GPS giả: mạng khớp thì không hỏi vị trí; mạng lệch mà trong bán kính thì tính công ngay; ở xa, từ chối quyền, vị trí mờ, GPS lỗi thì chờ duyệt kèm lý do; không lưu toạ độ nhân viên; thử lại sau hơn 5 phút lấy giờ lúc tới; bấm hai lần không thành ra ca. Chạy: `node kiem/cham-cong-vi-tri.js`.
+
+## an-tai-khoan-thu-nghiem.js
+Ẩn "Quản lý hệ thống" và các tài khoản Demo khỏi mọi danh sách phòng khám (v313): bảng công, lương, hoa hồng, nghỉ phép, công việc, đánh giá và các ô chọn người. Hồ sơ vẫn còn nên tài khoản vẫn giữ quyền. Chạy: `node kiem/an-tai-khoan-thu-nghiem.js`.

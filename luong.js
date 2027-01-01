@@ -119,8 +119,8 @@ const Luong = {
     return 'khac';
   },
   dsNV(M){
-    return db.staff.filter(s => s.active !== false || this.phieu(s.id, M)
-      || (db.attLog || []).some(l => l.staffId === s.id && monthOf(l.date) === M));
+    return db.staff.filter(s => !laDemo(s) && (s.active !== false || this.phieu(s.id, M)
+      || (db.attLog || []).some(l => l.staffId === s.id && monthOf(l.date) === M)));
   },
   phieu(stId, M){ return (db.bangLuong || []).find(r => r.id === 'bl_' + stId + '_' + M); },
   phieuMoi(stId, M){

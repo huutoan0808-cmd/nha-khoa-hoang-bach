@@ -59,7 +59,7 @@ const DanhGia = {
   tienCua(tong){ const m = this.MUC.find(([d]) => tong >= d); return m ? m[1] : 0; },
   bacSi(){
     const M = this.M();
-    return db.staff.filter(s => (s.role || '').includes('Bác sĩ')
+    return db.staff.filter(s => !laDemo(s) && (s.role || '').includes('Bác sĩ')
       && (s.active !== false || (db.danhGia || []).some(r => r.staffId === s.id && r.thang === M)));
   },
   phieu(stId, M){ return (db.danhGia || []).find(r => r.id === 'dg_' + stId + '_' + M); },
@@ -323,7 +323,7 @@ const DanhGia = {
     App.modal(id ? 'Sửa ghi nhận' : 'Ghi nhận sự việc', `
     <form class="form-grid" onsubmit="DanhGia.ghiLuu(event,'${id || ''}')">
       <div class="f"><label>Ngày xảy ra</label><input type="date" name="date" required value="${h(g.date)}"></div>
-      <div class="f"><label>Nhân viên</label><select name="staffId">${db.staff.filter(s => s.active !== false || s.id === g.staffId)
+      <div class="f"><label>Nhân viên</label><select name="staffId">${db.staff.filter(s => (s.active !== false && !laDemo(s)) || s.id === g.staffId)
         .map(s => `<option value="${s.id}"${g.staffId === s.id ? ' selected' : ''}>${h(s.name)}</option>`).join('')}</select></div>
       <div class="f full"><label>Loại sự việc</label><select name="loai" onchange="document.getElementById('oXacMinh').style.display=this.value==='khieunai'?'':'none'">
         ${Object.entries(this.LOAI).map(([k, v]) => `<option value="${k}"${g.loai === k ? ' selected' : ''}>${h(v.ten)}</option>`).join('')}</select></div>
