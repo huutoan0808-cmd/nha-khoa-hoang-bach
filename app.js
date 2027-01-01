@@ -2509,6 +2509,11 @@ const Cust = {
       price: Treat.thanhTien(donGia, sl, giamPct, giamTien),
       status: gia.status || 'Báo giá'});
     if ('baoHanh' in gia) o.baoHanh = bh ? 1 : 0;
+    /* Lab: chỉ ghi khi form có chọn, để sửa từ sơ đồ răng không xoá mất lab đã ghi */
+    if ('tienLab' in gia && Treat.laPhucHinh(o.group)) {
+      o.tenLab = gia.tenLab || ''; o.monLab = gia.monLab || ''; o.slLab = gia.slLab || 1;
+      if (gia.tienLab || !cu) o.tienLab = gia.tienLab || 0;
+    }
     if (cu) Object.assign(cu, o, {_up: Date.now()});
     else {
       const ep = Dot.dangChon(c);
@@ -3024,7 +3029,8 @@ const Cust = {
           null, 'Ghi chung cho các răng vừa chọn.')}</div>
       <div class="f full"><label>Kế hoạch điều trị (dịch vụ)</label>
         ${Combo.html('cbNhieuDV','dichVu', '', Svc.goiY(1), 'Gõ tên dịch vụ, vd: boc su, tram',
-          null, 'Gợi ý lấy từ bảng giá phòng khám.')}</div>
+          () => Treat.labTheoDV(), 'Gợi ý lấy từ bảng giá phòng khám.')}</div>
+      ${Treat.oLab({}, ds.length)}
       <div class="f"><label>Giảm giá (%)</label><input type="number" name="giamPct" min="0" max="100" step="0.5" placeholder="0"></div>
       <div class="f"><label>Giảm thêm (₫)</label>${Tien.o('giamTien','')}</div>
       <div class="f full"><div class="check-row">
@@ -3045,8 +3051,10 @@ const Cust = {
     const ep = Dot.dangChon(c);
     const donGia = dv ? (dv.price || 0) : 0;
     const pct = Math.min(100, Math.max(0, +d.giamPct || 0)), giam = num(d.giamTien);
+    const lab = (dv && Treat.labTuForm(d)) || null;
     db.treatments.push({id: uid(), customerId: c.id, episodeId: ep ? ep.id : '',
       name: dv ? dv.name : ten, group: dv ? dv.group : 'Khác', serviceId: dv ? dv.id : '',
+      ...(lab && Treat.laPhucHinh(dv.group) ? lab : {}),
       donGia, sl: ds.length, giamPct: pct, giamTien: giam,
       price: Treat.thanhTien(donGia, ds.length, pct, giam),
       tooth: ds.join(', '), status: 'Báo giá',
@@ -4127,6 +4135,7 @@ const Treat = {
       <div class="f full"><label>Dịch vụ</label>
         ${Combo.html('cbKHDv', 'dichVu', '', Inv.themTon(Svc.goiY(1)).concat(Inv.goiYBan()), 'Gõ tên dịch vụ hoặc hàng bán, vd: cao voi, vide',
           v => Treat.khChonDV(v), 'Chọn dịch vụ là tự điền giá. Hàng bán lẻ cũng gõ ở đây — chọn xong phần mềm trừ kho luôn.')}</div>
+      ${Treat.oLab({})}
       ${Treat.oBaoHanh(false, 'Treat.khTinhTien()')}
       <div class="f"><label>Đơn giá / răng (₫)</label>
         ${Tien.o('donGia', '', 'oninput="Treat.khTinhTien()"')}</div>
@@ -4165,6 +4174,7 @@ const Treat = {
     const o = f.querySelector('[name="donGia"]');
     const gia = dv ? (dv.price || 0) : (hb ? (hb.sell || 0) : 0);
     if (o && gia && !num(o.value)) o.value = Tien.dinh(String(gia));
+    this.labTheoDV();
     this.khTinhTien();
   },
   khTinhTien(){
@@ -4174,6 +4184,141 @@ const Treat = {
     if (o) o.textContent = this.dangBaoHanh(f) ? '0 ₫ (bảo hành, không tính phí)'
       : money(this.thanhTien(num(g('donGia')), +g('sl') || 1, +g('giamPct') || 0, num(g('giamTien'))));
     this.veBhGoc(f);
+    this.veLab();
+  },
+  /* ---------- LAB của dịch vụ phục hình (cố định + tháo lắp) ----------
+     Lễ tân chọn lab và loại răng ngay trong form dịch vụ, giá tự lấy từ BẢNG GIÁ CỦA
+     LAB ĐÓ (banglab.js, hoặc bản quản lý sửa trong Cài đặt). Ghi vào t.tienLab — tổng
+     tiền lab của dòng — là ô mà hoa hồng đã trừ ra trước khi nhân % (xem QT). */
+  laPhucHinh(g){ return g === 'Phục hình sứ' || g === 'Phục hình tháo lắp'; },
+  /* slCoDinh: form không có ô số lượng thì truyền sẵn */
+  oLab(t, slCoDinh){
+    const lab = t.tenLab || '', sl = +t.slLab || +t.sl || 1, gia = Math.round((+t.tienLab || 0) / sl);
+    const tay = t.slLab && sl !== this.slLabTuDong(lab, t.monLab, +t.sl || 1);
+    const dsLab = [...new Set(BangLab.ten().concat(Object.keys(db.giaLabRieng || {}), LABS))];
+    return `<div class="f full" id="oLab" data-lab="${h(lab)}" data-mon="${h(t.monLab || '')}" data-sl="${slCoDinh || ''}"
+        data-dv="${h((t.name || '').trim())}" data-tay="${tay ? 1 : ''}"
+        style="${this.laPhucHinh(t.group) ? '' : 'display:none'}" onchange="Treat.labDoi(event)" oninput="Treat.veLab()">
+      <div class="form-grid">
+        <div class="f"><label>Lab</label>
+          ${Combo.html('cbDVLab', 'tenLab', lab, dsLab, 'Chọn lab làm răng', v => Treat.chonLab(v))}</div>
+        <div class="f"><label>Loại răng lab</label>
+          ${Combo.html('cbDVMon', 'monLab', t.monLab || '', BangLab.goiY(lab), 'Chọn loại trong bảng giá lab', v => Treat.chonMonLab(v))}</div>
+        <div class="f"><label>Giá lab / đơn vị (₫)</label>${Tien.o('giaLab', gia || '')}</div>
+        <div class="f"><label>Số lượng lab</label><input type="number" name="slLab" min="1" step="1" value="${sl}"
+          oninput="this.closest('#oLab').dataset.tay = 1"></div>
+        <div class="f full"><div class="note-block" id="labTinh" style="margin:0;padding:9px 12px"></div></div>
+      </div></div>`;
+  },
+  /* Răng thì theo số răng; hàm khung, lưới, móc… lab tính theo cái/hàm nên mặc định 1 */
+  slLabTuDong(lab, mon, soRang){
+    const k = Combo.norm(mon || '');
+    const m = k && (BangLab.mon(lab, mon) || GiaLab.ds().find(x => Combo.norm(x.n) === k));
+    return m && m.d && m.d !== 'răng' ? 1 : soRang;
+  },
+  labNhom(f){
+    const g = k => (f.querySelector('[name="' + k + '"]') || {}).value || '';
+    const ten = (g('name') || g('dichVu')).trim();
+    const dv = (db.services || []).find(x => Combo.norm(x.name || '') === Combo.norm(ten));
+    return {ten, nhom: dv ? dv.group : g('group')};
+  },
+  /* Gõ tay (không bấm trong danh sách) thì bắt qua sự kiện change nổi lên khối */
+  labDoi(ev){
+    const n = ev.target.name, v = (ev.target.value || '').trim();
+    if (n === 'tenLab') {
+      const r = (Combo.reg.cbDVLab || {}).opts || [];
+      this.chonLab(r.find(x => Combo.norm(x) === Combo.norm(v)) || v);
+    } else if (n === 'monLab') this.chonMonLab(v);
+    else this.veLab();
+  },
+  /* Đổi dịch vụ: hiện/ẩn khối, dò lại loại răng cho khớp dịch vụ mới */
+  labTheoDV(){
+    const b = document.getElementById('oLab'), f = b && b.closest('form'); if (!f) return;
+    const {ten, nhom} = this.labNhom(f);
+    b.style.display = this.laPhucHinh(nhom) ? '' : 'none';
+    if (b.dataset.dv !== ten) {
+      b.dataset.dv = ten;
+      if (f.querySelector('[name="tenLab"]').value) { b.dataset.lab = ''; this.datMonLab(f, ''); this.chonLab(f.querySelector('[name="tenLab"]').value); }
+    }
+    this.veLab();
+  },
+  datMonLab(f, ten, gia){
+    f.querySelector('[name="monLab"]').value = ten;
+    f.querySelector('[name="giaLab"]').value = gia ? Tien.dinh(String(gia)) : '';
+    const b = document.getElementById('oLab'); b.dataset.mon = ten; b.dataset.tay = '';
+  },
+  chonLab(v){
+    const b = document.getElementById('oLab'), f = b && b.closest('form'); if (!f) return;
+    if (b.dataset.lab === v) return;      /* chọn xong, rời ô lại báo change lần nữa */
+    b.dataset.lab = v;
+    Combo.setOpts('cbDVMon', BangLab.goiY(v));
+    if (!v) this.datMonLab(f, '');
+    else {
+      const {ten} = this.labNhom(f);
+      const m = BangLab.mon(v, f.querySelector('[name="monLab"]').value) || this.doanMonLab(v, ten);
+      if (m) this.datMonLab(f, m.n, m.p);
+      else if (BangLab.co(v)) this.datMonLab(f, '');
+      else {
+        /* Lab chưa có bảng giá riêng: lấy giá lab chung của đúng dịch vụ này */
+        const c = GiaLab.ds().find(x => Combo.norm(x.n) === Combo.norm(ten));
+        this.datMonLab(f, c ? c.n : '', c ? c.p : 0);
+      }
+    }
+    this.veLab();
+  },
+  chonMonLab(v){
+    const b = document.getElementById('oLab'), f = b && b.closest('form'); if (!f) return;
+    if (b.dataset.mon === v) return;
+    b.dataset.mon = v;
+    const lab = f.querySelector('[name="tenLab"]').value.trim(), m = lab && BangLab.mon(lab, v);
+    if (m) this.datMonLab(f, m.n, m.p);
+    else if (!v) this.datMonLab(f, '');
+    this.veLab();
+  },
+  /* Chỉ tự chọn khi trong bảng của lab có DUY NHẤT một món khớp tên dịch vụ. Một lab có
+     khi năm bảy loại Zirconia giá chênh nhau mấy lần — đoán bừa là sai tiền công. */
+  doanMonLab(lab, ten){
+    const dung = BangLab.mon(lab, ten); if (dung) return dung;
+    const tu = x => Combo.norm(x || '').split(/[^a-z0-9]+/).filter(Boolean);
+    const khoa = tu(ten).filter(x => !['rang', 'toan', 'su', 'mat', 'mao', 'boc'].includes(x));
+    if (!khoa.length) return null;
+    const ds = BangLab.cua(lab).filter(x => { const m = tu(x.n); return khoa.every(k => m.includes(k)); });
+    return ds.length === 1 && ds[0].d === 'răng' ? ds[0] : null;
+  },
+  /* Dòng tính dưới khối lab: tiền lab bao nhiêu, hoa hồng tính trên số nào */
+  veLab(){
+    const b = document.getElementById('oLab'), f = b && b.closest('form'), o = document.getElementById('labTinh');
+    if (!f || !o) return;
+    const g = k => (f.querySelector('[name="' + k + '"]') || {}).value || '';
+    const gia = num(g('giaLab')), lab = g('tenLab').trim(), {ten, nhom} = this.labNhom(f);
+    /* Form Thêm: chọn n răng là n dòng, mỗi dòng số lượng 1 */
+    const nRang = f.querySelector('[name="rang"]') ? (g('rang').match(/\d+/g) || []).length : 0;
+    const sl = +b.dataset.sl || nRang || +g('sl') || 1;
+    const oSl = f.querySelector('[name="slLab"]');
+    if (!b.dataset.tay) oSl.value = this.slLabTuDong(lab, g('monLab'), sl);
+    const slLab = Math.max(1, +oSl.value || 1);
+    if (!gia) {
+      o.innerHTML = !lab ? 'Chưa chọn lab — hoa hồng <b>chưa trừ</b> tiền lab.'
+        : g('monLab').trim() ? 'Loại này <b>chưa có giá</b> trong bảng của lab — gõ giá vào ô Giá lab.'
+        : 'Chọn <b>loại răng lab</b> để lấy giá trong bảng của lab.';
+      return;
+    }
+    const tien = gia * slLab;
+    let tx = `Tiền lab: <b>${money(tien)}</b>` + (slLab > 1 ? ` <span class="sub-line">(${money(gia)} × ${slLab})</span>` : '');
+    const q = QT.cua({name: ten, group: nhom});
+    if (q && !q.truLab) tx += ' — quy trình của dịch vụ này đang <b>không trừ</b> tiền lab.';
+    else if (f.querySelector('[name="donGia"]')) {
+      const pct = +g('giamPct') || 0, giam = num(g('giamTien')), dg = num(g('donGia'));
+      const thu = this.dangBaoHanh(f) ? 0 : nRang ? this.thanhTien(dg, 1, pct, giam) * nRang : this.thanhTien(dg, sl, pct, giam);
+      tx += ` · Hoa hồng tính trên <b>${money(Math.max(0, thu - tien))}</b> <span class="sub-line">(${money(thu)} − tiền lab)</span>`;
+    }
+    o.innerHTML = tx;
+  },
+  /* Trường lab lấy từ form; không chọn gì thì trả null */
+  labTuForm(d){
+    const slLab = Math.max(1, +d.slLab || 1);
+    const o = {tenLab: (d.tenLab || '').trim(), monLab: (d.monLab || '').trim(), slLab, tienLab: num(d.giaLab) * slLab};
+    return o.tenLab || o.tienLab ? o : null;
   },
   /* Ô tick "Bảo hành" dùng chung cho hộp Thêm dịch vụ và hộp Sửa dịch vụ */
   oBaoHanh(dang, tinh, w){
@@ -4255,18 +4400,25 @@ const Treat = {
     }
     const gia = {donGia: num(d.donGia), sl: +d.sl || 1, giamPct: +d.giamPct || 0,
                  giamTien: num(d.giamTien), status: d.tinhTrangDT || 'Báo giá', baoHanh: d.baoHanh === '1'};
+    const lab = this.labTuForm(d) || {};
+    Object.assign(gia, lab);
     if (ds.length) {
       /* Gắn vào răng thì lấy sẵn tình trạng bên sơ đồ khám làm nền, giống khi bấm vào
          răng. Chẩn đoán ghi bên trang Khám nên ở đây giữ nguyên, không đụng tới. */
       c.teethKH = c.teethKH || {};
-      ds.forEach(n => {
+      ds.forEach((n, i) => {
+        /* Tiền lab chia đều cho từng răng (lẻ dồn răng đầu). Dồn cả hàm khung vào một răng
+           thì vượt giá răng đó, phần vượt không được trừ — hoa hồng tính dư. */
+        const cb = Math.floor((lab.tienLab || 0) / ds.length);
+        const labR = lab.tenLab || lab.tienLab
+          ? {slLab: 1, tienLab: i ? cb : lab.tienLab - cb * (ds.length - 1)} : {};
         const nen = c.teethKH[n] || Object.assign({}, (c.teeth || {})[n] || {s: 'ok', mat: []});
         /* Răng đã có dịch vụ thì giữ tên cũ làm "cờ" kế hoạch — dịch vụ mới là một dòng
            riêng bên dưới, không đè lên dòng cũ (một răng làm được nhiều dịch vụ). */
         c.teethKH[n] = Object.assign({}, nen, {dichVu: nen.dichVu || ten});
         /* Mỗi răng một dòng, số lượng 1 — đơn giá trong ô là giá của MỘT răng */
         Cust.ghiHangMuc(c, {tuRang: String(n)}, ten,
-          Object.assign({}, gia, {tooth: String(n), sl: 1}), 'Răng ' + n);
+          Object.assign({}, gia, labR, {tooth: String(n), sl: 1}), 'Răng ' + n);
       });
     } else {
       c.keHoachKhac = c.keHoachKhac || [];
@@ -4478,6 +4630,7 @@ const Treat = {
       <div class="f full"><label>Răng / vị trí</label>
         ${Tooth.chonSoHTML('tooth', {giaTri: t.tooth || '', khach: App.state.treatCust, onchon: 'Treat.tinhLai()'})}
         <div class="combo-hint">Ghi nhiều răng thì <b>số lượng tự đếm theo số răng</b>. Ghi kiểu "2 hàm" thì số lượng để 1.</div></div>
+      ${Treat.oLab(t)}
       ${Treat.oBaoHanh(!!t.baoHanh, 'Treat.tinhLai()', t)}
       <div class="f"><label>Đơn giá / răng (₫)</label>${Tien.o('donGia', t.donGia != null ? t.donGia : t.price, 'required oninput="Treat.tinhLai()"' + (t.baoHanh ? ' disabled style="opacity:.5"' : ''))}</div>
       <div class="f"><label>Số lượng</label><input type="number" name="sl" min="1" step="1" value="${t.sl||1}" oninput="Treat.tinhLai()"></div>
@@ -4492,6 +4645,7 @@ const Treat = {
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button><button class="btn primary">Lưu</button></div>
     </form>`);
     if (t.baoHanh) setTimeout(() => Treat.veBhGoc(document.querySelector('#modalBody form')), 0);
+    setTimeout(() => Treat.veLab(), 0);
   },
   onServicePick(v, inp){
     const s = db.services.find(x => x.name === v); if (!s) return;
@@ -4507,6 +4661,7 @@ const Treat = {
       if (o && /toan ham/.test(ten)) o.value = 'qt_tltoan';
       else if (o && /ban ham|1 don vi|hàm khung|ham khung|mac cai|moc/.test(ten)) o.value = 'qt_tlban';
     }
+    Treat.labTheoDV();
     Treat.tinhLai();
   },
   /* Đếm số răng từ ô "Răng": "36, 37, 46" -> 3. Ghi kiểu "2 hàm" thì coi như 1. */
@@ -4532,6 +4687,7 @@ const Treat = {
     const goc = donGia * sl, tt = this.thanhTien(donGia, sl, pct, tien);
     const o = document.getElementById('thanhTien');
     this.veBhGoc(f);
+    this.veLab();
     if (o && this.dangBaoHanh(f)) { o.innerHTML = 'Thành tiền: <b style="font-size:15px">0 ₫</b> <span class="sub-line">(bảo hành, không tính phí)</span>'; return; }
     if (o) o.innerHTML = `Thành tiền: <b style="font-size:15px">${money(tt)}</b>`
       + (goc !== tt ? ` <span class="sub-line">(${money(donGia)} × ${sl} = ${money(goc)}, giảm ${money(goc - tt)})</span>`
@@ -4557,6 +4713,18 @@ const Treat = {
     d.price = this.thanhTien(d.donGia, d.sl, d.giamPct, d.giamTien);
     d.name = d.name || 'Dịch vụ'; d.group = s ? s.group : (d.group || 'Khác');
     const kieuHam = d.kieuHam; delete d.kieuHam;
+    const cuT = id ? db.treatments.find(x => x.id === id) : null, gLab = num(d.giaLab);
+    delete d.giaLab;
+    if (this.laPhucHinh(d.group)) {
+      /* Không đổi giá lẫn số lượng thì giữ nguyên số cũ: có thể quản lý đã sửa tay tổng
+         tiền lab ở hộp Công đoạn, chia ra rồi nhân lại sẽ lệch lẻ. */
+      d.slLab = Math.max(1, +d.slLab || 1);
+      const slCu = cuT ? (+cuT.slLab || +cuT.sl || 1) : 0, tCu = cuT ? (+cuT.tienLab || 0) : 0;
+      d.tienLab = cuT && slCu === d.slLab && Math.round(tCu / slCu) === gLab ? tCu : gLab * d.slLab;
+    } else {
+      delete d.tenLab; delete d.monLab; delete d.slLab;
+      if (cuT && this.laPhucHinh(cuT.group)) { d.tenLab = ''; d.monLab = ''; d.tienLab = 0; }
+    }
     let t;
     if (id) { t = db.treatments.find(x=>x.id===id); Object.assign(t, d); }
     else { t = Object.assign({id:uid(), customerId:App.state.treatCust, date:todayISO()}, d); db.treatments.push(t); }
@@ -4898,7 +5066,7 @@ SCREENS.treatment = () => {
     const phu = staffById(t.assistantId);
     const q = QT.cua(t), xong = (t.cd||[]).length;
     const kq = CDHA.cua(t);
-    return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b>${t.baoHanh ? ' <span class="pill" style="background:#fdecc8;color:#8a5a00">Bảo hành</span>' : ''}<br><span class="sub-line">${h(t.group)}</span>${kq ? CDHA.dong(kq) : ''}</td>
+    return `<tr class="clickable" onclick="Treat.itemForm('${t.id}')"><td><b>${h(t.name)}</b>${t.baoHanh ? ' <span class="pill" style="background:#fdecc8;color:#8a5a00">Bảo hành</span>' : ''}<br><span class="sub-line">${h(t.group)}${t.tenLab && Treat.laPhucHinh(t.group) ? ` · Lab: ${h(t.tenLab)}${+t.tienLab ? ' (' + money(t.tienLab) + ')' : ''}` : ''}</span>${kq ? CDHA.dong(kq) : ''}</td>
     <td class="num">${h(t.tooth||'—')}</td>
     <td>${(() => {
       /* Ai làm thì lấy từ công đoạn đã ghi — form hạng mục không còn hỏi bác sĩ nữa.
@@ -10411,7 +10579,7 @@ const QT = {
         return `<div class="note-block full warn-block">Ca này giảm <b>${Math.round(g)}%</b> —
           ${g >= r.giamNang ? 'theo quy tắc thì <b>không có hoa hồng</b>.'
                             : `hoa hồng bị hạ về mức <b>${r.mucKhiGiam}%</b>.`}</div>`; })()}
-      ${q.truLab?`<div class="f full"><label>Tiền lab (trừ trước khi tính %)</label>
+      ${q.truLab?`<div class="f full"><label>Tiền lab (trừ trước khi tính %)${t.tenLab ? ' — ' + h(t.tenLab) : ''}</label>
         ${Tien.o('tienLab', t.tienLab||0, `oninput="QT.tinhLai('${tid}')"`)}
         ${(() => { const gy = GiaLab.goiY().length ? GiaLab.goiY() : q.labGY; return gy.length?`<div class="combo-hint">Mức thường dùng: ${gy.map(([n,v])=>
           `<button type="button" class="link-btn" onclick="this.form.tienLab.value=Tien.dinh('${v}')">${h(n)} ${money(v)}</button>`).join(' · ')}</div>`:''; })()}</div>`:''}
