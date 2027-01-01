@@ -63,13 +63,33 @@ const Kho = {
 
   docLS(){ try { return localStorage.getItem(DB_KEY) || ''; } catch(e){ return ''; } },
 
+  /* Chờ đọc kho tối đa bấy nhiêu mili giây. IndexedDB có lúc không trả lời gì cả (tab
+     khác giữ kho, trình duyệt vừa thức dậy) — không thành công cũng không báo lỗi, app
+     đứng màn hình trắng mãi. */
+  CHO_TOI_DA: 10000,
+  quaGio: false,       /* true = chưa đọc được kho, save() không được ghi gì */
+  _gioiHan(viec){
+    return new Promise((ok, loi) => {
+      const hen = setTimeout(() => {
+        this.quaGio = true;
+        const e = new Error('Đọc kho quá lâu'); e.quaGio = true; loi(e);
+      }, this.CHO_TOI_DA);
+      viec.then(v => { clearTimeout(hen); ok(v); }, e => { clearTimeout(hen); loi(e); });
+    });
+  },
+
   /* ---------- Đọc kho lúc mở phần mềm ---------- */
   /* Trả về chuỗi JSON (hoặc gói đã mã hoá). Chưa có gì thì trả chuỗi rỗng. */
   async layChuoi(){
     if (!this.co()) { this.dungLS = true; return this.docLS(); }
     let v = '';
-    try { v = (await this.docIDB()) || ''; }
-    catch(e){ this.dungLS = true; return this.docLS(); }
+    try { v = (await this._gioiHan(this.docIDB())) || ''; }
+    catch(e){
+      /* Quá giờ KHÁC với hỏng: hồ sơ vẫn nằm trong kho, chỉ là chưa đọc được. Lùi về
+         localStorage lúc này là chạy bằng dữ liệu rỗng — phải báo lên để app dừng. */
+      if (e && e.quaGio) throw e;
+      this.dungLS = true; return this.docLS();
+    }
     if (v) return v;
 
     /* Kho mới trống — máy này có thể đang giữ dữ liệu ở localStorage từ bản cũ */
