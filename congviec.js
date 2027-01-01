@@ -174,6 +174,8 @@ const CV = {
       const ai = [x.tuAi, ...theoTen, x.choAi].filter(Boolean);
       return tab('attendance', ...(ngay ? ai.map(s => 'cc-' + s + '-' + ngay) : []), 'theChoDuyetCong');
     }
+    if (loai === 'nghichan') return tab('nghiphep');
+    if (loai === 'loi') return tab('loi');
     if (loai === 'nhansu') return tab('thongtin');
     if (loai === 'baocao') {
       App.state.cvTab = 'bc'; tab('congviec');
