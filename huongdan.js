@@ -83,7 +83,7 @@ const HUONG_DAN = [
   { n:'Điều trị', man:'treatment', t:'Ghi diễn biến sau mỗi lần làm', k:'dien bien dieu tri ghi chu lan kham noi dung da lam',
     b:['Bấm <b>+ Thêm diễn biến</b>.', 'Chọn dịch vụ (bắt buộc), ghi việc đã làm và dặn dò.', 'Lưu. Dịch vụ tự chuyển sang Đang điều trị.'] },
   { n:'Điều trị', man:'treatment', t:'Tick công đoạn đã làm', k:'cong doan hoa hong tien cong luong bac si tro thu',
-    b:['Ở dòng dịch vụ bấm <b>Công đoạn</b>.', 'Tick những công đoạn đã làm và chọn đúng người làm. Làm hết thì bấm <b>Chọn tất cả công đoạn</b>.', 'Bấm <b>Lưu công đoạn</b>.'],
+    b:['Ở dòng dịch vụ bấm <b>Công đoạn</b>.', 'Tick những công đoạn đã làm và chọn đúng người làm. Làm hết thì bấm <b>Chọn tất cả công đoạn</b>.', 'Bấm <b>Lưu công đoạn</b>.', 'Tick trong lúc ghi diễn biến cũng được: công đoạn chính bác sĩ đó đã làm thì chỉ còn dấu ✓, không có ô tick. Công đoạn ✓ của bác sĩ khác thì vẫn còn ô, tick vào là chuyển hoa hồng công đoạn đó sang bác sĩ đang chọn.'],
     y:'Hoa hồng tính theo công đoạn. Quên tick hoặc chọn sai người thì tiền công cuối tháng sẽ sai. Tẩy trắng: bác sĩ nhận theo phần trăm, trợ thủ và lễ tân nhận khoán theo lần.' },
   { n:'Điều trị', man:'treatment', t:'Kê đơn thuốc và gửi đơn quốc gia', k:'don thuoc ke don toa thuoc lien thong gui don quoc gia bi tu choi',
     b:['Bấm <b>+ Kê đơn mới</b>, chọn thuốc, liều dùng, số ngày.', 'Bấm <b>Soát &amp; gửi đơn quốc gia</b>, xem lại các lỗi app báo.', 'Gửi xong đơn hiện <b>Đã liên thông</b>.', 'Đơn <b>Chờ gửi lại</b>: có mạng thì bấm <b>Gửi lại … đơn chờ</b>. Đơn <b>Bị từ chối</b>: mở ra xem lý do, sửa rồi gửi lại.'] },

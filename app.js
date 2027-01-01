@@ -3267,7 +3267,7 @@ const Cust = {
           <input type="hidden" name="episodeId" value="${h(e0 ? e0.id : '')}"></div>`;
       })()}
       <div class="f full"><label>Công đoạn đã làm trong buổi này</label>
-        <div id="oCongDoan">${Cust.khoiCongDoanNhieu(Cust.dsDichVuCua(v), v)}</div>
+        <div id="oCongDoan">${Cust.khoiCongDoanNhieu(Cust.dsDichVuCua(v), v, v && v.doctorId, v && v.congDoan)}</div>
         <div class="combo-hint">Tick công đoạn nào thì công đoạn đó được ghi là <b>đã làm</b> trong hạng mục điều trị,
           người làm lấy theo <b>bác sĩ</b> chọn ở trên — đây là căn cứ tính hoa hồng.</div></div>
       <div class="f full"><label>Diễn biến bệnh</label><textarea name="db" rows="3" required>${h((v&&v.db)||'')}</textarea></div>
@@ -3293,7 +3293,9 @@ const Cust = {
     if (f) {
       if (v) { f.dataset.dangSua = '1'; f.dataset.congDoanCu = this.maBuoc(v.congDoan || []).join(','); }
       /* Bảng công đoạn được vẽ lại mỗi lần đổi dịch vụ nên phải bắt sự kiện ở form */
-      f.addEventListener('change', e => { if (e.target && e.target.name === 'congDoan') this.tinhTrangThaiDV(); });
+      f.addEventListener('change', e => { if (e.target && e.target.name === 'congDoan') this.tinhTrangThaiDV();
+        /* Ô nào ẩn, ô nào còn tuỳ bác sĩ đang chọn — đổi bác sĩ là phải vẽ lại */
+        if (e.target && e.target.name === 'doctorId') this.veCongDoan(); });
     }
     this.doiDichVuDienBien();
   },
@@ -3367,40 +3369,74 @@ const Cust = {
      cùng một quy trình nên công đoạn y hệt nhau — tick "Mài cùi" một lần là mài cùi
      cho cả ba răng, khỏi tick ba lần. Tiền công tự nhân lên vì mỗi răng là một hạng
      mục có giá riêng, công đoạn được ghi vào từng hạng mục. */
-  khoiCongDoanNhieu(ids, v){
+  /* Công đoạn đã làm ở MỌI răng đang chọn thì tuỳ bác sĩ của buổi này (bs):
+     - chính bác sĩ đó đã làm → ẩn ô tick, chỉ còn dấu ✓, khỏi tick lại lần nữa;
+     - người khác đã làm → còn ô tick, tick là chuyển hoa hồng bước đó sang bs.
+     Bước do chính buổi đang sửa ghi (cuaCu) thì luôn còn ô, để bỏ tick sửa sai được. */
+  khoiCongDoanNhieu(ids, v, bs, cuaCu){
     const ds = (ids || []).map(id => db.treatments.find(t => t.id === id)).filter(Boolean);
     if (!ds.length) return '<span class="sub-line">Tick dịch vụ ở trên để thấy các công đoạn.</span>';
     const q = QT.cua(ds[0]);
     if (!q || !(q.buoc || []).length)
       return '<span class="sub-line">Dịch vụ này chưa gắn quy trình công đoạn nào — đặt trong Cài đặt → Quy trình.</span>';
     const cua = new Set(this.maBuoc((v && v.congDoan) || []));
+    const buoiNay = new Set(this.maBuoc(cuaCu || []));
     const rang = ds.map(t => t.tooth ? 'R' + t.tooth : t.name).join(', ');
-    const du = q.buoc.every(b => cua.has(b.b));
-    return `<div class="check-row" style="margin-bottom:4px"><label style="font-weight:600">
+    const ten = id => (staffById(id) || {}).name || '';
+    const buoc = q.buoc.map(b => {
+      const muc = ds.map(t => (t.cd || []).find(x => x.b === b.b));
+      const xong = muc.every(Boolean) && !buoiNay.has(b.b);
+      return {b, xong, an: xong && !!bs && muc.every(x => x.s === bs),
+        daLam: ds.filter((t, i) => muc[i]),
+        nguoi: [...new Set(muc.filter(Boolean).map(x => ten(x.s)).filter(Boolean))].join(', ')};
+    });
+    /* "Chọn tất cả" chỉ gồm bước chưa làm xong: gom luôn bước của người khác là một cú
+       bấm chuyển hết hoa hồng của họ mà không ai hay */
+    const conLai = buoc.filter(x => !x.xong);
+    const du = conLai.every(x => cua.has(x.b.b));
+    const coChuyen = !!bs && buoc.some(x => x.xong && !x.an);
+    return `${conLai.length ? `<div class="check-row" style="margin-bottom:4px"><label style="font-weight:600">
         <input type="checkbox" id="cdTatCa"${du ? ' checked' : ''} onchange="Cust.cdChonTatCa(this.checked)">
-        Chọn tất cả</label></div>
-      <div class="check-row" onchange="Cust.cdDongBoTatCa()">${q.buoc.map(b => {
+        Chọn tất cả</label></div>` : ''}
+      <div class="check-row" onchange="Cust.cdDongBoTatCa()">${buoc.map(x => {
       /* Răng nào đã làm bước này rồi thì nói rõ mấy trên mấy — ba răng mà mới làm hai
          thì tick vào là làm nốt răng còn lại, không phải ghi đè. */
-      const daLam = ds.filter(t => (t.cd || []).some(x => x.b === b.b));
-      const nhan = daLam.length === ds.length ? ' ✓' : daLam.length ? ` (${daLam.length}/${ds.length})` : '';
-      return `<label title="${daLam.length ? 'Đã làm ở ' + daLam.map(t => 'R' + (t.tooth||'?')).join(', ') : 'Chưa làm'}">
-        <input type="checkbox" name="congDoan" value="${h(b.b)}"${cua.has(b.b) ? ' checked' : ''}>
-        ${h(b.t)}${nhan}</label>`;
+      const b = x.b, n = x.daLam.length;
+      if (x.an) return `<span class="sub-line" title="${h(x.nguoi)} đã làm công đoạn này">✓ ${h(b.t)}</span>`;
+      const nhan = n === ds.length ? ' ✓' : n ? ` (${n}/${ds.length})` : '';
+      return `<label title="${n ? 'Đã làm ở ' + h(x.daLam.map(t => 'R' + (t.tooth||'?')).join(', ') + (x.nguoi ? ' — ' + x.nguoi : '')) : 'Chưa làm'}">
+        <input type="checkbox" name="congDoan" value="${h(b.b)}"${x.xong ? ' data-xong="1"' : ''}${cua.has(b.b) ? ' checked' : ''}>
+        ${h(b.t)}${nhan}${n && x.nguoi ? ` <span class="sub-line">${h(x.nguoi)}</span>` : ''}</label>`;
     }).join('')}</div>
+    ${coChuyen ? `<div class="combo-hint">Công đoạn đã ✓ của người khác: tick vào là <b>chuyển hoa hồng</b> công đoạn đó sang <b>${h(ten(bs) || 'bác sĩ đang chọn')}</b>. Không làm lại thì để trống.</div>` : ''}
     <div class="combo-hint">Tick một lần là ghi cho <b>cả ${ds.length} răng</b>: ${h(rang)}.
       Tiền công cộng dồn theo từng răng.</div>`;
   },
-  /* Ô "Chọn tất cả" công đoạn: tick một cái là đủ mọi bước, bỏ tick là bỏ hết */
+  /* Vẽ lại bảng công đoạn theo dịch vụ và bác sĩ đang chọn, giữ các ô đang tick */
+  veCongDoan(){
+    const f = document.querySelector('#modalBody form'), cd = document.getElementById('oCongDoan');
+    if (!f) return;
+    if (!cd) { this.tinhTrangThaiDV(); return; }
+    const ids = [...f.querySelectorAll('[name="treatmentIds"]:checked')].map(x => x.value);
+    const giu = [...cd.querySelectorAll('[name="congDoan"]:checked')].map(x => x.value);
+    cd.innerHTML = this.khoiCongDoanNhieu(ids, {congDoan: giu, treatmentIds: ids},
+      (f.querySelector('[name="doctorId"]') || {}).value, (f.dataset.congDoanCu || '').split(',').filter(Boolean));
+    this.cdDongBoTatCa();
+    this.tinhTrangThaiDV();
+  },
+  /* Ô "Chọn tất cả" công đoạn: tick một cái là đủ mọi bước CHƯA LÀM, bỏ tick là bỏ hết */
   cdChonTatCa(dang){
     const f = document.querySelector('#modalBody form'); if (!f) return;
-    f.querySelectorAll('[name="congDoan"]').forEach(x => { x.checked = dang; });
+    f.querySelectorAll('[name="congDoan"]').forEach(x => {
+      if (!dang) x.checked = false; else if (!(x.dataset || {}).xong) x.checked = true;
+    });
     this.tinhTrangThaiDV();
   },
   cdDongBoTatCa(){
     const f = document.querySelector('#modalBody form'); if (!f) return;
     const o = f.querySelector('#cdTatCa'); if (!o) return;
-    const ds = [...f.querySelectorAll('[name="congDoan"]')], co = ds.filter(x => x.checked).length;
+    const ds = [...f.querySelectorAll('[name="congDoan"]')].filter(x => !(x.dataset || {}).xong);
+    const co = ds.filter(x => x.checked).length;
     o.checked = !!ds.length && co === ds.length;
     o.indeterminate = co > 0 && co < ds.length;
   },
@@ -3451,12 +3487,7 @@ const Cust = {
     const hd = document.getElementById('oDot'); if (hd) hd.innerHTML = this.moTaDot(e);
     /* Vẽ lại bảng công đoạn nhưng GIỮ những ô đang tick — đổi dịch vụ mà mất hết tick
        của dịch vụ kia thì tick lại từ đầu. */
-    const cd = document.getElementById('oCongDoan');
-    if (cd) {
-      const giu = [...f.querySelectorAll('[name="congDoan"]:checked')].map(x => x.value);
-      cd.innerHTML = this.khoiCongDoanNhieu(ids, {congDoan: giu, treatmentIds: ids});
-    }
-    this.tinhTrangThaiDV();
+    this.veCongDoan();
   },
   /* Đủ công đoạn = mọi bước trong quy trình đều đã làm ở MỌI dịch vụ đang chọn, tính
      cả những bước tick trong buổi này. Bước mà chính buổi này từng ghi rồi nay bỏ
@@ -3512,7 +3543,7 @@ const Cust = {
        gian đều đang đọc trường này; bỏ đi là chúng mất chỗ bám. */
     d.treatmentId = d.treatmentIds[0] || '';
     const cu = vid && c.record.dienBien.find(x => x.id === vid);
-    this.ghiCongDoan(d, (cu && cu.congDoan) || []);
+    this.ghiCongDoan(d, (cu && cu.congDoan) || [], cu);
     /* Ô "Trạng thái điều trị" cạnh nút Thêm: áp cho mọi dịch vụ đã chọn. Chọn
        "Đang điều trị" cho dịch vụ đã hoàn tất là người dùng chủ ý mở lại. */
     const tt = d.trangThaiDV; delete d.trangThaiDV;
@@ -3532,19 +3563,33 @@ const Cust = {
      đều được ghi, nên tiền công nhân lên theo số răng.
      Bỏ tick thì chỉ gỡ đúng công đoạn mà CHÍNH buổi này từng ghi, không đụng công đoạn
      của buổi khác. */
-  ghiCongDoan(d, cuaCu){
+  /* Ai hưởng khi công đoạn đã có người làm: chỉ ô VỪA tick mới chuyển sang bác sĩ buổi
+     này. Ô tick sẵn khi mở lại buổi cũ thì chỉ sửa được phần còn thuộc chính buổi đó —
+     đã chuyển cho bác sĩ khác rồi thì mở ra lưu lại không được giành về hay xoá mất. */
+  ghiCongDoan(d, cuaCu, buoiCu){
     const moi = this.maBuoc(d.congDoan);
     const cu  = this.maBuoc(cuaCu);
     const ids = (d.treatmentIds && d.treatmentIds.length) ? d.treatmentIds
               : (d.treatmentId ? [d.treatmentId] : []);
+    const coBuoc = (tid, b) => ((db.treatments.find(x => x.id === tid) || {}).cd || []).some(x => x.b === b);
+    /* Bước đã xong ở mọi răng — xét TRƯỚC khi ghi. Mới xong một phần thì tick là làm
+       nốt răng còn thiếu, không lấy công của người đã làm răng kia. */
+    const xongHet = new Set(moi.filter(b => ids.every(id => coBuoc(id, b))));
+    const rangCu = buoiCu ? this.dsDichVuCua(buoiCu) : [];
+    const cuaBuoiCu = (tid, x) => !buoiCu || (rangCu.includes(tid)
+      && (x.s || '') === (buoiCu.doctorId || '') && (x.d || '') === (buoiCu.date || ''));
     ids.forEach(tid => {
       const t = db.treatments.find(x => x.id === tid);
       if (!t) return;
       t.cd = t.cd || [];
-      cu.filter(b => !moi.includes(b)).forEach(b => { t.cd = t.cd.filter(x => x.b !== b); });
+      cu.filter(b => !moi.includes(b)).forEach(b => { t.cd = t.cd.filter(x => x.b !== b || !cuaBuoiCu(tid, x)); });
       moi.forEach(b => {
         const co = t.cd.find(x => x.b === b);
-        if (co) { if (d.doctorId) co.s = d.doctorId; if (d.date) co.d = d.date; }
+        if (co) {
+          const duocSua = cu.includes(b) ? cuaBuoiCu(tid, co)
+            : d.doctorId && co.s !== d.doctorId && (!co.s || xongHet.has(b));
+          if (duocSua) { if (d.doctorId) co.s = d.doctorId; if (d.date) co.d = d.date; }
+        }
         else t.cd.push({b, s: d.doctorId || '', d: d.date || todayISO()});
       });
       /* Đã ghi diễn biến cho dịch vụ này là khách đã ngồi ghế làm — "Báo giá" hay
