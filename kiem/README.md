@@ -308,3 +308,8 @@ vì khoản mới luôn ghi ngày hôm nay.
 ## gia-lab-chi-quan-ly.js
 
 Giá lab và tiền lab chỉ vai trò Quản lý thấy. Các vai khác vẫn lưu được dịch vụ, phiếu lab mà không làm mất hay đổi sai `tienLab`.
+
+## cong-doan-chuyen-bac-si.js
+
+Form diễn biến (v326): bác sĩ đã làm công đoạn rồi thì ẩn ô tick; bác sĩ khác tick thì hoa hồng chuyển sang
+người tick sau; mở lại buổi cũ rồi lưu không giành về hay xoá mất phần đã chuyển; "Chọn tất cả" không đụng bước của người khác.
