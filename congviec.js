@@ -206,7 +206,7 @@ const CV = {
   form(id){
     if (Perm.chan('giaoviec', 'giao việc cho người khác')) return;
     const v = id ? this.ds().find(x => x.id === id) : null;
-    const ai = db.staff.filter(s => s.active !== false);
+    const ai = db.staff.filter(s => (s.active !== false && !laDemo(s)) || (v && s.id === v.giaoCho));
     App.modal(v ? 'Sửa công việc' : 'Giao việc mới', `
       <form class="form-grid" onsubmit="CV.luu(event,'${id || ''}')">
         <div class="f full"><label>Việc cần làm</label>
@@ -465,7 +465,7 @@ const CV = {
   },
 
   manAll(T){
-    const ai = db.staff.filter(s => s.active !== false);
+    const ai = db.staff.filter(s => s.active !== false && !laDemo(s));
     const mau = this.ds().filter(x => x.lap);
     return `
       ${ai.map(s => {
@@ -500,7 +500,7 @@ const CV = {
           || '<div class="sub-line">Chưa gửi báo cáo nào.</div>'}</div></div>`;
     }
     const ngay = App.state.cvNgay || T;
-    const ai = db.staff.filter(s => s.active !== false);
+    const ai = db.staff.filter(s => s.active !== false && !laDemo(s));
     const gui = ai.filter(s => this.cuaNgay(s.id, ngay));
     return `
       <div class="card mb"><div class="card-h"><h2>Báo cáo ngày ${fmtD(ngay)}</h2>
@@ -525,7 +525,7 @@ const CV = {
     const me = this.toi(); if (!me) return '';
     const T = todayISO();
     if (this.xemBCNgay()) {
-      const ai = db.staff.filter(s => s.active !== false);
+      const ai = db.staff.filter(s => s.active !== false && !laDemo(s));
       const gui = ai.filter(s => this.cuaNgay(s.id, T)).length;
       const tre = this.quaHan().length;
       return `<div class="card mb"><div class="card-h"><h2>Công việc hôm nay</h2>
@@ -668,7 +668,7 @@ Object.assign(CV, {
   manNhanSu(){
     const me = this.toi(), T = todayISO();
     const xemHet = Perm.can('baocaoall') || Perm.can('giaoviec');
-    const ai = xemHet ? db.staff.filter(s => s.active !== false)
+    const ai = xemHet ? db.staff.filter(s => s.active !== false && !laDemo(s))
                       : db.staff.filter(s => s.id === me);
     if (!ai.length) return '<div class="note-block">Chưa có nhân viên nào, hoặc bạn chưa đăng nhập.</div>';
 

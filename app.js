@@ -8814,7 +8814,7 @@ const Att = {
   },
   tatCaCho(){
     const ra = [];
-    (db.attLog || []).forEach(l => (l.cho || []).forEach(c => ra.push({l, c})));
+    (db.attLog || []).filter(l => !laDemo(staffById(l.staffId))).forEach(l => (l.cho || []).forEach(c => ra.push({l, c})));
     return ra.sort((a, b) => (a.l.date + a.c.gio < b.l.date + b.c.gio ? 1 : -1));
   },
   async duyet(staffId, date, loai, ok){
@@ -8996,7 +8996,7 @@ const Att = {
           Tài khoản của <b>${h(locked.name)}</b> đã bị khóa truy cập. Liên hệ quản lý nếu đây là nhầm lẫn.</div>
           <div class="form-actions"><button class="btn" onclick="Att.logout()">Đăng xuất</button></div>`;
       } else if (!st) {
-        const dangLam = db.staff.filter(x => x.active !== false);
+        const dangLam = db.staff.filter(x => x.active !== false && !laDemo(x));
         const ds = dangLam.map(x => (x.email || '(chưa gắn email)') + ' — ' + x.name).join('<br>');
         body = `<div class="note-block" style="background:var(--danger-soft);color:var(--danger)">
           Tài khoản <b>${h(Cloud.who())}</b> chưa khớp với nhân viên nào trên máy này.</div>
@@ -9319,7 +9319,7 @@ const Att = {
   },
   /* Bảng tổng hợp một tháng cho mọi nhân viên: người đã nghỉ việc chỉ hiện nếu tháng đó có đi làm */
   baoCaoThang(month){
-    return db.staff.map(st => ({st, s: this.summary(st.id, month), ng: this.nghiThang(st, month)}))
+    return db.staff.filter(st => !laDemo(st)).map(st => ({st, s: this.summary(st.id, month), ng: this.nghiThang(st, month)}))
       .filter(x => x.st.active !== false || x.s.days);
   },
   xuatThang(month){
@@ -9549,8 +9549,8 @@ create policy p_rec   on records    for all to authenticated using (true) with c
     /* Tài khoản đang hoạt động lên trên: đang làm + có email, rồi đang làm mà chưa có
        tài khoản, cuối cùng là người đã khóa. Trong cùng nhóm giữ thứ tự cũ. */
     const hang = s => s.active === false ? 2 : (s.email ? 0 : 1);
-    const soNghi = db.staff.filter(s => s.active === false).length, hien = App.state.hienNghi;
-    const ds = db.staff.map((s, i) => ({s, i})).filter(x => hien || x.s.active !== false)
+    const soNghi = db.staff.filter(s => s.active === false || laDemo(s)).length, hien = App.state.hienNghi;
+    const ds = db.staff.map((s, i) => ({s, i})).filter(x => hien || (x.s.active !== false && !laDemo(x.s)))
       .sort((a, b) => hang(a.s) - hang(b.s) || a.i - b.i).map(x => x.s);
     const rows = ds.map(s => {
       const role = s.perm || guessRole(s.role);
@@ -9576,7 +9576,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
       <div class="tbl-wrap"><table style="min-width:620px">
         <thead><tr><th>Nhân viên</th><th>Email đăng nhập</th><th>Quyền</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5" class="sub-line">Chưa có nhân viên nào.</td></tr>'}</tbody></table></div>
-      ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;Att.accountsPanel();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ</a> — chỉ dùng khi cần nhận lại ai đó.</div>` : ''}
+      ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;Att.accountsPanel();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ / tài khoản thử nghiệm</a></div>` : ''}
       <div class="note-block" style="margin-top:12px">
         <b>Khóa</b> = người đó đăng nhập vào sẽ không còn quyền xem gì, dùng khi nhân viên nghỉ việc.<br>
         <b>Mỗi người tự đổi mật khẩu</b> ở nút tròn góc trên phải → <i>Đổi mật khẩu</i>.</div>
@@ -9604,7 +9604,7 @@ create policy p_rec   on records    for all to authenticated using (true) with c
 
   /* Tạo tài khoản đăng nhập cho nhân viên ngay trong phần mềm */
   accountsForm(){
-    const rows = db.staff.filter(s => s.active !== false).map(s => `
+    const rows = db.staff.filter(s => s.active !== false && !laDemo(s)).map(s => `
       <div class="form-grid" style="grid-template-columns:1.2fr 1.4fr 1fr;gap:8px;align-items:end">
         <div class="f"><label>${h(s.name)}</label><input value="${h(s.role||'')}" disabled></div>
         <div class="f"><input name="em_${s.id}" type="email" value="${h(s.email||'')}" placeholder="email đăng nhập"></div>
@@ -10353,7 +10353,7 @@ const QT = {
     const t = db.treatments.find(x => x.id === tid); if (!t) return;
     const q = this.cua(t);
     const c = custById(t.customerId);
-    const nv = db.staff.filter(s => s.active !== false);
+    const nv = db.staff.filter(s => s.active !== false && !laDemo(s));
     if (!q) {
       App.modal('Công đoạn — ' + t.name, `
         <div class="note-block">Dịch vụ này thuộc nhóm <b>${h(t.group||'—')}</b>, chưa gắn quy trình công đoạn nào.</div>
@@ -11461,7 +11461,9 @@ const HR = {
     this.danhSoLai();
   },
   doiCho(id, huong){
-    const i = db.staff.findIndex(x => x.id === id), j = i + huong;
+    const i = db.staff.findIndex(x => x.id === id); let j = i + huong;
+    /* Tài khoản thử nghiệm bị ẩn khỏi bảng — nhảy qua, không thì bấm mà chẳng thấy đổi */
+    while (db.staff[j] && laDemo(db.staff[j])) j += huong;
     if (i < 0 || j < 0 || j >= db.staff.length) return;
     const t = db.staff[i]; db.staff[i] = db.staff[j]; db.staff[j] = t;
     this.danhSoLai();
@@ -11475,8 +11477,8 @@ const HR = {
   /* Danh sách nhân viên để sửa tên, chức danh, quyền — mở được từ cả hai mục Nhân sự */
   dsNhanVien(){
     if (!Perm.can('caidat')) { App.toast('Chỉ quản lý mới sửa được hồ sơ nhân viên'); return; }
-    const soNghi = db.staff.filter(s => s.active === false).length, hien = App.state.hienNghi;
-    const rows = db.staff.filter(s => hien || s.active !== false).map(s => `<tr>
+    const soNghi = db.staff.filter(s => s.active === false || laDemo(s)).length, hien = App.state.hienNghi;
+    const rows = db.staff.filter(s => hien || (s.active !== false && !laDemo(s))).map(s => `<tr>
       <td><b>${h(s.name)}</b><br><span class="sub-line">${h(s.email||'chưa gắn email')}</span></td>
       <td>${h(s.role||'—')}<br><span class="sub-line">quyền: ${h(Perm.nhanCua(s)||'—')}</span></td>
       <td>${s.active===false?'<span class="pill danger">Đã nghỉ</span>':'<span class="pill ok">Đang làm</span>'}</td>
@@ -11488,7 +11490,7 @@ const HR = {
       <div class="tbl-wrap"><table style="min-width:520px">
         <thead><tr><th>Họ tên · email</th><th>Chức danh · quyền</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
-      ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;HR.dsNhanVien();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ</a> — chỉ dùng khi cần nhận lại ai đó.</div>` : ''}
+      ${soNghi ? `<div class="sub-line" style="margin-top:8px"><a href="#" onclick="App.state.hienNghi=!App.state.hienNghi;HR.dsNhanVien();return false">${hien ? 'Ẩn' : 'Hiện'} ${soNghi} người đã nghỉ / tài khoản thử nghiệm</a></div>` : ''}
       <div class="note-block" style="margin-top:12px">Sửa tên ở đây thì <b>mọi hồ sơ cũ cũng hiện tên mới</b> —
         phần mềm lưu theo mã nhân viên, không lưu tên rời rạc.</div>`);
   },
@@ -11836,7 +11838,7 @@ SCREENS.hr = () => {
       : n==='outside' ? '<span class="pill danger">Ngoài mạng phòng khám</span>' : '<span class="pill mutedp">Chưa rõ mạng</span>';
     /* Người đã nghỉ việc thì không bao giờ chấm công hôm nay được nữa (đăng nhập đã
        bị khóa), để trong bảng chỉ tổ dài thêm mấy dòng "chưa chấm công" vô nghĩa. */
-    const dangLam = db.staff.filter(st => st.active !== false);
+    const dangLam = db.staff.filter(st => st.active !== false && !laDemo(st));
     const today = dangLam.map(st => {
       const l = Att.logOf(st.id, T), t = Att.tinh(l);
       const nhan = !l || !l.inAt ? '' : [
@@ -11920,7 +11922,7 @@ SCREENS.hr = () => {
      xem theo từng nhân viên vốn chỉ có bên Nhân sự. */
   if (tab === 'nghiphep') {
     const ql = Nghi.laQL(), me = Nghi.toi();
-    const tatCa = Nghi.ds().filter(x => (staffById(x.staffId) || {}).active !== false).sort((a, b) => (a.tuNgay < b.tuNgay ? 1 : -1));
+    const tatCa = Nghi.ds().filter(x => (staffById(x.staffId) || {}).active !== false && !laDemo(staffById(x.staffId))).sort((a, b) => (a.tuNgay < b.tuNgay ? 1 : -1));
     const cho = tatCa.filter(x => x.trangThai === 'Chờ duyệt');
     const cua = ql ? tatCa : tatCa.filter(x => x.staffId === me);
     const pill = x => `<span class="pill ${x.trangThai === 'Đã duyệt' ? 'ok' : x.trangThai === 'Từ chối' ? 'danger' : 'warn'}">${h(x.trangThai)}</span>`;
@@ -11958,7 +11960,7 @@ SCREENS.hr = () => {
       /* Bảng này để quản lý NHÌN, không phải để điền. Nhân viên tự đăng ký lượt của
          mình; quản lý chỉ cần thấy tuần này ai về sớm ngày nào, có trùng giờ không. */
       const [d1, d2] = Nghi.tuanCua(todayISO());
-      const ds = (db.staff || []).filter(s => s.active !== false);
+      const ds = (db.staff || []).filter(s => s.active !== false && !laDemo(s));
       const luot = {};
       Nghi.ds().filter(x => Nghi.duyet(x) || x.trangThai === 'Chờ duyệt')
         .filter(x => x.loai === 'Về sớm' && Nghi.ngayCua(x).some(n => n >= d1 && n <= d2))
@@ -12012,7 +12014,7 @@ SCREENS.hr = () => {
     <div class="card mb"><div class="card-h"><h2>Tổng hoa hồng tháng ${M.slice(5)}/${M.slice(0,4)}</h2></div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>Nhân viên</th><th class="r">Số công đoạn</th><th class="r">Theo công đoạn</th><th class="r">Tổng hoa hồng</th><th></th></tr></thead>
-      <tbody>${db.staff.filter(st => st.active !== false || QT.congThang(M, st.id).length || HR.commissionOf(st, M)).map(st => {
+      <tbody>${db.staff.filter(st => !laDemo(st) && (st.active !== false || QT.congThang(M, st.id).length || HR.commissionOf(st, M))).map(st => {
         const ds = QT.congThang(M, st.id);
         return `<tr><td><b>${h(st.name)}</b><br><span class="sub-line">${h(st.role||'')}</span></td>
           <td class="r num">${ds.filter(x => !x.bh).length}</td>
@@ -12774,7 +12776,7 @@ SCREENS.settings = () => {
       ${the('Thông tin phòng khám, giờ làm việc, chấm công',
         `${h(Att.moTaTuan())}${cl.wifiIp ? ' · đã đặt mạng phòng khám' : ' · chưa đặt mạng phòng khám'}${Att.toaDoPK() ? ' · đã đặt vị trí' : ' · chưa đặt vị trí'}`,
         `<button class="btn small primary" onclick="Att.settingsForm()"${khoa}>Mở cài đặt</button>`)}
-      ${the('Nhân viên', `${db.staff.filter(x=>x.active!==false).length} người đang làm việc · tên, chức danh, vai trò, tỷ lệ riêng`,
+      ${the('Nhân viên', `${db.staff.filter(x=>x.active!==false && !laDemo(x)).length} người đang làm việc · tên, chức danh, vai trò, tỷ lệ riêng`,
         `<button class="btn small primary" onclick="HR.dsNhanVien()"${khoa}>Sửa nhân viên</button>`)}
       ${the('Tài khoản truy cập', 'Mời nhân viên, đặt quyền vào từng mục',
         `<button class="btn small" onclick="Att.accountsPanel()"${khoa}>Quản lý tài khoản</button>`)}
@@ -12904,7 +12906,7 @@ const Chi = {
       <div class="f"><label>Người chi</label>
         <select name="staffId">
           <option value="">— không ghi —</option>
-          ${(db.staff || []).filter(st => st.active !== false).map(st => {
+          ${(db.staff || []).filter(st => st.active !== false && !laDemo(st)).map(st => {
             const me = Att.myStaff();
             return `<option value="${h(st.id)}"${(x.staffId || (me && me.id)) === st.id ? ' selected' : ''}>${h(st.name)}</option>`;
           }).join('')}</select></div>
@@ -13252,7 +13254,7 @@ const CSKH = {
       <div class="f"><label>Ngày gọi</label>
         <input type="date" name="date" value="${h(x.date || todayISO())}" required></div>
       <div class="f"><label>Người gọi</label>
-        <select name="staffId">${(db.staff || []).filter(s => s.active !== false).map(s => {
+        <select name="staffId" required>${x.staffId || !laDemo(Att.myStaff()) ? '' : '<option value="">— Chọn —</option>'}${(db.staff || []).filter(s => (s.active !== false && !laDemo(s)) || s.id === x.staffId).map(s => {
           const me = Att.myStaff();
           return `<option value="${h(s.id)}"${(x.staffId || (me && me.id)) === s.id ? ' selected' : ''}>${h(s.name)}</option>`;
         }).join('')}</select></div>
@@ -13343,7 +13345,7 @@ const LoiNS = {
   },
   tab(){
     const t = this.thang(), ghi = this.duocGhi(), me = Nghi.toi();
-    const ai = (db.staff || []).filter(s => s.active !== false && (ghi || s.id === me));
+    const ai = (db.staff || []).filter(s => s.active !== false && !laDemo(s) && (ghi || s.id === me));
     const dong = ai.map(s => { const tre = this.ngayTre(s.id, t), tu = tre.reduce((a, o) => a + o.loi, 0), tay = this.tongTay(s.id, t); return {s, tre, tu, tay, tong: tu + tay}; });
     const ct = [];
     dong.forEach(o => o.tre.forEach(x => ct.push({ngay: x.l.date, s: o.s, loi: x.loi, log: x.l, chu: 'Đi trễ ' + gioPhut(x.tre) + (x.loi === 2 ? ', không báo trước' : x.l.baoTre ? ', có báo trước' : ', trễ hơn giờ đã xin')})));
@@ -13372,7 +13374,7 @@ const LoiNS = {
     const x = id ? this.ds().find(y => y.id === id) || {} : {};
     App.modal(id ? 'Sửa lỗi' : 'Ghi lỗi nhân sự', `<form class="form-grid" onsubmit="LoiNS.save(event,'${h(id || '')}')">
       <div class="f"><label>Nhân viên</label><select name="staffId" required><option value="">— Chọn —</option>
-        ${(db.staff || []).filter(s => s.active !== false || s.id === x.staffId).map(s => `<option value="${h(s.id)}"${x.staffId === s.id ? ' selected' : ''}>${h(s.name)}</option>`).join('')}</select></div>
+        ${(db.staff || []).filter(s => (s.active !== false && !laDemo(s)) || s.id === x.staffId).map(s => `<option value="${h(s.id)}"${x.staffId === s.id ? ' selected' : ''}>${h(s.name)}</option>`).join('')}</select></div>
       <div class="f"><label>Ngày</label><input type="date" name="ngay" value="${h(x.ngay || todayISO())}" max="${todayISO()}" required></div>
       <div class="f"><label>Số lỗi</label><input type="number" name="soLoi" min="1" step="1" inputmode="numeric" value="${h(String(x.soLoi || 1))}" required></div>
       <div class="f full"><label>Nội dung lỗi</label><input name="noiDung" value="${h(x.noiDung || '')}" required placeholder="Vd: quên vô trùng tay khoan"></div>
@@ -13420,7 +13422,7 @@ const Nghi = {
     return ra;
   },
   nghiCaNgay(x){ return x.loai === 'Cả ngày'; },
-  dsTroThu(){ return (db.staff || []).filter(s => s.active !== false && Perm.rolesOf(s).includes('trothu')); },
+  dsTroThu(){ return (db.staff || []).filter(s => s.active !== false && !laDemo(s) && Perm.rolesOf(s).includes('trothu')); },
   laTroThu(id){ return this.dsTroThu().some(s => s.id === id); },
   /* Khoảng vắng mặt (phút trong ngày) của một đơn, theo giờ ca của chính ngày đó */
   khoangVang(x, ngay){
@@ -13621,7 +13623,7 @@ const Nghi = {
   /* Bảng tháng: mỗi người một dòng, chỉ tính đơn đã duyệt */
   baoCao(t){
     const ql = this.laQL(), me = this.toi();
-    return (db.staff || []).filter(s => s.active !== false && (ql || s.id === me)).map(s => {
+    return (db.staff || []).filter(s => s.active !== false && !laDemo(s) && (ql || s.id === me)).map(s => {
       const don = this.ds().filter(x => x.staffId === s.id && this.duyet(x));
       const trong = x => this.ngayCua(x).filter(n => n.startsWith(t));
       const som = don.filter(x => this.veSom15(x)).flatMap(trong).length;
@@ -13680,8 +13682,9 @@ const Nghi = {
     App.modal(id ? 'Sửa đơn nghỉ' : 'Xin nghỉ / về sớm', `
     <form class="form-grid" data-don="${h(id || '')}" onsubmit="Nghi.save(event,'${id || ''}')">
       <div class="f"><label>Người nghỉ</label>
-        <select name="staffId"${ql ? '' : ' disabled'} onchange="Nghi.xemTruoc()">
-          ${(db.staff || []).filter(s => s.active !== false).map(s =>
+        <select name="staffId"${ql ? '' : ' disabled'} required onchange="Nghi.xemTruoc()">
+          ${x.staffId || !laDemo(staffById(me)) ? '' : '<option value="">— Chọn —</option>'}
+          ${(db.staff || []).filter(s => (s.active !== false && !laDemo(s)) || s.id === x.staffId).map(s =>
             `<option value="${h(s.id)}"${(x.staffId || me) === s.id ? ' selected' : ''}>${h(s.name)}${s.role ? ' · ' + h(s.role) : ''}</option>`).join('')}
         </select>${ql ? '' : `<input type="hidden" name="staffId" value="${h(me)}">`}</div>
       <div class="f"><label>Loại</label>
@@ -14146,7 +14149,7 @@ SCREENS.reports = () => {
   /* Chỉ tính khi người xem có quyền xem lương — lễ tân mở trang này thì khỏi phải
      chạy cả vòng tính hoa hồng cho con số không bao giờ được hiện. */
   const payroll = Perm.can('luong')
-    ? db.staff.reduce((s,st)=>s + (st.active===false ? 0 : (st.base||0)) + HR.commissionOf(st,M) + HR.bonusOf(st.id,M) - HR.penaltyOf(st.id,M),0) : 0;
+    ? db.staff.filter(st => !laDemo(st)).reduce((s,st)=>s + (st.active===false ? 0 : (st.base||0)) + HR.commissionOf(st,M) + HR.bonusOf(st.id,M) - HR.penaltyOf(st.id,M),0) : 0;
 
   const mm = Array.from({length:12},(_,i)=>i+1);
   const motNgay = type === 'day';
@@ -14210,7 +14213,7 @@ SCREENS.reports = () => {
       <div class="card-b">
         <div class="hbar"><div class="hb-top"><b>Quỹ lương ${
           type==='day'||type==='range' ? soNgayKy + ' ngày' : months + ' tháng'} (theo tháng hiện tại)</b><span class="num">${money(payroll*months)}</span></div></div>
-        <div class="sub-line" style="margin-top:6px">Gồm lương cứng + hoa hồng + thưởng − phạt. BHXH doanh nghiệp đóng thêm ${money(db.staff.reduce((s,st)=>s+st.base*0.215,0)*months)}.</div>
+        <div class="sub-line" style="margin-top:6px">Gồm lương cứng + hoa hồng + thưởng − phạt. BHXH doanh nghiệp đóng thêm ${money(db.staff.filter(st => !laDemo(st)).reduce((s,st)=>s+st.base*0.215,0)*months)}.</div>
       </div></div>`}
       <div class="card"><div class="card-h"><h2>Tỷ suất nhanh</h2></div>
       <div class="card-b hbars">
