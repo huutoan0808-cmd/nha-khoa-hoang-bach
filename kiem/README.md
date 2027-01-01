@@ -284,3 +284,6 @@ Chấm công theo vị trí (v310), GPS giả: mạng khớp thì không hỏi v
 
 ## an-tai-khoan-thu-nghiem.js
 Ẩn "Quản lý hệ thống" và các tài khoản Demo khỏi mọi danh sách phòng khám (v313): bảng công, lương, hoa hồng, nghỉ phép, công việc, đánh giá và các ô chọn người. Hồ sơ vẫn còn nên tài khoản vẫn giữ quyền. Chạy: `node kiem/an-tai-khoan-thu-nghiem.js`.
+
+## kieu-thao-lap.js
+Ô Kiểu tháo lắp có thêm Sửa hàm / phụ kiện (v316): phụ kiện tự chọn đúng kiểu, mở ca cũ rồi lưu lại không đổi bộ công đoạn, bộ đã ẩn thì không hiện. Chạy: `node kiem/kieu-thao-lap.js`.
