@@ -161,7 +161,7 @@ const HUONG_DAN = [
     b:['Vào <b>Báo cáo</b>, chọn kỳ theo ngày, khoảng ngày, tháng, quý hoặc năm.', 'Hết ngày bấm <b>Báo cáo cuối ngày</b>, đếm tiền mặt và chuyển khoản so với số trong app.', 'Bấm <b>In báo cáo</b> hoặc <b>Xuất CSV (Excel)</b> nếu cần gửi đi.'],
     y:'Lệch tiền thì xem tab <b>Phiếu thu</b> để dò từng phiếu của ngày đó.' },
   { n:'Thu chi, báo cáo', man:'reports', q:'baocaokhach', t:'Xem số khách trong ngày và theo dịch vụ', k:'so khach hang trong ngay khach moi khach theo dich vu media quang cao bao nhieu khach',
-    b:['Vào <b>Báo cáo</b>. Nếu thấy hàng tab thì chọn <b>Khách hàng</b>.', 'Chọn <b>Theo ngày</b>, bấm ◀ ▶ để đổi ngày; hoặc chọn khoảng ngày, tháng, quý, năm.', 'Xem bảng <b>Khách theo dịch vụ</b>, bấm vào số để hiện tên khách.'],
+    b:['Vào <b>Báo cáo</b>. Nếu thấy hàng tab thì chọn <b>Khách hàng</b>.', 'Chọn <b>Theo ngày</b>, bấm ◀ ▶ để đổi ngày; hoặc chọn khoảng ngày, tháng, quý, năm.', 'Xem bảng <b>Khách theo dịch vụ</b>, bấm vào tên dịch vụ: có một khách thì mở ngay trang dịch vụ của khách đó, nhiều khách thì chọn tên trong danh sách.', 'Ở bảng <b>Khách từng ngày</b>, bấm vào dịch vụ cạnh tên khách để mở thẳng trang dịch vụ của người đó.'],
     y:'Khách chưa được ghi dịch vụ nằm ở dòng “Chưa ghi dịch vụ”. Vai trò Media chỉ thấy số khách, không thấy doanh thu.' },
 
   /* ---------- Nhân sự ---------- */

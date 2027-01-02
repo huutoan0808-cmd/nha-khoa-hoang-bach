@@ -13114,7 +13114,7 @@ const Rep = {
               onclick="App.closeModal();Cust.moHoSo('${c.id}')">${h(c.name)}</button>` : '<b>(khách đã xóa)</b>'}
           ${c && (c.code || c.phone) ? '<br><span class="sub-line num">' + h([c.code, c.phone].filter(Boolean).join(' · ')) + '</span>' : ''}
           ${tuoi !== null ? '<br><span class="sub-line">' + tuoi + ' tuổi</span>' : ''}</td>
-        <td>${h(this.chuDV(x, coTien).join(' · ') || '—')}</td>
+        <td>${this.oDV(x, coTien)}</td>
         ${coTien ? `<td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td>` : ''}</tr>`; }).join('');
     App.modal((this.BC_COT[k] || 'Khách') + ' — ' + (d ? fmtD(d) : fmtD(from) + ' đến ' + fmtD(to)), `
       <div class="note-block">${ds.length} lượt khách · bấm tên để mở hồ sơ</div>
@@ -14636,6 +14636,38 @@ Rep.chanTien = () => { if (Rep.coTien()) return false;
   App.toast('Vai trò của bạn chỉ xem được số khách và dịch vụ, không xem doanh thu'); return true; };
 /* Nội dung phiếu thu và diễn biến là chữ gõ tay, hay kèm số tiền, nên không có quyền tiền thì bỏ */
 Rep.chuDV = (x, coTien) => x.dv.length ? x.dv : coTien ? x.nd : [];
+/* Tên dịch vụ trong báo cáo bấm được → nhảy tới trang dịch vụ của đúng khách đó.
+   Tên là chữ gõ tay nên phải mã hoá trước khi đặt vào onclick. */
+Rep.nutDV = (cid, ten, chu) => `<button class="link-btn" style="font-size:inherit;text-align:left" title="Mở trang dịch vụ của khách"
+  onclick="Rep.moDV('${h(cid)}','${encodeURIComponent(ten).replace(/'/g, '%27')}')">${h(chu || ten)}</button>`;
+Rep.oDV = (x, coTien) => x.c && x.dv.length ? x.dv.map(t => Rep.nutDV(x.c.id, t)).join(' · ')
+  : h(Rep.chuDV(x, coTien).join(' · ') || '—');
+/* Người có tab Điều trị thì vào thẳng trang Dịch vụ & điều trị. Trang đó có giá, nợ và nút
+   Thu tiền, nên Media không có tab này sẽ mở bản chỉ đọc bên dưới, không có đồng nào. */
+Rep.moDV = (cid, maTen) => {
+  const c = custById(cid);
+  if (!c) { App.toast('Không tìm thấy hồ sơ khách này'); return; }
+  if (Perm.tabs().includes('treatment')) {
+    App.closeModal(); App.chonKhach(c.id); Treat.trang = 'dichvu'; App.go('treatment'); return; }
+  if (!Rep.coTien() && Perm.chan('baocaokhach', 'xem báo cáo số khách')) return;
+  const chon = Combo.norm(decodeURIComponent(maTen || ''));
+  const ds = (db.treatments || []).filter(t => t && t.customerId === c.id && !/^dcno-/.test(t.id || '')
+    && !/^(Công nợ chuyển từ sổ cũ|Điều chỉnh công nợ)/.test(t.name || ''))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const bs = t => [...new Set((t.cd || []).flatMap(x => QT.nguoiCua(x).map(p => (staffById(p.s) || {}).name)).filter(Boolean))].join(', ')
+    || (staffById(t.doctorId) || {}).name || '—';
+  App.modal('Dịch vụ của ' + h(c.name), `
+    <div class="note-block">${c.code ? h(c.code) + ' · ' : ''}${ds.length} dịch vụ${chon && ds.some(t => Combo.norm(t.name || '') === chon) ? ' · dòng tô màu là dịch vụ vừa bấm' : ''}</div>
+    <div class="tbl-wrap"><table style="min-width:520px"><thead><tr><th>Ngày</th><th>Dịch vụ</th><th>Răng</th><th>Bác sĩ</th><th>Tình trạng</th></tr></thead>
+      <tbody>${ds.map(t => `<tr${chon && Combo.norm(t.name || '') === chon ? ' style="background:var(--accent-soft)"' : ''}>
+        <td class="num">${t.date ? fmtD(t.date) : '—'}</td>
+        <td style="font-weight:600">${h(t.name || '—')}${t.group ? '<br><span class="sub-line">' + h(t.group) + '</span>' : ''}</td>
+        <td class="num">${h(t.tooth || '—')}</td><td>${h(bs(t))}</td>
+        <td><span class="pill ${trangThaiMau(t.status)}">${h(t.status || '—')}</span></td></tr>`).join('')
+        || '<tr><td colspan="5" class="sub-line">Khách này chưa được ghi dịch vụ nào.</td></tr>'}</tbody></table></div>
+    <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button>
+      <button class="btn primary" onclick="App.closeModal();Cust.moHoSo('${h(c.id)}')">Mở hồ sơ khách</button></div>`);
+};
 Rep.thanhKy = () => {
   const {type, y, m, q} = App.state.rp, motNgay = type === 'day';
   const mm = Array.from({length:12},(_,i)=>i+1);
@@ -14675,12 +14707,17 @@ Rep.khachTheoDV = (from, to, khNgay) => {
 };
 Rep.theDichVu = (from, to, label, khNgay) => {
   const ds = Rep.khachTheoDV(from, to, khNgay);
+  /* Dịch vụ chỉ có một khách thì bấm là tới thẳng; nhiều khách thì phải chọn người trước */
+  const motKhach = r => r.khach === 1 && r.k !== Combo.norm(Rep.CHUA_DV) ? r.ds[0].c : null;
   const tong = new Set(); khNgay.forEach(([, o]) => o.ds.forEach(x => tong.add(x.cid)));
   return `<div class="card"><div class="card-h"><h2>Khách theo dịch vụ</h2>
-    <span class="hint">${label} · ${tong.size} khách · bấm vào số để xem tên</span></div>
+    <span class="hint">${label} · ${tong.size} khách · bấm vào dịch vụ để mở trang dịch vụ của khách</span></div>
     ${ds.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:480px">
       <thead><tr><th>Dịch vụ</th><th>Nhóm</th><th class="r">Số khách</th><th class="r">Lượt</th></tr></thead>
-      <tbody>${ds.map((r, i) => `<tr><td>${h(r.ten)}</td><td class="sub-line">${h(r.nhom)}</td>
+      <tbody>${ds.map((r, i) => `<tr><td>${motKhach(r)
+          ? Rep.nutDV(motKhach(r).id, r.ten)
+          : `<button class="link-btn" style="font-size:inherit;text-align:left" title="Chọn khách" onclick="Rep.xemKhachDV('${from}','${to}',${i})">${h(r.ten)}</button>`}</td>
+        <td class="sub-line">${h(r.nhom)}</td>
         <td class="r num" style="font-weight:700"><button class="link-btn num" style="font-size:inherit;font-weight:inherit;text-decoration:underline dotted"
           title="Xem tên khách" onclick="Rep.xemKhachDV('${from}','${to}',${i})">${r.khach}</button></td>
         <td class="r num">${r.luot}</td></tr>`).join('')}</tbody></table></div>
@@ -14692,10 +14729,10 @@ Rep.xemKhachDV = (from, to, i) => {
   if (Perm.chan('baocaokhach', 'xem báo cáo số khách')) return;
   const r = Rep.khachTheoDV(from, to)[i]; if (!r) return;
   App.modal(h(r.ten), `
-    <div class="note-block">${r.khach} khách · ${r.luot} lượt · bấm tên để mở hồ sơ</div>
+    <div class="note-block">${r.khach} khách · ${r.luot} lượt · bấm tên để mở trang dịch vụ của khách</div>
     <div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Khách</th></tr></thead>
       <tbody>${r.ds.slice().reverse().map(x => `<tr><td class="num">${fmtD(x.ngay)}</td><td>${x.c
-        ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" onclick="App.closeModal();Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>`
+        ? `<b>${Rep.nutDV(x.c.id, r.ten, x.c.name)}</b>`
         : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
 };
@@ -14740,7 +14777,7 @@ Rep.theKhach = (from, to, label, motNgay, khNgay, coTien) => `
   })()}
   ${Rep.theDichVu(from, to, label, khNgay)}
   <div class="card"><div class="card-h"><h2>Khách từng ngày</h2>
-    <span class="hint">tên khách, dịch vụ đã làm${coTien ? ', số tiền đã trả' : ''}${motNgay ? '' : ' · bấm vào ngày để mở'}</span></div>
+    <span class="hint">bấm tên để mở hồ sơ, bấm dịch vụ để mở trang dịch vụ${coTien ? ', số tiền đã trả' : ''}${motNgay ? '' : ' · bấm vào ngày để mở'}</span></div>
     <div class="card-b">${khNgay.length ? khNgay.slice().reverse().map(([d, o]) => `
       <details class="kh-ngay"${motNgay ? ' open' : ''} style="border-bottom:1px solid var(--line);padding:6px 0">
         <summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
@@ -14750,7 +14787,7 @@ Rep.theKhach = (from, to, label, motNgay, khNgay, coTien) => `
         <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Khách</th><th>Dịch vụ</th>${coTien ? '<th class="r">Đã trả</th>' : ''}</tr></thead>
         <tbody>${o.ds.map(x => `<tr><td>${x.c ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" title="Mở hồ sơ khách" onclick="Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>` : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}
             ${x.c && x.c.code ? '<br><span class="sub-line num">' + h(x.c.code) + '</span>' : ''}</td>
-          <td>${h(Rep.chuDV(x, coTien).join(' · ') || '—')}</td>
+          <td>${Rep.oDV(x, coTien)}</td>
           ${coTien ? `<td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td>` : ''}</tr>`).join('')}
         </tbody></table></div></details>`).join('') : '<div class="sub-line">Không có khách nào trong kỳ.</div>'}
     </div></div>
