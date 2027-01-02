@@ -323,3 +323,8 @@ CÓ ĐẶT CHỐT" giữ nguyên tiền; chuyển đổi chạy lại không nh�
 
 Đổi ngày dương sang âm (v328): mùng 1 Tết các năm, tháng nhuận 2020/2023/2025, Tết 1985 lệch lịch Trung Quốc,
 quét liên tục 2000–2050, và ô bật/tắt lịch âm.
+
+## hai-bac-si-chia-doi.js
+
+Một buổi có hai bác sĩ: mỗi người nhận nửa tiền công tính theo mức của chính mình, khoán cũng chia đôi.
+Kèm thêm/bỏ người thứ 2, buổi cũ không giành về, chuyển hoa hồng bảo hành theo cặp, form Công đoạn.

@@ -2936,7 +2936,7 @@ const Cust = {
       ra.push({
         ngay: v.date || '', loai: 'db', id: v.id,
         ten: v.db || '', xt: v.xt || '',
-        bs: (staffById(v.doctorId) || {}).name || '',
+        bs: [v.doctorId, v.doctor2Id].map(id => (staffById(id) || {}).name).filter(Boolean).join(' + '),
         phu: (staffById(v.assistantId) || {}).name || '',
       });
     });
@@ -3350,6 +3350,10 @@ const Cust = {
       <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">
         <option value="">— chưa ghi —</option>
         ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.doctorId===s.id)).map(s=>`<option value="${s.id}"${v&&v.doctorId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
+      <div class="f"><label>Bác sĩ thứ 2 (nếu cùng làm)</label><select name="doctor2Id">
+        <option value="">— không có —</option>
+        ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.doctor2Id===s.id)).map(s=>`<option value="${s.id}"${v&&v.doctor2Id===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select>
+        <div class="combo-hint">Có chọn thì hoa hồng các công đoạn buổi này <b>chia đôi</b>.</div></div>
       <div class="f"><label>Người phụ (trợ thủ)</label><select name="assistantId">
         <option value="">— không có —</option>
         ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.assistantId===s.id)).map(s=>`<option value="${s.id}"${v&&v.assistantId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
@@ -3363,9 +3367,9 @@ const Cust = {
           <input type="hidden" name="episodeId" value="${h(e0 ? e0.id : '')}"></div>`;
       })()}
       <div class="f full"><label>Công đoạn đã làm trong buổi này</label>
-        <div id="oCongDoan">${Cust.khoiCongDoanNhieu(Cust.dsDichVuCua(v), v, v && v.doctorId, v && v.congDoan)}</div>
+        <div id="oCongDoan">${Cust.khoiCongDoanNhieu(Cust.dsDichVuCua(v), v, v && v.doctorId, v && v.congDoan, v && v.doctor2Id)}</div>
         <div class="combo-hint">Tick công đoạn nào thì công đoạn đó được ghi là <b>đã làm</b> trong hạng mục điều trị,
-          người làm lấy theo <b>bác sĩ</b> chọn ở trên — đây là căn cứ tính hoa hồng.</div></div>
+          người làm lấy theo <b>bác sĩ</b> chọn ở trên (hai bác sĩ thì chia đôi) — đây là căn cứ tính hoa hồng.</div></div>
       <div class="f full"><label>Diễn biến bệnh</label><textarea name="db" rows="3" required>${h((v&&v.db)||'')}</textarea></div>
       ${/* "Chỉ định — xử trí" và "Dặn dò sau điều trị" đã bỏ khỏi đây, để bên Bệnh án
             điện tử. Hai ô đó không có trong form nữa nên visitSave() cũng không ghi
@@ -3391,7 +3395,7 @@ const Cust = {
       /* Bảng công đoạn được vẽ lại mỗi lần đổi dịch vụ nên phải bắt sự kiện ở form */
       f.addEventListener('change', e => { if (e.target && e.target.name === 'congDoan') this.tinhTrangThaiDV();
         /* Ô nào ẩn, ô nào còn tuỳ bác sĩ đang chọn — đổi bác sĩ là phải vẽ lại */
-        if (e.target && e.target.name === 'doctorId') this.veCongDoan(); });
+        if (e.target && (e.target.name === 'doctorId' || e.target.name === 'doctor2Id')) this.veCongDoan(); });
     }
     this.doiDichVuDienBien();
   },
@@ -3468,8 +3472,10 @@ const Cust = {
   /* Công đoạn đã làm ở MỌI răng đang chọn thì tuỳ bác sĩ của buổi này (bs):
      - chính bác sĩ đó đã làm → ẩn ô tick, chỉ còn dấu ✓, khỏi tick lại lần nữa;
      - người khác đã làm → còn ô tick, tick là chuyển hoa hồng bước đó sang bs.
+     Buổi có hai bác sĩ (bs2) thì phải cả hai đã có phần ở bước đó mới ẩn.
      Bước do chính buổi đang sửa ghi (cuaCu) thì luôn còn ô, để bỏ tick sửa sai được. */
-  khoiCongDoanNhieu(ids, v, bs, cuaCu){
+  khoiCongDoanNhieu(ids, v, bs, cuaCu, bs2){
+    const dangChon = [...new Set([bs, bs2].filter(Boolean))];
     const ds = (ids || []).map(id => db.treatments.find(t => t.id === id)).filter(Boolean);
     if (!ds.length) return '<span class="sub-line">Tick dịch vụ ở trên để thấy các công đoạn.</span>';
     const q = QT.cua(ds[0]);
@@ -3486,16 +3492,16 @@ const Cust = {
       const xong = muc.every(Boolean) && !buoiNay.has(b.b);
       /* Ca cũ đã ghi "trám có đặt chốt" thì bước trám coi như tính rồi, tick thêm là tính đôi */
       const thay = !b.cu && QT.maTuongDuong(q, b.b).some(ma => ma !== b.b && ds.some(t => (t.cd || []).some(x => x.b === ma)));
-      return {b, xong, thay, tay: !!(b.them || b.cu || thay), an: xong && !!bs && muc.every(x => x.s === bs),
+      return {b, xong, thay, tay: !!(b.them || b.cu || thay), an: xong && !!dangChon.length && muc.every(x => QT.coPhan(x, dangChon)),
         daLam: ds.filter((t, i) => muc[i]),
-        nguoi: [...new Set(muc.filter(Boolean).map(x => ten(x.s)).filter(Boolean))].join(', ')};
+        nguoi: [...new Set(muc.filter(Boolean).flatMap(x => QT.nguoiCua(x).map(p => ten(p.s))).filter(Boolean))].join(', ')};
     });
     /* "Chọn tất cả" chỉ gồm bước chưa làm xong: gom luôn bước của người khác là một cú
        bấm chuyển hết hoa hồng của họ mà không ai hay. Phần cộng thêm (đặt chốt...) không
        phải ca nào cũng có nên cũng để tự tay tick */
     const conLai = buoc.filter(x => !x.xong && !x.tay);
     const du = conLai.every(x => cua.has(x.b.b));
-    const coChuyen = !!bs && buoc.some(x => x.xong && !x.an);
+    const coChuyen = !!dangChon.length && buoc.some(x => x.xong && !x.an);
     return `${conLai.length ? `<div class="check-row" style="margin-bottom:4px"><label style="font-weight:600">
         <input type="checkbox" id="cdTatCa"${du ? ' checked' : ''} onchange="Cust.cdChonTatCa(this.checked)">
         Chọn tất cả</label></div>` : ''}
@@ -3509,7 +3515,7 @@ const Cust = {
         <input type="checkbox" name="congDoan" value="${h(b.b)}"${x.xong ? ' data-xong="1"' : ''}${x.tay ? ' data-them="1"' : ''}${cua.has(b.b) ? ' checked' : ''}>
         ${h(b.t)}${b.them ? ' <span class="sub-line">(cộng thêm)</span>' : x.thay ? ' <span class="sub-line">(đã tính ở dòng có đặt chốt)</span>' : ''}${nhan}${n && x.nguoi ? ` <span class="sub-line">${h(x.nguoi)}</span>` : ''}</label>`;
     }).join('')}</div>
-    ${coChuyen ? `<div class="combo-hint">Công đoạn đã ✓ của người khác: tick vào là <b>chuyển hoa hồng</b> công đoạn đó sang <b>${h(ten(bs) || 'bác sĩ đang chọn')}</b>. Không làm lại thì để trống.</div>` : ''}
+    ${coChuyen ? `<div class="combo-hint">Công đoạn đã ✓ của người khác: tick vào là <b>chuyển hoa hồng</b> công đoạn đó sang <b>${h(dangChon.map(ten).filter(Boolean).join(' và ') || 'bác sĩ đang chọn')}</b>${dangChon.length > 1 ? ', chia đôi' : ''}. Không làm lại thì để trống.</div>` : ''}
     <div class="combo-hint">Tick một lần là ghi cho <b>cả ${ds.length} răng</b>: ${h(rang)}.
       Tiền công cộng dồn theo từng răng.</div>`;
   },
@@ -3521,7 +3527,8 @@ const Cust = {
     const ids = [...f.querySelectorAll('[name="treatmentIds"]:checked')].map(x => x.value);
     const giu = [...cd.querySelectorAll('[name="congDoan"]:checked')].map(x => x.value);
     cd.innerHTML = this.khoiCongDoanNhieu(ids, {congDoan: giu, treatmentIds: ids},
-      (f.querySelector('[name="doctorId"]') || {}).value, (f.dataset.congDoanCu || '').split(',').filter(Boolean));
+      (f.querySelector('[name="doctorId"]') || {}).value, (f.dataset.congDoanCu || '').split(',').filter(Boolean),
+      (f.querySelector('[name="doctor2Id"]') || {}).value);
     this.cdDongBoTatCa();
     this.tinhTrangThaiDV();
   },
@@ -3616,6 +3623,9 @@ const Cust = {
     ev.preventDefault();
     const c = custById(cid) || this.aiDangXem(); if (!c) return;
     const d = Object.fromEntries(new FormData(ev.target).entries());
+    /* Chỉ chọn ô bác sĩ thứ 2 thì coi là bác sĩ chính; hai ô cùng một người là một người */
+    if (!d.doctorId && d.doctor2Id) { d.doctorId = d.doctor2Id; d.doctor2Id = ''; }
+    if (d.doctor2Id === d.doctorId) d.doctor2Id = '';
     if (!c.record) c.record = {};
     if (!c.record.dienBien) c.record.dienBien = [];
     /* FormData chỉ giữ một giá trị cho các ô trùng tên — công đoạn phải gom tay */
@@ -3677,8 +3687,12 @@ const Cust = {
        nốt răng còn thiếu, không lấy công của người đã làm răng kia. */
     const xongHet = new Set(moi.filter(b => ids.every(id => coBuoc(id, b))));
     const rangCu = buoiCu ? this.dsDichVuCua(buoiCu) : [];
+    const cap = (a, b) => [...new Set([a, b].filter(Boolean))].sort().join('|');
+    const chon = [...new Set([d.doctorId, d.doctor2Id].filter(Boolean))];
+    /* Hai bác sĩ cùng làm thì người thứ 2 nằm ở s2, tiền công bước đó chia đôi */
+    const ghiNguoi = x => { x.s = d.doctorId || ''; if (chon.length > 1) x.s2 = d.doctor2Id; else delete x.s2; return x; };
     const cuaBuoiCu = (tid, x) => !buoiCu || (rangCu.includes(tid)
-      && (x.s || '') === (buoiCu.doctorId || '') && (x.d || '') === (buoiCu.date || ''));
+      && cap(x.s, x.s2) === cap(buoiCu.doctorId, buoiCu.doctor2Id) && (x.d || '') === (buoiCu.date || ''));
     ids.forEach(tid => {
       const t = db.treatments.find(x => x.id === tid);
       if (!t) return;
@@ -3688,10 +3702,10 @@ const Cust = {
         const co = t.cd.find(x => x.b === b);
         if (co) {
           const duocSua = cu.includes(b) ? cuaBuoiCu(tid, co)
-            : d.doctorId && co.s !== d.doctorId && (!co.s || xongHet.has(b));
-          if (duocSua) { if (d.doctorId) co.s = d.doctorId; if (d.date) co.d = d.date; }
+            : d.doctorId && !QT.coPhan(co, chon) && (!co.s || xongHet.has(b));
+          if (duocSua) { if (d.doctorId) ghiNguoi(co); if (d.date) co.d = d.date; }
         }
-        else t.cd.push({b, s: d.doctorId || '', d: d.date || todayISO()});
+        else t.cd.push(ghiNguoi({b, s: '', d: d.date || todayISO()}));
       });
       /* Đã ghi diễn biến cho dịch vụ này là khách đã ngồi ghế làm — "Báo giá" hay
          "Chưa điều trị" đều hết đúng, dù buổi đó chưa tick công đoạn nào.
@@ -3711,14 +3725,14 @@ const Cust = {
     const ds = this.dienBienCua(c).slice().sort((a,b) => (a.date||'') < (b.date||'') ? 1 : -1);
     if (!ds.length) return '<span class="sub-line">Chưa có diễn biến điều trị — bấm "Thêm diễn biến".</span>';
     return ds.map(v => {
-      const bs = staffById(v.doctorId);
+      const bs = staffById(v.doctorId), bs2 = staffById(v.doctor2Id);
       return `<div class="tl-item clickable" onclick="Cust.visitForm('${v.id||''}','${c.id}')" title="Bấm để sửa">
         <span class="tl-date num">${fmtD(v.date)}</span>
         <b>${h(v.db)}</b><p>${(() => {
           /* Mot buoi ghi chung cho nhieu dich vu thi hien het, khong chi hien cai dau */
           const ds = Cust.dsDichVuCua(v).map(id => db.treatments.find(x => x.id === id)).filter(Boolean);
           return ds.length ? ds.map(t => `<span class="pill info">${h(t.name)}${t.tooth?' · R'+h(t.tooth):''}</span>`).join(' ') + '<br>' : '';
-        })()}${h(v.xt||'')}${bs?` <span class="sub-line">· BS ${h(bs.name)}</span>`:''}${
+        })()}${h(v.xt||'')}${bs?` <span class="sub-line">· BS ${h(bs.name)}${bs2 ? ' + ' + h(bs2.name) : ''}</span>`:''}${
           (() => { const pt = staffById(v.assistantId); return pt ? ` <span class="sub-line">· phụ: ${h(pt.name)}</span>` : ''; })()}${
           (() => { const e=(db.episodes||[]).find(x=>x.id===v.episodeId); return e?` <span class="pill mutedp">${h(e.ten||'đợt')}</span>`:''; })()}</p></div>`;
     }).join('');
@@ -4527,11 +4541,11 @@ const Treat = {
       return;
     }
     const chon = giu === '-' ? null : (ds.find(t => t.id === giu) || ds[0]);
-    const lam = cu ? QT.nguoiBaoHanh(cu) : {s: '', d: ''};
+    const lam = cu ? QT.nguoiBaoHanh(cu) : {s: '', d: '', ds: []};
     let ghiChu = 'Không nối — tiền công lần trước giữ nguyên.';
     if (chon) {
       const bs = QT.bsLam(chon);
-      if (lam.s && bs.length && bs.every(x => x === lam.s)) ghiChu = `Cùng bác sĩ (${h(tenBS(lam.s))}) làm bảo hành — không đổi gì.`;
+      if (lam.s && bs.length === lam.ds.length && bs.every(x => lam.ds.includes(x))) ghiChu = `Cùng bác sĩ (${h(lam.ds.map(tenBS).join(', '))}) làm bảo hành — không đổi gì.`;
       else ghiChu = `Nếu bác sĩ <b>khác</b> ${h(bs.map(tenBS).join(', ') || '')} làm bảo hành: tiền công bác sĩ cũ đã hưởng ở lần trước
         bị <b>trừ</b> và <b>chuyển</b> sang bác sĩ làm bảo hành, tính vào tháng làm bảo hành (xem ở Công đoạn & hoa hồng).
         Cùng bác sĩ thì không đổi gì.`;
@@ -5247,7 +5261,7 @@ SCREENS.treatment = () => {
     <td>${(() => {
       /* Ai làm thì lấy từ công đoạn đã ghi — form hạng mục không còn hỏi bác sĩ nữa.
          Hạng mục cũ đã gán tay thì vẫn hiện tên đó. */
-      const ds = [...new Set((t.cd || []).map(x => (staffById(x.s) || {}).name).filter(Boolean))];
+      const ds = [...new Set((t.cd || []).flatMap(x => QT.nguoiCua(x).map(p => (staffById(p.s) || {}).name)).filter(Boolean))];
       if (ds.length) return h(ds.join(', '));
       const bs = (staffById(t.doctorId) || {}).name;
       return bs ? h(bs) + (phu ? `<br><span class="sub-line">phụ: ${h(phu.name)}</span>` : '') : '<span class="sub-line">—</span>';
@@ -6866,8 +6880,8 @@ Object.assign(HoSo, {
     const d = this.dl(ep, 'theodoi'), r = c.record || {};
     const ds = (r.dienBien||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
     const rows = ds.map(v => {
-      const bs = staffById(v.doctorId), pt = staffById(v.assistantId);
-      const ky = [bs ? 'BS: ' + h(bs.name) : '', pt ? 'Phụ tá: ' + h(pt.name) : ''].filter(Boolean).join(' · ');
+      const bs = staffById(v.doctorId), bs2 = staffById(v.doctor2Id), pt = staffById(v.assistantId);
+      const ky = [bs ? 'BS: ' + h(bs.name) + (bs2 ? ', ' + h(bs2.name) : '') : '', pt ? 'Phụ tá: ' + h(pt.name) : ''].filter(Boolean).join(' · ');
       const ds = Cust.dsDichVuCua(v).map(id => db.treatments.find(x => x.id === id)).filter(Boolean);
       return `<tr><td style="width:104px">${fmtD(v.date)}</td>
         <td>${ds.length ? '<i>' + ds.map(t => h(t.name) + (t.tooth ? ' — R' + h(t.tooth) : '')).join('; ') + '</i><br>' : ''}${h(v.db||'')}</td>
@@ -10612,6 +10626,15 @@ const QT = {
     return Math.min(1, this.daThu(t) / (+t.price));
   },
 
+  /* Ai hưởng một công đoạn đã ghi. Một người: trọn phần. Hai bác sĩ cùng làm (s2): mỗi
+     người NỬA tiền công, tính theo mức % của chính người đó. Bước khoán cũng chia đôi. */
+  nguoiCua(x){
+    if (!x || !x.s) return x && x.s2 ? [{s: x.s2, phan: 1}] : [];
+    return x.s2 && x.s2 !== x.s ? [{s: x.s, phan: 0.5}, {s: x.s2, phan: 0.5}] : [{s: x.s, phan: 1}];
+  },
+  /* Mọi người trong danh sách đều đã có phần ở công đoạn này chưa */
+  coPhan(x, ds){ const co = this.nguoiCua(x).map(p => p.s); return ds.every(s => co.includes(s)); },
+
   /* Các lần làm công đoạn trong tháng, kèm tiền — dùng cho bảng lương và bảng hoa hồng */
   congThang(month, staffId){
     const ra = [];
@@ -10619,15 +10642,20 @@ const QT = {
       const q = this.cua(t); if (!q) return;
       (t.cd || []).forEach(x => {
         if (!x.d || monthOf(x.d) !== month) return;
-        if (staffId && x.s !== staffId) return;
         /* Nhóm đánh dấu "không chia" thì doanh thu tính chung cho phòng khám,
            không ai được hoa hồng — kể cả khi lỡ ghi công đoạn. */
         if (q.khongChia) return;
         const buoc = this.buocCua(q, x.b); if (!buoc) return;
-        const st = staffById(x.s);
         /* Hạng mục bảo hành tự nó không có tiền công (kể cả bước đặt tiền cố định) —
            BS làm bảo hành chỉ nhận phần chuyển từ lần làm trước, ở dưới. */
-        ra.push({t, q, buoc, staffId: x.s, date: x.d, tien: t.baoHanh ? 0 : this.tienBuoc(t, q, buoc, st)});
+        const nguoi = this.nguoiCua(x);
+        (nguoi.length ? nguoi : [{s: x.s, phan: 1}]).forEach(p => {
+          if (staffId && p.s !== staffId) return;
+          const dong = {t, q, buoc, staffId: p.s, date: x.d,
+            tien: t.baoHanh ? 0 : this.tienBuoc(t, q, buoc, staffById(p.s)) * p.phan};
+          if (p.phan < 1) dong.chung = nguoi.find(n => n.s !== p.s).s;
+          ra.push(dong);
+        });
       });
     });
     /* Bảo hành do BS khác làm: trừ BS cũ, cộng BS làm bảo hành, tính vào tháng làm bảo hành */
@@ -10654,7 +10682,7 @@ const QT = {
   /* Bác sĩ đã làm hạng mục: lấy theo công đoạn; chưa ghi công đoạn thì lấy BS điều trị */
   bsLam(t){
     const ds = [];
-    (t.cd || []).forEach(x => { if (x.s && this.laBS(staffById(x.s)) && !ds.includes(x.s)) ds.push(x.s); });
+    (t.cd || []).forEach(x => this.nguoiCua(x).forEach(p => { if (this.laBS(staffById(p.s)) && !ds.includes(p.s)) ds.push(p.s); }));
     if (!ds.length && t.doctorId) ds.push(t.doctorId);
     return ds;
   },
@@ -10676,11 +10704,13 @@ const QT = {
     if (w.bhGoc) { const o = db.treatments.find(t => t.id === w.bhGoc); if (o) return o; }
     return this.ungVienBaoHanh(w)[0] || null;
   },
-  /* Ai làm bảo hành, ngày nào: BS ghi ở công đoạn; chưa ghi thì BS điều trị + ngày hạng mục */
+  /* Ai làm bảo hành, ngày nào: BS ghi ở công đoạn; chưa ghi thì BS điều trị + ngày hạng mục.
+     ds là đủ các BS cùng làm (một hoặc hai người), s là người đầu */
   nguoiBaoHanh(w){
-    const x = (w.cd || []).filter(x => x.s && x.d && this.laBS(staffById(x.s))).sort((a, b) => a.d < b.d ? -1 : 1)[0];
-    if (x) return {s: x.s, d: x.d};
-    return {s: w.doctorId || '', d: w.date || ''};
+    const bs = x => this.nguoiCua(x).map(p => p.s).filter(s => this.laBS(staffById(s)));
+    const x = (w.cd || []).filter(x => x.d && bs(x).length).sort((a, b) => a.d < b.d ? -1 : 1)[0];
+    if (x) return {s: bs(x)[0], d: x.d, ds: bs(x)};
+    return {s: w.doctorId || '', d: w.date || '', ds: w.doctorId ? [w.doctorId] : []};
   },
   /* Mọi dòng chuyển tiền bảo hành (mọi tháng), cùng dạng với dòng của congThang */
   chuyenBaoHanh(){
@@ -10694,22 +10724,49 @@ const QT = {
       const q = this.cua(o); if (!q || q.khongChia) return;
       /* Mỗi công đoạn bác sĩ đã làm ở lần trước là một khoản, nhớ ai đang giữ khoản đó */
       const khoan = (o.cd || []).map(x => {
-        const st = staffById(x.s), buoc = this.buocCua(q, x.b);
-        if (!buoc || !this.laBS(st)) return null;
-        return {buoc, giu: x.s, tien: this.tienBuoc(o, q, buoc, st)};
-      }).filter(k => k && k.tien);
+        const buoc = this.buocCua(q, x.b); if (!buoc) return null;
+        const giu = this.nguoiCua(x).filter(p => this.laBS(staffById(p.s)))
+          .map(p => ({s: p.s, tien: this.tienBuoc(o, q, buoc, staffById(p.s)) * p.phan})).filter(p => p.tien);
+        return {buoc, giu};
+      }).filter(k => k && k.giu.length);
       if (!khoan.length) return;
       ws.map(w => ({w, n: this.nguoiBaoHanh(w)})).filter(x => x.n.s && x.n.d)
         .sort((a, b) => a.n.d < b.n.d ? -1 : 1)
         .forEach(({w, n}) => khoan.forEach(k => {
-          if (k.giu === n.s) return;                       /* cùng bác sĩ: không đổi gì */
-          const bh = {w, goc: o, tu: k.giu, sang: n.s};
-          ra.push({t: o, q, buoc: k.buoc, staffId: k.giu, date: n.d, tien: -k.tien, bh});
-          ra.push({t: o, q, buoc: k.buoc, staffId: n.s,   date: n.d, tien:  k.tien, bh});
-          k.giu = n.s;
+          /* cùng bác sĩ (hoặc cùng cặp bác sĩ): không đổi gì */
+          if (k.giu.length === n.ds.length && k.giu.every(p => n.ds.includes(p.s))) return;
+          /* Người làm bảo hành giữ trọn khoản, hai người thì chia đôi: ai đang cầm dư thì chuyển bớt */
+          const moi = k.giu.reduce((s, p) => s + p.tien, 0) / n.ds.length;
+          const dangCo = s => (k.giu.find(p => p.s === s) || {tien: 0}).tien;
+          const du = k.giu.map(p => ({s: p.s, con: p.tien - (n.ds.includes(p.s) ? moi : 0)}));
+          const thieu = n.ds.map(s => ({s, con: moi - dangCo(s)}));
+          const chuyen = (tu, sang, tien) => {
+            const bh = {w, goc: o, tu, sang};
+            ra.push({t: o, q, buoc: k.buoc, staffId: tu,   date: n.d, tien: -tien, bh});
+            ra.push({t: o, q, buoc: k.buoc, staffId: sang, date: n.d, tien,        bh});
+          };
+          du.forEach(a => thieu.forEach(b => {
+            const tien = Math.min(a.con, b.con);
+            if (tien > 0.001) { chuyen(a.s, b.s, tien); a.con -= tien; b.con -= tien; }
+          }));
+          k.giu = n.ds.map(s => ({s, tien: moi}));
         }));
     });
     return ra;
+  },
+
+  /* Ba ô chữ của một dòng công đoạn: mức, tiền đủ 100%, tiền thực nhận. Hai người cùng
+     làm thì hiện phần của từng người, đã chia đôi */
+  chuBuoc(t, q, b, x, ty){
+    const ds = this.nguoiCua(x).map(p => ({st: staffById(p.s), phan: p.phan})).filter(p => p.st);
+    /* Chưa chọn người làm thì để gạch ngang, đừng hiện số — hiện số lúc chưa có ai
+       trông như đã có người được trả, mà thật ra là tiền giả định ở mức 10%. */
+    if (!ds.length) return {ty: this.moTaBuoc(b) + ' (10% · 30%)', day: '—', thuc: '—'};
+    const mo = st => this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%');
+    const day = ds.map(p => this.tienBuocDay(t, q, b, p.st) * p.phan);
+    return {
+      ty: ds.length > 1 ? [...new Set(ds.map(p => mo(p.st)))].join(' / ') + ' · chia đôi' : mo(ds[0].st),
+      day: day.map(money).join(' + '), thuc: day.map(n => money(n * ty)).join(' + ')};
   },
 
   /* ---------- Ghi công đoạn đã làm trên một hạng mục ---------- */
@@ -10740,23 +10797,24 @@ const QT = {
     const ty = this.tyLeThu(t), thu = this.daThu(t);
     const rows = q.buoc.filter(b => !b.cu || daLam.some(y => y.b === b.b)).map(b => {
       const x = daLam.find(y => y.b === b.b) || {};
-      const st = staffById(x.s);
-      /* Chưa chọn người làm thì để gạch ngang, đừng hiện số — hiện số lúc chưa có ai
-         trông như đã có người được trả, mà thật ra là tiền giả định ở mức 10%. */
-      const day = st ? this.tienBuocDay(t, q, b, st) : null;
-      const thuc = day == null ? null : day * ty;
+      const chu = this.chuBuoc(t, q, b, x, ty);
+      /* Người đã nghỉ mà từng làm bước này thì vẫn phải có trong ô chọn, không thì lưu lại là mất tên */
+      const chonNguoi = id => db.staff.filter(s => nv.includes(s) || s.id === id).map(s =>
+        `<option value="${s.id}"${id===s.id?' selected':''}>${h(s.name)}${
+          s.nhomHH != null && s.nhomHH !== '' ? ' — ' + QT.mucCua(s) + '%' : ''}</option>`).join('');
       return `<tr>
         <td><label style="display:flex;gap:8px;align-items:center;cursor:pointer">
           <input type="checkbox" name="lam" value="${b.b}"${b.them || b.cu ? ' data-them="1"' : ''}${x.s?' checked':''} onchange="QT.tickBuoc(this,'${tid}')"> <b>${h(b.t)}</b></label>
-          ${b.them ? '<span class="sub-line">Cộng thêm, tick khi có làm · </span>' : ''}<span class="sub-line" id="ty_${b.b}">${st ? this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%')
-                                      : this.moTaBuoc(b) + ' (10% · 30%)'}</span></td>
+          ${b.them ? '<span class="sub-line">Cộng thêm, tick khi có làm · </span>' : ''}<span class="sub-line" id="ty_${b.b}">${chu.ty}</span></td>
         <td data-l="Người làm"><select name="ng_${b.b}" onchange="QT.doiNguoi(this,'${b.b}','${tid}')">
           <option value="">— chọn người làm —</option>
-          ${nv.map(s=>`<option value="${s.id}"${x.s===s.id?' selected':''}>${h(s.name)}${
-            s.nhomHH != null && s.nhomHH !== '' ? ' — ' + QT.mucCua(s) + '%' : ''}</option>`).join('')}</select></td>
+          ${chonNguoi(x.s)}</select>
+          <select name="ng2_${b.b}" title="Người cùng làm, tiền công chia đôi" style="margin-top:4px" onchange="QT.doiNguoi2(this,'${b.b}','${tid}')">
+          <option value="">+ người thứ 2 (chia đôi)</option>
+          ${chonNguoi(x.s2)}</select></td>
         <td data-l="Ngày"><input type="date" name="ngay_${b.b}" value="${h(x.d||todayISO())}"></td>
-        <td class="r num" data-l="Đủ 100%" id="day_${b.b}">${day==null?'—':money(day)}</td>
-        <td class="r num" data-l="Thực nhận" style="font-weight:600" id="thuc_${b.b}">${thuc==null?'—':money(thuc)}</td></tr>`;
+        <td class="r num" data-l="Đủ 100%" id="day_${b.b}">${chu.day}</td>
+        <td class="r num" data-l="Thực nhận" style="font-weight:600" id="thuc_${b.b}">${chu.thuc}</td></tr>`;
     }).join('');
     const goc = Math.max(0, (+t.price||0) - (q.truLab ? (+t.tienLab||0) : 0));
     App.modal('Công đoạn — ' + t.name + (t.tooth ? ' (R' + t.tooth + ')' : ''), `
@@ -10809,6 +10867,7 @@ const QT = {
       if (x.dataset.them && !x.checked) { sot = true; return; }
       x.checked = true; n++;
       const o = f.querySelector(`select[name="ng_${x.value}"]`); if (o) o.value = ai;
+      const o2 = f.querySelector(`select[name="ng2_${x.value}"]`); if (o2) o2.value = '';
     });
     this.tinhLai(tid);
     App.toast('Đã gán ' + n + ' công đoạn cho ' + ((staffById(ai) || {}).name || '')
@@ -10844,13 +10903,26 @@ const QT = {
   doiNguoi(sel, b, tid){
     const cb = sel.form && sel.form.querySelector('[name="lam"][value="' + b + '"]');
     if (cb) cb.checked = !!sel.value;
+    const o2 = sel.form && sel.form.querySelector('[name="ng2_' + b + '"]');
+    if (o2 && (!sel.value || o2.value === sel.value)) o2.value = '';
     sel.classList.remove('can-chon');
+    this.tinhLai(tid);
+  },
+  /* Người cùng làm: chưa có người thứ nhất thì người này là người thứ nhất */
+  doiNguoi2(sel, b, tid){
+    const o1 = sel.form && sel.form.querySelector('[name="ng_' + b + '"]');
+    if (o1 && sel.value) {
+      if (!o1.value) { o1.value = sel.value; sel.value = ''; this.doiNguoi(o1, b, tid); return; }
+      if (o1.value === sel.value) { sel.value = ''; App.toast('Người này đã là người làm của công đoạn rồi'); }
+      const cb = sel.form.querySelector('[name="lam"][value="' + b + '"]');
+      if (cb && sel.value) cb.checked = true;
+    }
     this.tinhLai(tid);
   },
   boTatCa(tid){
     const f = document.querySelector('#modalBody form'); if (!f) return;
     f.querySelectorAll('[name="lam"]').forEach(x => { x.checked = false; });
-    f.querySelectorAll('select[name^="ng_"]').forEach(x => { x.value = ''; });
+    f.querySelectorAll('select[name^="ng_"],select[name^="ng2_"]').forEach(x => { x.value = ''; });
     this.tinhLai(tid);
   },
 
@@ -10865,16 +10937,14 @@ const QT = {
     tam.coAnh = !!f.querySelector('[name="coAnh"]:checked');
     const ty = this.tyLeThu(t);
     (q.buoc || []).forEach(b => {
-      const sel = f.querySelector('[name="ng_' + b.b + '"]');
-      const st = sel && sel.value ? staffById(sel.value) : null;
-      const day = st ? this.tienBuocDay(tam, q, b, st) : null;
+      const gt = ten => (f.querySelector('[name="' + ten + b.b + '"]') || {}).value || '';
+      const chu = this.chuBuoc(tam, q, b, {s: gt('ng_'), s2: gt('ng2_')}, ty);
       const oTy = document.getElementById('ty_' + b.b);
       const oDay = document.getElementById('day_' + b.b);
       const oThuc = document.getElementById('thuc_' + b.b);
-      if (oTy) oTy.textContent = st ? this.moTaBuocCho(b, st) + (this.khoanCua(b, st) != null ? '' : ' · ' + this.mucCua(st) + '%')
-                                    : this.moTaBuoc(b) + ' (10% · 30%)';
-      if (oDay) oDay.textContent = day == null ? '—' : money(day);
-      if (oThuc) oThuc.textContent = day == null ? '—' : money(day * ty);
+      if (oTy) oTy.textContent = chu.ty;
+      if (oDay) oDay.textContent = chu.day;
+      if (oThuc) oThuc.textContent = chu.thuc;
     });
     const goc = Math.max(0, (+t.price || 0) - (q.truLab ? (+tam.tienLab || 0) : 0));
     const oGoc = document.getElementById('qtGoc');
@@ -10897,7 +10967,10 @@ const QT = {
     t.cd = lam.map(b => {
       const s = (f.querySelector(`[name="ng_${b}"]`)||{}).value || '';
       if (!s) thieu.push(b);
-      return {b, s, d: (f.querySelector(`[name="ngay_${b}"]`)||{}).value || todayISO()};
+      const s2 = (f.querySelector(`[name="ng2_${b}"]`)||{}).value || '';
+      const x = {b, s, d: (f.querySelector(`[name="ngay_${b}"]`)||{}).value || todayISO()};
+      if (s && s2 && s2 !== s) x.s2 = s2;
+      return x;
     }).filter(x => x.s);
     save(); App.closeModal(); App.render();
     App.toast(thieu.length ? 'Đã lưu — ' + thieu.length + ' công đoạn chưa chọn người làm nên bỏ qua'
@@ -11419,7 +11492,7 @@ const QT = {
           <td><b>${h(st?st.name:'?')}</b></td>
           <td>${h(c?c.name:'?')}<br><span class="sub-line">${h(x.t.name)}${x.t.tooth?' — R'+h(x.t.tooth):''}</span></td>
           <td>${h(x.buoc.t)}<br><span class="sub-line">${h(x.q.ten)}</span></td>
-          <td class="r num">${khoan?'theo lần':p+'%'}
+          <td class="r num">${khoan?'theo lần':p+'%'}${x.chung ? `<br><span class="sub-line">chia đôi với ${h((staffById(x.chung) || {}).name || '?')}</span>` : ''}
             ${(() => { const ld = khoan ? '' : this.lyDoTru(x.t, st); return ld ? `<br><span class="sub-line">${h(ld)}</span>` : ''; })()}</td>
           <td class="r num">${Math.round(this.tyLeThu(x.t)*100)}%</td>
           <td class="r num" style="font-weight:600">${money(x.tien)}</td></tr>`;
