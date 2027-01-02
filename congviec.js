@@ -729,7 +729,7 @@ Object.assign(CV, {
    vẫn nằm một dòng, tiền tách đúng cột. Phiếu đã hủy không tính. Quẹt thẻ thì có cột
    riêng, chỉ hiện khi trong ngày có phiếu quẹt thẻ. */
 const DTN = {
-  duocDoiNgay(){ return typeof Perm !== 'undefined' && Perm.tabs().includes('reports'); },
+  duocDoiNgay(){ return typeof Perm !== 'undefined' && Perm.tabs().includes('reports') && Rep.coTien(); },
   tinh(ngay){
     const ds = (db.receipts || []).filter(r => r.date === ngay && ptSong(r))
       .sort((a, b) => String(a.lapLuc || a.no || '').localeCompare(String(b.lapLuc || b.no || '')));
@@ -846,6 +846,8 @@ const DTN = {
     </table></div>`;
   },
   xem(ngay){
+    /* Chỉ có quyền xem số khách (Media) thì không mở bảng doanh thu, thu chi này */
+    if (Perm.can('baocaokhach') && Rep.chanTien()) return;
     ngay = ngay || todayISO();
     if (!this.duocDoiNgay()) ngay = todayISO();
     const k = this.tinh(ngay);

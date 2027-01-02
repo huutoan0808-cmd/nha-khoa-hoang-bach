@@ -1433,23 +1433,26 @@ const QUYEN = [
   /* Tách riêng khỏi 'baocaoall': lễ tân cần xem báo cáo cuối ngày và trang Báo cáo để
      đối chiếu sổ tiền cuối ca, nhưng KHÔNG được duyệt đơn nghỉ hay xem bảng lương. */
   ['baocaongay', 'Xem báo cáo cuối ngày và trang Báo cáo (không gồm lương)'],
+  ['baocaokhach', 'Xem báo cáo số khách trong ngày và theo dịch vụ (không có tiền)'],
   ['khonhap', 'Kho: nhập hàng (nhập vật tư, thêm lô, nhập từ ảnh)'],
   ['khoxuat', 'Kho: xuất hàng, bán hàng, sửa và xoá lô'],
 ];
 /* Có từ v293. Không thuộc bảng Điều 11 của quy chế bệnh án. */
 const QUYEN_KHO = ['khonhap', 'khoxuat'];
+/* Có từ v331, cũng không thuộc bảng Điều 11: số khách và dịch vụ, không kèm đồng nào. */
+const QUYEN_BCK = ['baocaokhach'];
 /* Không cho bỏ hai quyền này của quản lý — bỏ là tự khóa mình ra ngoài, không ai
    vào đặt lại được nữa. */
 const QUYEN_GIU = ['taikhoan', 'caidat'];
 const ROLE_MAC_DINH = {
-  quanly: ['xem','suahoso','ky','mokhoa','thu','xoa','khoiphuc','ketxuat','nhatkyall','saoluu','taikhoan','caidat','luong','giaoviec','baocaoall','baocaongay','khonhap','khoxuat'],
+  quanly: ['xem','suahoso','ky','mokhoa','thu','xoa','khoiphuc','ketxuat','nhatkyall','saoluu','taikhoan','caidat','luong','giaoviec','baocaoall','baocaongay','baocaokhach','khonhap','khoxuat'],
   bacsi:  ['xem','suahoso','ky','mokhoa','thu','ketxuat','giaoviec','khonhap','khoxuat'],
   trothu: ['xem','khonhap'],
-  letan:  ['xem','thu','baocaongay','khonhap','khoxuat'],
+  letan:  ['xem','thu','baocaongay','baocaokhach','khonhap','khoxuat'],
   /* Media xem được hồ sơ để làm nội dung trước – sau, nhưng không thu tiền */
-  media:  ['xem'],
+  media:  ['xem','baocaokhach'],
   /* Kế toán thu tiền, xem và in bảng lương; không lập hay sửa bệnh án */
-  ketoan: ['xem','thu','luong','baocaongay','khonhap','khoxuat'],
+  ketoan: ['xem','thu','luong','baocaongay','baocaokhach','khonhap','khoxuat'],
 };
 const ROLES = {
   quanly: {label:'Quản lý'}, bacsi: {label:'Bác sĩ'},
@@ -1461,7 +1464,7 @@ const ROLE_TABS = {
   bacsi:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
   trothu: ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh'],
   letan:  ['dashboard','customers','calendar','treatment','benhan','inventory','hr','lab','cskh','thuchi','reports'],
-  media:  ['dashboard','customers','calendar','benhan','hr'],
+  media:  ['dashboard','customers','calendar','benhan','hr','reports'],
   ketoan: ['dashboard','customers','calendar','treatment','inventory','hr','lab','thuchi','reports'],
 };
 /* Đoán vai trò từ chức danh cũ nếu chưa đặt rõ */
@@ -1533,6 +1536,8 @@ const Perm = {
        đã bỏ tick. Dấu coKho nằm TRONG quyen để máy còn chạy bản cũ lưu đè thì dấu cũng mất. */
     if (!tu.coKho) Object.keys(ra).forEach(v => QUYEN_KHO.forEach(q => {
       if (ROLE_MAC_DINH[v].includes(q) && !ra[v].includes(q)) ra[v].push(q); }));
+    if (!tu.coBCK) Object.keys(ra).forEach(v => QUYEN_BCK.forEach(q => {
+      if (ROLE_MAC_DINH[v].includes(q) && !ra[v].includes(q)) ra[v].push(q); }));
     QUYEN_GIU.forEach(q => { if (!ra.quanly.includes(q)) ra.quanly.push(q); });
     return ra;
   },
@@ -1564,7 +1569,7 @@ const Perm = {
     const b = this.bang();
     const vai = Object.keys(ROLES);
     App.modal('Phân quyền theo vai trò', `
-      <div class="note-block">Trừ hai dòng <b>Kho</b> ở cuối, bảng này đúng bằng bảng ở <b>Điều 11 Quy chế hồ sơ bệnh án điện tử</b> của phòng khám.
+      <div class="note-block">Trừ dòng <b>báo cáo số khách</b> và hai dòng <b>Kho</b> ở cuối, bảng này đúng bằng bảng ở <b>Điều 11 Quy chế hồ sơ bệnh án điện tử</b> của phòng khám.
         Sửa các dòng đó thì phải sửa cả quy chế cho khớp — khi Sở kiểm tra, hai thứ phải nói giống nhau.</div>
       <form onsubmit="Perm.luuQuyen(event)">
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tác vụ trên phần mềm</th>
@@ -1576,7 +1581,7 @@ const Perm = {
               b[v].includes(k) ? ' checked' : ''}${giu ? ' disabled title="Quản lý luôn giữ quyền này"' : ''}></td>`;
           }).join('')}</tr>`).join('')}</tbody></table></div>
       <div class="combo-hint" style="margin-top:8px">Việc mở từng tab (Kho, Nhân sự, Báo cáo…) vẫn theo vai trò như cũ.
-        Bảng này quyết định các tác vụ trên hồ sơ bệnh án và việc nhập, xuất kho.</div>
+        Bảng này quyết định các tác vụ trên hồ sơ bệnh án, việc xem báo cáo và việc nhập, xuất kho.</div>
       <div class="form-actions full">
         <button type="button" class="btn" onclick="Perm.datLai()">Đặt lại theo quy chế</button>
         <button type="button" class="btn" onclick="App.closeModal()">Hủy</button>
@@ -1590,7 +1595,7 @@ const Perm = {
     });
     QUYEN_GIU.forEach(q => { if (!moi.quanly.includes(q)) moi.quanly.push(q); });
     db.clinic = db.clinic || {};
-    moi.coKho = true;
+    moi.coKho = true; moi.coBCK = true;
     db.clinic.quyen = moi;
     save();
     if (typeof Vet !== 'undefined')
@@ -13096,6 +13101,8 @@ const Rep = {
   BC_COT: {tong: 'Tổng lượt khách', moiTu: 'Khách mới tự đến', moiGt: 'Khách mới được giới thiệu',
     cuHen: 'Khách cũ có hẹn', cuKhong: 'Khách cũ không hẹn', be: 'Em bé'},
   xemKhachBC(from, to, d, k){
+    const coTien = this.coTien();
+    if (!coTien && Perm.chan('baocaokhach', 'xem báo cáo số khách')) return;
     const ds = [];
     this.baoCaoKhach(from, to).forEach(r => { if (!d || r.d === d)
       (r.ds[k] || []).forEach(x => ds.push(Object.assign({ngay: r.d}, x))); });
@@ -13107,13 +13114,13 @@ const Rep = {
               onclick="App.closeModal();Cust.moHoSo('${c.id}')">${h(c.name)}</button>` : '<b>(khách đã xóa)</b>'}
           ${c && (c.code || c.phone) ? '<br><span class="sub-line num">' + h([c.code, c.phone].filter(Boolean).join(' · ')) + '</span>' : ''}
           ${tuoi !== null ? '<br><span class="sub-line">' + tuoi + ' tuổi</span>' : ''}</td>
-        <td>${h((x.dv.length ? x.dv : x.nd).join(' · ') || '—')}</td>
-        <td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td></tr>`; }).join('');
+        <td>${h(this.chuDV(x, coTien).join(' · ') || '—')}</td>
+        ${coTien ? `<td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td>` : ''}</tr>`; }).join('');
     App.modal((this.BC_COT[k] || 'Khách') + ' — ' + (d ? fmtD(d) : fmtD(from) + ' đến ' + fmtD(to)), `
       <div class="note-block">${ds.length} lượt khách · bấm tên để mở hồ sơ</div>
       <div class="tbl-wrap"><table style="min-width:560px">
-        <thead><tr>${d ? '' : '<th>Ngày</th>'}<th>Khách</th><th>Dịch vụ</th><th class="r">Đã trả</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="${d ? 3 : 4}" class="sub-line">Không có khách nào.</td></tr>`}</tbody></table></div>
+        <thead><tr>${d ? '' : '<th>Ngày</th>'}<th>Khách</th><th>Dịch vụ</th>${coTien ? '<th class="r">Đã trả</th>' : ''}</tr></thead>
+        <tbody>${rows || `<tr><td colspan="${(d ? 2 : 3) + (coTien ? 1 : 0)}" class="sub-line">Không có khách nào.</td></tr>`}</tbody></table></div>
       <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
   },
   /* Khách MỚI trong kỳ đến từ đâu — sổ giấy chỉ chia hai cột tự đến / giới thiệu,
@@ -13163,6 +13170,7 @@ const Rep = {
   /* Mở danh sách phiếu đã bắt vào một khoản, để quản lý tự kiểm — dò theo chữ thì
      luôn có thể bắt nhầm, giấu đi mới là nguy hiểm. */
   xemLoc(id, from, to){
+    if (this.chanTien()) return;
     const x = this.LOC.find(y => y.id === id); if (!x) return;
     const recs = (db.receipts || []).filter(r => ptSong(r) && r.date >= from && r.date <= to);
     const rs = this.locDoanhThu(recs)[id] || [];
@@ -13183,6 +13191,7 @@ const Rep = {
   },
 
   csv(){
+    if (this.chanTien()) return;
     const [from, to, label] = this.range();
     const recs = db.receipts.filter(r=>r.date>=from && r.date<=to).sort((a,b)=>a.date<b.date?-1:1);
     let csv = '﻿Ngày,Số phiếu,Khách hàng,Nội dung,Nhóm dịch vụ,Hình thức,Người thu,Sổ cũ,Đã hủy,Số tiền,Số HĐĐT,Mã tra cứu\n';
@@ -13198,6 +13207,7 @@ const Rep = {
     App.toast('Đã xuất file CSV — mở bằng Excel ✓');
   },
   printReport(){
+    if (this.chanTien()) return;
     const [,,label] = this.range();
     const html = {innerHTML: this._inHet || (($('#reportBody') || {}).innerHTML || '')};
     App.print(`<h1>BÁO CÁO KINH DOANH — ${h(db.clinic.name).toUpperCase()}</h1><p style="text-align:center">Kỳ báo cáo: <b>${label}</b> · Lập ngày ${fmtD(todayISO())}</p>` + (html?html.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,''):''));
@@ -14619,7 +14629,153 @@ SCREENS.thuchi = () => {
       <tbody>${namRows}</tbody></table></div></div>`}`;
 };
 
+/* Người chỉ có quyền "số khách" (Media): thấy bao nhiêu khách, làm dịch vụ gì — không thấy
+   đồng nào. Chặn ở đây và ngay trong từng hàm có tiền, chứ không chỉ giấu nút. */
+Rep.coTien = () => Perm.can('baocaongay') || Perm.can('baocaoall');
+Rep.chanTien = () => { if (Rep.coTien()) return false;
+  App.toast('Vai trò của bạn chỉ xem được số khách và dịch vụ, không xem doanh thu'); return true; };
+/* Nội dung phiếu thu và diễn biến là chữ gõ tay, hay kèm số tiền, nên không có quyền tiền thì bỏ */
+Rep.chuDV = (x, coTien) => x.dv.length ? x.dv : coTien ? x.nd : [];
+Rep.thanhKy = () => {
+  const {type, y, m, q} = App.state.rp, motNgay = type === 'day';
+  const mm = Array.from({length:12},(_,i)=>i+1);
+  const oNgay = 'padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit';
+  return `
+<div class="date-nav mb">
+    <select onchange="Rep.set('type',this.value)" style="${oNgay}">
+      ${[['day','Theo ngày'],['range','Theo khoảng ngày'],['month','Theo tháng'],['quarter','Theo quý'],['year','Theo năm']]
+        .map(([k,l])=>`<option value="${k}"${type===k?' selected':''}>${l}</option>`).join('')}</select>
+    ${motNgay?`<button class="btn small" onclick="Rep.doiNgay(-1)" title="Ngày trước">◀</button>
+      <input type="date" value="${h(App.state.rp.d||todayISO())}" onchange="Rep.set('d',this.value)" style="${oNgay}">
+      <button class="btn small" onclick="Rep.doiNgay(1)" title="Ngày sau">▶</button>
+      <button class="btn small" onclick="Rep.homNay()">Hôm nay</button>`:''}
+    ${type==='range'?`<input type="date" value="${h(App.state.rp.tu||todayISO())}" onchange="Rep.set('tu',this.value)" style="${oNgay}">
+      <span class="sub-line">đến</span>
+      <input type="date" value="${h(App.state.rp.den||todayISO())}" onchange="Rep.set('den',this.value)" style="${oNgay}">`:''}
+    ${type==='month'?`<select onchange="Rep.set('m',this.value)" style="${oNgay}">${mm.map(x=>`<option value="${x}"${m===x?' selected':''}>Tháng ${x}</option>`).join('')}</select>`:''}
+    ${type==='quarter'?`<select onchange="Rep.set('q',this.value)" style="${oNgay}">${[1,2,3,4].map(x=>`<option value="${x}"${q===x?' selected':''}>Quý ${x}</option>`).join('')}</select>`:''}
+    ${type==='day'||type==='range'?'':`<input type="number" value="${y}" min="2020" max="2040" onchange="Rep.set('y',this.value)" style="width:90px;${oNgay}">`}
+  </div>`;
+};
+/* Đếm KHÁCH theo từng dịch vụ. Một khách làm hai dịch vụ thì có mặt ở cả hai dòng, nhưng
+   trong cùng một dịch vụ chỉ đếm một lần dù tới nhiều buổi (số buổi ghi ở cột Lượt). */
+Rep.CHUA_DV = 'Chưa ghi dịch vụ';
+Rep.khachTheoDV = (from, to, khNgay) => {
+  const nhomCua = {}; (db.services || []).forEach(s => { if (s) nhomCua[Combo.norm(s.name || '')] = s.group || ''; });
+  const map = {};
+  (khNgay || Rep.khachTheoNgay(from, to)).forEach(([d, o]) => o.ds.forEach(x => {
+    const thay = {};
+    (x.dv.length ? x.dv : [Rep.CHUA_DV]).forEach(ten => { const k = Combo.norm(ten);
+      if (thay[k]) return; thay[k] = 1;
+      const r = map[k] || (map[k] = {k, ten, nhom: nhomCua[k] || '', khach: new Set(), luot: 0, ds: []});
+      r.khach.add(x.cid); r.luot++; r.ds.push({ngay: d, c: x.c, moi: x.moi}); }); }));
+  const cuoi = Combo.norm(Rep.CHUA_DV);
+  return Object.values(map).map(r => Object.assign(r, {khach: r.khach.size}))
+    .sort((a, b) => ((a.k === cuoi) - (b.k === cuoi)) || (b.khach - a.khach) || (b.luot - a.luot) || a.ten.localeCompare(b.ten, 'vi'));
+};
+Rep.theDichVu = (from, to, label, khNgay) => {
+  const ds = Rep.khachTheoDV(from, to, khNgay);
+  const tong = new Set(); khNgay.forEach(([, o]) => o.ds.forEach(x => tong.add(x.cid)));
+  return `<div class="card"><div class="card-h"><h2>Khách theo dịch vụ</h2>
+    <span class="hint">${label} · ${tong.size} khách · bấm vào số để xem tên</span></div>
+    ${ds.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:480px">
+      <thead><tr><th>Dịch vụ</th><th>Nhóm</th><th class="r">Số khách</th><th class="r">Lượt</th></tr></thead>
+      <tbody>${ds.map((r, i) => `<tr><td>${h(r.ten)}</td><td class="sub-line">${h(r.nhom)}</td>
+        <td class="r num" style="font-weight:700"><button class="link-btn num" style="font-size:inherit;font-weight:inherit;text-decoration:underline dotted"
+          title="Xem tên khách" onclick="Rep.xemKhachDV('${from}','${to}',${i})">${r.khach}</button></td>
+        <td class="r num">${r.luot}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card-b"><div class="combo-hint">Một khách làm nhiều dịch vụ thì được đếm ở từng dịch vụ,
+      nên cộng cột này lại có thể nhiều hơn tổng số khách.</div></div>`
+    : '<div class="card-b"><div class="sub-line">Không có khách nào trong kỳ.</div></div>'}</div>`;
+};
+Rep.xemKhachDV = (from, to, i) => {
+  if (Perm.chan('baocaokhach', 'xem báo cáo số khách')) return;
+  const r = Rep.khachTheoDV(from, to)[i]; if (!r) return;
+  App.modal(h(r.ten), `
+    <div class="note-block">${r.khach} khách · ${r.luot} lượt · bấm tên để mở hồ sơ</div>
+    <div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Khách</th></tr></thead>
+      <tbody>${r.ds.slice().reverse().map(x => `<tr><td class="num">${fmtD(x.ngay)}</td><td>${x.c
+        ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" onclick="App.closeModal();Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>`
+        : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
+};
+Rep.theKhach = (from, to, label, motNgay, khNgay, coTien) => `
+  ${(() => {
+    const bc = Rep.baoCaoKhach(from, to);
+    if (!bc.length) return '';
+    const T = k => bc.reduce((a, r) => a + r[k], 0);
+    /* Ô có số thì bấm được → hộp ghi tên khách (Rep.xemKhachBC); d rỗng = dòng Tổng */
+    const o = (n, dam, d, k) => `<td class="r num"${dam ? ' style="font-weight:700"' : ''}>${n && k
+      ? `<button class="link-btn num" style="font-size:inherit;font-weight:inherit;text-decoration:underline dotted"
+          title="Xem tên khách" onclick="Rep.xemKhachBC('${from}','${to}','${d}','${k}')">${n}</button>` : (n || '')}</td>`;
+    const ng = Rep.nguonKhachMoi(from, to);
+    return `
+  <div class="card"><div class="card-h"><h2>Báo cáo khách hàng</h2>
+    <span class="hint">${label} · ${T('tong')} lượt · ${T('moiTu') + T('moiGt')} khách mới · ${T('be')} em bé</span></div>
+    <div class="tbl-wrap"><table class="tbl" style="min-width:700px">
+      <thead><tr><th rowspan="2">Ngày</th><th class="r" rowspan="2">Tổng</th>
+        <th class="r" colspan="2" style="text-align:center">Khách mới</th>
+        <th class="r" colspan="2" style="text-align:center">Khách cũ</th>
+        <th class="r" rowspan="2">Em bé</th>${coTien ? '<th class="r" rowspan="2">Tiền thu</th>' : ''}</tr>
+      <tr><th class="r">Tự đến</th><th class="r">Giới thiệu</th>
+          <th class="r">Có hẹn</th><th class="r">Không hẹn</th></tr></thead>
+      <tbody>${bc.slice().reverse().map(r => `<tr>
+        <td class="num">${fmtD(r.d)}</td>${o(r.tong, 1, r.d, 'tong')}
+        ${['moiTu','moiGt','cuHen','cuKhong','be'].map(k => o(r[k], 0, r.d, k)).join('')}
+        ${coTien ? `<td class="r num">${r.tien ? money(r.tien) : ''}</td>` : ''}</tr>`).join('')}
+        <tr style="border-top:2px solid var(--line)"><td style="font-weight:700">Tổng</td>
+        ${['tong','moiTu','moiGt','cuHen','cuKhong','be'].map(k => o(T(k), 1, '', k)).join('')}
+        ${coTien ? `<td class="r num" style="font-weight:700">${money(T('tien'))}</td>` : ''}</tr>
+      </tbody></table></div>
+    <div class="card-b">
+      <div class="sub-line" style="margin-bottom:6px"><b>Khách mới trong kỳ đến từ đâu</b></div>
+      ${ng.length ? ng.map(([k, v]) => `<span class="pill" style="margin:0 6px 6px 0">${h(k)}: ${v}</span>`).join('')
+                  : '<span class="sub-line">Không có khách mới trong kỳ.</span>'}
+      <div class="combo-hint" style="margin-top:10px">
+        <b>Em bé</b> = dưới ${Rep.TUOI_BE} tuổi tính tại ngày khám, lấy từ ô Ngày sinh — khách chưa điền ngày sinh thì không đếm.
+        <b>Giới thiệu</b> = có ghi người giới thiệu, hoặc nguồn khách là "Người quen giới thiệu".<br>
+        Sổ giấy tách khách cũ thành <b>tái khám</b> và <b>vấn đề khác</b>; phần mềm không có chỗ nào ghi ý định
+        của khách nên <b>không tự tách được</b> — ở đây chỉ chia theo <b>có hẹn trước hay không</b>.
+      </div></div></div>`;
+  })()}
+  ${Rep.theDichVu(from, to, label, khNgay)}
+  <div class="card"><div class="card-h"><h2>Khách từng ngày</h2>
+    <span class="hint">tên khách, dịch vụ đã làm${coTien ? ', số tiền đã trả' : ''}${motNgay ? '' : ' · bấm vào ngày để mở'}</span></div>
+    <div class="card-b">${khNgay.length ? khNgay.slice().reverse().map(([d, o]) => `
+      <details class="kh-ngay"${motNgay ? ' open' : ''} style="border-bottom:1px solid var(--line);padding:6px 0">
+        <summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
+          <b class="num">${fmtD(d)}</b>
+          <span>${o.khach} khách${o.moi ? ' · <span class="pill ok">' + o.moi + ' mới</span>' : ''}</span>
+          <span class="spacer" style="flex:1"></span>${coTien ? `<b class="num">${money(o.tien)}</b>` : ''}</summary>
+        <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Khách</th><th>Dịch vụ</th>${coTien ? '<th class="r">Đã trả</th>' : ''}</tr></thead>
+        <tbody>${o.ds.map(x => `<tr><td>${x.c ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" title="Mở hồ sơ khách" onclick="Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>` : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}
+            ${x.c && x.c.code ? '<br><span class="sub-line num">' + h(x.c.code) + '</span>' : ''}</td>
+          <td>${h(Rep.chuDV(x, coTien).join(' · ') || '—')}</td>
+          ${coTien ? `<td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td>` : ''}</tr>`).join('')}
+        </tbody></table></div></details>`).join('') : '<div class="sub-line">Không có khách nào trong kỳ.</div>'}
+    </div></div>
+`;
+/* Màn Báo cáo của người chỉ được xem số khách: mở ra là hôm nay, chọn kỳ khác được */
+Rep.manKhach = () => {
+  Rep._inHet = '';
+  if (!Perm.can('baocaokhach')) return `<div class="page-head"><h1>Báo cáo</h1></div>
+    <div class="card"><div class="card-b"><div class="sub-line">Vai trò của bạn chưa được xem báo cáo. Cần thì nhờ Quản lý mở trong Phân quyền.</div></div></div>`;
+  const rp = App.state.rp;
+  if (!rp.daMoKhach) { rp.daMoKhach = true; rp.type = 'day'; rp.d = todayISO(); }
+  const [from, to, label] = Rep.range(), khNgay = Rep.khachTheoNgay(from, to);
+  const ky = new Set(); khNgay.forEach(([, o]) => o.ds.forEach(x => ky.add(x.cid)));
+  const cong = k => khNgay.reduce((s, [, o]) => s + o[k], 0);
+  return `<div class="page-head"><h1>Báo cáo khách</h1>
+    <div class="sub">số khách đến và dịch vụ đã làm, không có doanh thu</div></div>
+  ${Rep.thanhKy()}
+  <div class="kpis">
+    <div class="card kpi"><div class="k-label">Khách đến (${label})</div><div class="k-value num">${ky.size}</div><div class="k-note">${cong('khach')} lượt</div></div>
+    <div class="card kpi"><div class="k-label">Khách mới</div><div class="k-value num">${cong('moi')}</div><div class="k-note">lần đầu tới phòng khám</div></div>
+  </div>
+  ${Rep.theKhach(from, to, label, rp.type === 'day', khNgay, false)}`;
+};
 SCREENS.reports = () => {
+  if (!Rep.coTien()) return Rep.manKhach();
   const {type, y, m, q} = App.state.rp;
   const [from, to, label] = Rep.range();
   /* recs = mọi phiếu trong kỳ, kể cả phiếu đã hủy — bảng bên dưới vẫn phải hiện chúng,
@@ -14686,21 +14842,7 @@ SCREENS.reports = () => {
     <button class="btn" onclick="Rep.csv()">Xuất CSV (Excel)</button>
     <button class="btn primary" onclick="Rep.printReport()">${IC.print} In báo cáo</button>
     <div class="sub">dành cho kế toán — tổng hợp theo ngày, tháng, quý, năm từ sổ phiếu thu</div></div>
-  <div class="date-nav mb">
-    <select onchange="Rep.set('type',this.value)" style="${oNgay}">
-      ${[['day','Theo ngày'],['range','Theo khoảng ngày'],['month','Theo tháng'],['quarter','Theo quý'],['year','Theo năm']]
-        .map(([k,l])=>`<option value="${k}"${type===k?' selected':''}>${l}</option>`).join('')}</select>
-    ${motNgay?`<button class="btn small" onclick="Rep.doiNgay(-1)" title="Ngày trước">◀</button>
-      <input type="date" value="${h(App.state.rp.d||todayISO())}" onchange="Rep.set('d',this.value)" style="${oNgay}">
-      <button class="btn small" onclick="Rep.doiNgay(1)" title="Ngày sau">▶</button>
-      <button class="btn small" onclick="Rep.homNay()">Hôm nay</button>`:''}
-    ${type==='range'?`<input type="date" value="${h(App.state.rp.tu||todayISO())}" onchange="Rep.set('tu',this.value)" style="${oNgay}">
-      <span class="sub-line">đến</span>
-      <input type="date" value="${h(App.state.rp.den||todayISO())}" onchange="Rep.set('den',this.value)" style="${oNgay}">`:''}
-    ${type==='month'?`<select onchange="Rep.set('m',this.value)" style="${oNgay}">${mm.map(x=>`<option value="${x}"${m===x?' selected':''}>Tháng ${x}</option>`).join('')}</select>`:''}
-    ${type==='quarter'?`<select onchange="Rep.set('q',this.value)" style="${oNgay}">${[1,2,3,4].map(x=>`<option value="${x}"${q===x?' selected':''}>Quý ${x}</option>`).join('')}</select>`:''}
-    ${type==='day'||type==='range'?'':`<input type="number" value="${y}" min="2020" max="2040" onchange="Rep.set('y',this.value)" style="width:90px;${oNgay}">`}
-  </div>
+  ${Rep.thanhKy()}
   ${(() => {
     const S = {
       tongquan: `
@@ -14782,61 +14924,7 @@ SCREENS.reports = () => {
         <td class="r num" style="font-weight:700">${money(total)}</td>
         <td class="r num">${tienCu?money(tienCu):''}</td></tr></tbody></table></div></div>` : ''}
 `,
-      khach: `
-  ${(() => {
-    const bc = Rep.baoCaoKhach(from, to);
-    if (!bc.length) return '';
-    const T = k => bc.reduce((a, r) => a + r[k], 0);
-    /* Ô có số thì bấm được → hộp ghi tên khách (Rep.xemKhachBC); d rỗng = dòng Tổng */
-    const o = (n, dam, d, k) => `<td class="r num"${dam ? ' style="font-weight:700"' : ''}>${n && k
-      ? `<button class="link-btn num" style="font-size:inherit;font-weight:inherit;text-decoration:underline dotted"
-          title="Xem tên khách" onclick="Rep.xemKhachBC('${from}','${to}','${d}','${k}')">${n}</button>` : (n || '')}</td>`;
-    const ng = Rep.nguonKhachMoi(from, to);
-    return `
-  <div class="card"><div class="card-h"><h2>Báo cáo khách hàng</h2>
-    <span class="hint">${label} · ${T('tong')} lượt · ${T('moiTu') + T('moiGt')} khách mới · ${T('be')} em bé</span></div>
-    <div class="tbl-wrap"><table class="tbl" style="min-width:700px">
-      <thead><tr><th rowspan="2">Ngày</th><th class="r" rowspan="2">Tổng</th>
-        <th class="r" colspan="2" style="text-align:center">Khách mới</th>
-        <th class="r" colspan="2" style="text-align:center">Khách cũ</th>
-        <th class="r" rowspan="2">Em bé</th><th class="r" rowspan="2">Tiền thu</th></tr>
-      <tr><th class="r">Tự đến</th><th class="r">Giới thiệu</th>
-          <th class="r">Có hẹn</th><th class="r">Không hẹn</th></tr></thead>
-      <tbody>${bc.slice().reverse().map(r => `<tr>
-        <td class="num">${fmtD(r.d)}</td>${o(r.tong, 1, r.d, 'tong')}
-        ${['moiTu','moiGt','cuHen','cuKhong','be'].map(k => o(r[k], 0, r.d, k)).join('')}
-        <td class="r num">${r.tien ? money(r.tien) : ''}</td></tr>`).join('')}
-        <tr style="border-top:2px solid var(--line)"><td style="font-weight:700">Tổng</td>
-        ${['tong','moiTu','moiGt','cuHen','cuKhong','be'].map(k => o(T(k), 1, '', k)).join('')}
-        <td class="r num" style="font-weight:700">${money(T('tien'))}</td></tr>
-      </tbody></table></div>
-    <div class="card-b">
-      <div class="sub-line" style="margin-bottom:6px"><b>Khách mới trong kỳ đến từ đâu</b></div>
-      ${ng.length ? ng.map(([k, v]) => `<span class="pill" style="margin:0 6px 6px 0">${h(k)}: ${v}</span>`).join('')
-                  : '<span class="sub-line">Không có khách mới trong kỳ.</span>'}
-      <div class="combo-hint" style="margin-top:10px">
-        <b>Em bé</b> = dưới ${Rep.TUOI_BE} tuổi tính tại ngày khám, lấy từ ô Ngày sinh — khách chưa điền ngày sinh thì không đếm.
-        <b>Giới thiệu</b> = có ghi người giới thiệu, hoặc nguồn khách là "Người quen giới thiệu".<br>
-        Sổ giấy tách khách cũ thành <b>tái khám</b> và <b>vấn đề khác</b>; phần mềm không có chỗ nào ghi ý định
-        của khách nên <b>không tự tách được</b> — ở đây chỉ chia theo <b>có hẹn trước hay không</b>.
-      </div></div></div>`;
-  })()}
-  <div class="card"><div class="card-h"><h2>Khách từng ngày</h2>
-    <span class="hint">tên khách, dịch vụ đã làm, số tiền đã trả${motNgay ? '' : ' · bấm vào ngày để mở'}</span></div>
-    <div class="card-b">${khNgay.length ? khNgay.slice().reverse().map(([d, o]) => `
-      <details class="kh-ngay"${motNgay ? ' open' : ''} style="border-bottom:1px solid var(--line);padding:6px 0">
-        <summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
-          <b class="num">${fmtD(d)}</b>
-          <span>${o.khach} khách${o.moi ? ' · <span class="pill ok">' + o.moi + ' mới</span>' : ''}</span>
-          <span class="spacer" style="flex:1"></span><b class="num">${money(o.tien)}</b></summary>
-        <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Khách</th><th>Dịch vụ</th><th class="r">Đã trả</th></tr></thead>
-        <tbody>${o.ds.map(x => `<tr><td>${x.c ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" title="Mở hồ sơ khách" onclick="Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>` : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}
-            ${x.c && x.c.code ? '<br><span class="sub-line num">' + h(x.c.code) + '</span>' : ''}</td>
-          <td>${h((x.dv.length ? x.dv : x.nd).join(' · ') || '—')}</td>
-          <td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td></tr>`).join('')}
-        </tbody></table></div></details>`).join('') : '<div class="sub-line">Không có khách nào trong kỳ.</div>'}
-    </div></div>
-`,
+      khach: Rep.theKhach(from, to, label, motNgay, khNgay, true),
       congno: `
   <div class="card" id="theCongNo"><div class="card-h"><h2>Khách đang nợ</h2>
     <span class="hint">tính đến hôm nay, không theo kỳ báo cáo · khách đã trả mà còn ghi nợ thì bấm Trả đủ</span></div>
