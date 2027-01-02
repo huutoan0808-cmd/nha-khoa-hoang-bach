@@ -3355,13 +3355,17 @@ const Cust = {
       <div class="f"><label>Bác sĩ thực hiện</label><select name="doctorId">
         <option value="">— chưa ghi —</option>
         ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.doctorId===s.id)).map(s=>`<option value="${s.id}"${v&&v.doctorId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
-      <div class="f"><label>Bác sĩ thứ 2 (nếu cùng làm)</label><select name="doctor2Id">
+      <div class="f"><label>Bác sĩ thứ 2</label><select name="doctor2Id">
         <option value="">— không có —</option>
         ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.doctor2Id===s.id)).map(s=>`<option value="${s.id}"${v&&v.doctor2Id===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select>
         <div class="combo-hint">Có chọn thì hoa hồng các công đoạn buổi này <b>chia đôi</b>.</div></div>
-      <div class="f"><label>Người phụ (trợ thủ)</label><select name="assistantId">
+      <div class="f"><label>Người phụ</label><select name="assistantId">
         <option value="">— không có —</option>
         ${db.staff.filter(s=>s.active!==false&&!laDemo(s)||(v&&v.assistantId===s.id)).map(s=>`<option value="${s.id}"${v&&v.assistantId===s.id?' selected':''}>${h(s.name)}${s.role?' · '+h(s.role):''}</option>`).join('')}</select></div>
+      <div class="f"><label>Hình ảnh</label><select name="hinhAnh">
+        <option value="">— chưa ghi —</option>
+        ${['Có','Không','Nợ'].map(x => `<option${v&&v.hinhAnh===x?' selected':''}>${x}</option>`).join('')}</select>
+        <div class="combo-hint">Buổi này đã chụp hình chưa. <b>Nợ</b> là còn phải chụp bù.</div></div>
       ${(() => {
         /* Đợt điều trị đi theo dịch vụ chứ không chọn riêng — một dịch vụ chỉ nằm trong
            đúng một đợt, cho chọn tay chỉ tạo cơ hội gắn lệch. */
@@ -3668,7 +3672,12 @@ const Cust = {
       if (t && t.status !== tt) { t.status = tt; t._up = Date.now(); }
     });
     if (cu) Object.assign(cu, d);
-    else c.record.dienBien.push(Object.assign({id: uid()}, d));
+    else {
+      /* Media đã chọn Hình ảnh trong báo cáo trước khi có diễn biến thì lấy sang, ưu tiên Nợ */
+      if (!d.hinhAnh) { const g = db.treatments.filter(t => d.treatmentIds.includes(t.id) && t.date === d.date && t.hinhAnh).map(t => t.hinhAnh);
+        d.hinhAnh = g.includes('Nợ') ? 'Nợ' : g[0] || ''; }
+      c.record.dienBien.push(Object.assign({id: uid()}, d));
+    }
     save(); App.closeModal(); App.render(); App.toast(cu ? 'Đã lưu diễn biến ✓' : 'Đã thêm diễn biến ✓');
   },
   /* Công đoạn tick trong buổi khám được ghi thẳng vào hạng mục điều trị — đó mới là
@@ -3739,6 +3748,7 @@ const Cust = {
           return ds.length ? ds.map(t => `<span class="pill info">${h(t.name)}${t.tooth?' · R'+h(t.tooth):''}</span>`).join(' ') + '<br>' : '';
         })()}${h(v.xt||'')}${bs?` <span class="sub-line">· BS ${h(bs.name)}${bs2 ? ' + ' + h(bs2.name) : ''}</span>`:''}${
           (() => { const pt = staffById(v.assistantId); return pt ? ` <span class="sub-line">· phụ: ${h(pt.name)}</span>` : ''; })()}${
+          v.hinhAnh === 'Nợ' ? ' <span class="pill warn">Nợ hình ảnh</span>' : v.hinhAnh ? ` <span class="sub-line">· hình ảnh: ${h(v.hinhAnh.toLowerCase())}</span>` : ''}${
           (() => { const e=(db.episodes||[]).find(x=>x.id===v.episodeId); return e?` <span class="pill mutedp">${h(e.ten||'đợt')}</span>`:''; })()}</p></div>`;
     }).join('');
   },
@@ -13020,6 +13030,7 @@ const Rep = {
      diễn biến điều trị. Khách mới = ngày đầu tiên khách tới phòng khám rơi vào hôm đó
      (tính trên TOÀN BỘ dữ liệu, không chỉ trong kỳ); hồ sơ lập trước buổi đầu hơn 60
      ngày là khách cũ nhập lại, không tính mới — cùng luật với trang lương. */
+  laSoSach(t){ return /^dcno-/.test(t.id || '') || /^(Công nợ chuyển từ sổ cũ|Điều chỉnh công nợ)/.test(t.name || ''); },
   khachTheoNgay(from, to){
     const dau = {}, ngay = {}, txId = {};
     (db.treatments || []).forEach(t => { if (t && t.id) txId[t.id] = t; });
@@ -13033,8 +13044,7 @@ const Rep = {
       if (o) { o.tien += +r.amount || 0; o.so++; them(o.nd, r.desc); } });
     /* Dòng sổ sách (nợ chuyển từ sổ cũ, điều chỉnh cho khớp sheet) không phải buổi khám:
        ngày của nó là ngày nhập liệu, đếm vào thì ngày 28/11 Thời Đại thành 38 khách. */
-    const soSach = t => /^dcno-/.test(t.id || '') || /^(Công nợ chuyển từ sổ cũ|Điều chỉnh công nợ)/.test(t.name || '');
-    (db.treatments || []).forEach(t => { if (!t || t.status === 'Báo giá' || soSach(t)) return;
+    (db.treatments || []).forEach(t => { if (!t || t.status === 'Báo giá' || this.laSoSach(t)) return;
       const o = ghi(t.customerId, t.date); if (o) them(o.dv, t.name); });
     (db.customers || []).forEach(c => ((c.record && c.record.dienBien) || []).forEach(v => {
       if (!v || !v.date) return; const o = ghi(c.id, v.date); if (!o) return;
@@ -14642,6 +14652,72 @@ Rep.nutDV = (cid, ten, chu) => `<button class="link-btn" style="font-size:inheri
   onclick="Rep.moDV('${h(cid)}','${encodeURIComponent(ten).replace(/'/g, '%27')}')">${h(chu || ten)}</button>`;
 Rep.oDV = (x, coTien) => x.c && x.dv.length ? x.dv.map(t => Rep.nutDV(x.c.id, t)).join(' · ')
   : h(Rep.chuDV(x, coTien).join(' · ') || '—');
+/* ---------- Ô Hình ảnh ở cuối dòng dịch vụ (v333) ----------
+   Dùng chung một giá trị với ô Hình ảnh trong form diễn biến: chọn ở đây thì diễn biến đổi
+   theo, chọn bên kia thì báo cáo đổi theo. Một buổi làm nhiều dịch vụ là một dòng, một ô.
+   Dịch vụ chưa có diễn biến của ngày đó thì lưu tạm trên dịch vụ (t.hinhAnh), không tự sinh
+   diễn biến; tới lúc ghi diễn biến thì visitSave lấy sang. */
+Rep.HINH = ['Có', 'Không', 'Nợ'];
+Rep.chiMucDV = () => { const m = {};
+  (db.treatments || []).forEach(t => { if (t && t.customerId) (m[t.customerId] || (m[t.customerId] = [])).push(t); });
+  return m; };
+Rep.dongHinh = (c, d, ix) => {
+  if (!c) return [];
+  const tx = (ix || Rep.chiMucDV())[c.id] || [], da = new Set();
+  const ra = ((c.record && c.record.dienBien) || []).filter(v => v && v.id && v.date === d).map(v => {
+    const ten = [];
+    Cust.dsDichVuCua(v).forEach(id => { da.add(id); const t = tx.find(y => y.id === id);
+      if (t && t.name && !ten.includes(t.name)) ten.push(t.name); });
+    return {loai: 'v', id: v.id, ten, hinh: v.hinhAnh || ''}; });
+  tx.forEach(t => { if (t.date !== d || da.has(t.id) || t.status === 'Báo giá' || Rep.laSoSach(t)) return;
+    ra.push({loai: 't', id: t.id, ten: [t.name || ''].filter(Boolean), hinh: t.hinhAnh || ''}); });
+  return ra;
+};
+Rep.oHinh = (cid, r) => `<select data-hinh="${h(r.loai + ':' + cid + ':' + r.id)}" aria-label="Hình ảnh" title="Hình ảnh của dịch vụ này"
+  style="width:auto;flex:none;padding:4px 6px${r.hinh ? '' : ';color:var(--muted)'}" onchange="Rep.datHinh('${h(r.loai)}','${h(cid)}','${h(r.id)}',this.value)">
+  <option value="">Hình: chưa ghi</option>${Rep.HINH.map(x => `<option value="${x}"${r.hinh === x ? ' selected' : ''}>Hình: ${x}</option>`).join('')}</select>`;
+/* Các dòng dịch vụ của một khách trong ngày, ô Hình ảnh nằm cuối dòng */
+Rep.oDVHinh = (x, d, coTien, ix) => {
+  const ds = Rep.dongHinh(x.c, d, ix);
+  if (!ds.length) return Rep.oDV(x, coTien);
+  return ds.map(r => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:2px 0">
+    <span style="min-width:0">${r.ten.length ? r.ten.map(t => Rep.nutDV(x.c.id, t)).join(' · ') : '<span class="sub-line">Buổi khám chưa ghi dịch vụ</span>'}</span>
+    ${Rep.oHinh(x.c.id, r)}</div>`).join('');
+};
+Rep.demHinh = (d, o, ix) => {
+  const n = {co: 0, khong: 0, no: 0, chua: 0}; ix = ix || Rep.chiMucDV();
+  (o ? o.ds : (Rep.khachTheoNgay(d, d)[0] || [0, {ds: []}])[1].ds).forEach(x => Rep.dongHinh(x.c, d, ix).forEach(r =>
+    n[r.hinh === 'Có' ? 'co' : r.hinh === 'Không' ? 'khong' : r.hinh === 'Nợ' ? 'no' : 'chua']++));
+  return n;
+};
+Rep.chuHinh = n => `Hình ảnh: ${n.co} có · ${n.khong} không · ${n.no} nợ${n.chua ? ' · ' + n.chua + ' chưa ghi' : ''}`;
+Rep.datHinh = (loai, cid, id, gt) => {
+  if (Perm.chan('baocaokhach', 'ghi hình ảnh')) return;
+  if (gt && !Rep.HINH.includes(gt)) return;
+  const c = custById(cid);
+  const r = loai === 'v' ? c && ((c.record && c.record.dienBien) || []).find(v => v.id === id)
+    : (db.treatments || []).find(t => t.id === id && t.customerId === cid);
+  if (!r) { App.toast('Dòng này vừa bị xoá ở máy khác, tải lại trang giúp'); return; }
+  r.hinhAnh = gt; (loai === 'v' ? c : r)._up = Date.now(); save();
+  /* Không vẽ lại màn: đang mở form báo cáo mà vẽ lại là mất chữ đang gõ */
+  const ma = loai + ':' + cid + ':' + id, d = r.date;
+  document.querySelectorAll('[data-hinh]').forEach(e => { if (e.dataset.hinh === ma) { e.value = gt; e.style.color = gt ? '' : 'var(--muted)'; } });
+  const tong = document.querySelectorAll('[data-tong-hinh="' + d + '"]');
+  if (tong.length) { const chu = Rep.chuHinh(Rep.demHinh(d)); tong.forEach(e => { e.textContent = chu; }); }
+  App.toast('Đã lưu hình ảnh' + (gt ? ': ' + gt : '') + ' ✓');
+};
+/* Khối đặt trong báo cáo cuối ngày của Media: khách, dịch vụ, ô Hình ảnh; không có tiền */
+Rep.khoiHinh = d => {
+  const o = (Rep.khachTheoNgay(d, d)[0] || [0, {ds: []}])[1], ix = Rep.chiMucDV();
+  const ds = o.ds.filter(x => Rep.dongHinh(x.c, d, ix).length);
+  return `<div class="f full"><label>Khách và hình ảnh ngày ${fmtD(d)}</label>
+    ${ds.length ? `<div class="sub-line" data-tong-hinh="${d}" style="margin-bottom:6px">${Rep.chuHinh(Rep.demHinh(d, o, ix))}</div>
+    <div class="tooth-info" style="margin-top:0">${ds.map(x => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${h(x.c.name)}</b>
+      ${Rep.dongHinh(x.c, d, ix).map(r => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:2px 0">
+        <span style="min-width:0">${h(r.ten.join(' · ') || 'Buổi khám chưa ghi dịch vụ')}</span>${Rep.oHinh(x.c.id, r)}</div>`).join('')}</div>`).join('')}</div>
+    <div class="combo-hint">Chọn là lưu ngay, và hiện luôn ở ô Hình ảnh trong diễn biến của khách.</div>`
+    : '<div class="sub-line">Chưa có khách nào được ghi dịch vụ.</div>'}</div>`;
+};
 /* Người có tab Điều trị thì vào thẳng trang Dịch vụ & điều trị. Trang đó có giá, nợ và nút
    Thu tiền, nên Media không có tab này sẽ mở bản chỉ đọc bên dưới, không có đồng nào. */
 Rep.moDV = (cid, maTen) => {
@@ -14736,7 +14812,7 @@ Rep.xemKhachDV = (from, to, i) => {
         : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="form-actions"><button class="btn" onclick="App.closeModal()">Đóng</button></div>`);
 };
-Rep.theKhach = (from, to, label, motNgay, khNgay, coTien) => `
+Rep.theKhach = (from, to, label, motNgay, khNgay, coTien, ix = Rep.chiMucDV()) => `
   ${(() => {
     const bc = Rep.baoCaoKhach(from, to);
     if (!bc.length) return '';
@@ -14783,11 +14859,12 @@ Rep.theKhach = (from, to, label, motNgay, khNgay, coTien) => `
         <summary style="cursor:pointer;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline">
           <b class="num">${fmtD(d)}</b>
           <span>${o.khach} khách${o.moi ? ' · <span class="pill ok">' + o.moi + ' mới</span>' : ''}</span>
+          <span class="sub-line" data-tong-hinh="${d}">${Rep.chuHinh(Rep.demHinh(d, o, ix))}</span>
           <span class="spacer" style="flex:1"></span>${coTien ? `<b class="num">${money(o.tien)}</b>` : ''}</summary>
         <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Khách</th><th>Dịch vụ</th>${coTien ? '<th class="r">Đã trả</th>' : ''}</tr></thead>
         <tbody>${o.ds.map(x => `<tr><td>${x.c ? `<button class="link-btn" style="font-weight:700;font-size:inherit;text-align:left" title="Mở hồ sơ khách" onclick="Cust.moHoSo('${x.c.id}')">${h(x.c.name)}</button>` : '<b>(khách đã xóa)</b>'}${x.moi ? ' <span class="pill ok">mới</span>' : ''}
             ${x.c && x.c.code ? '<br><span class="sub-line num">' + h(x.c.code) + '</span>' : ''}</td>
-          <td>${Rep.oDV(x, coTien)}</td>
+          <td>${Rep.oDVHinh(x, d, coTien, ix)}</td>
           ${coTien ? `<td class="r num" style="font-weight:600">${x.tien ? money(x.tien) : '<span class="sub-line">0</span>'}</td>` : ''}</tr>`).join('')}
         </tbody></table></div></details>`).join('') : '<div class="sub-line">Không có khách nào trong kỳ.</div>'}
     </div></div>

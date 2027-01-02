@@ -53,7 +53,7 @@ const VET_GIA_TRI_TOI_DA = 80;
    không phải lập trình viên. Trường nào không có ở đây thì để nguyên tên. */
 const VET_TRUONG = {
   date: 'Ngày', amount: 'Số tiền', desc: 'Nội dung', method: 'Hình thức',
-  no: 'Số phiếu', staffId: 'Người thu', doctorId: 'Bác sĩ', doctor2Id: 'Bác sĩ thứ 2', group: 'Nhóm dịch vụ',
+  no: 'Số phiếu', staffId: 'Người thu', doctorId: 'Bác sĩ', doctor2Id: 'Bác sĩ thứ 2', hinhAnh: 'Hình ảnh', group: 'Nhóm dịch vụ',
   suaBoi: 'Người sửa', suaLuc: 'Sửa lúc', lyDoSua: 'Lý do sửa',
   huy: 'Đánh dấu hủy', huyBoi: 'Người hủy', huyLuc: 'Hủy lúc', old: 'Phiếu sổ cũ',
   lapBoi: 'Người lập', lapLuc: 'Lập lúc',
