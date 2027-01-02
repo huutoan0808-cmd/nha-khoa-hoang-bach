@@ -318,3 +318,8 @@ người tick sau; mở lại buổi cũ rồi lưu không giành về hay xoá 
 
 Đặt chốt / đổi vật liệu là phần cộng thêm 10%, ngoài tổng công đoạn điều trị tủy. Ca cũ ghi "Trám kết thúc
 CÓ ĐẶT CHỐT" giữ nguyên tiền; chuyển đổi chạy lại không nhân đôi và không đè số quản lý đã sửa.
+
+## lich-am.js
+
+Đổi ngày dương sang âm (v328): mùng 1 Tết các năm, tháng nhuận 2020/2023/2025, Tết 1985 lệch lịch Trung Quốc,
+quét liên tục 2000–2050, và ô bật/tắt lịch âm.

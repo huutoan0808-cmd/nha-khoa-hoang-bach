@@ -299,6 +299,11 @@ select.can-chon{border-color:var(--danger,#c0392b);box-shadow:0 0 0 2px rgba(192
 .thang-o.co-hen{background:var(--accent-soft)}
 .thang-so{font-size:12.5px;font-weight:700;color:var(--ink2)}
 .thang-o.hom-nay .thang-so{color:var(--accent-ink)}
+/* Ngày âm: số nhỏ nằm cạnh ngày dương; mùng 1 và rằm đậm hơn */
+.am-so{font-size:.76em;font-weight:500;color:var(--muted);white-space:nowrap}
+.am-so.am-ram{font-weight:700;color:var(--danger)}
+.am-bat{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.am-bat input{width:16px;height:16px;margin:0}
 .thang-dem{font-size:11px;font-weight:700;color:var(--accent-ink)}
 .thang-ten{font-size:10.5px;color:var(--muted);line-height:1.25;overflow:hidden;text-overflow:ellipsis;width:100%}
 /* Lịch nghỉ nhân viên (Tổng quan) */
@@ -321,6 +326,9 @@ select.can-chon{border-color:var(--danger,#c0392b);box-shadow:0 0 0 2px rgba(192
 .np-dong.hom-nay{border-color:var(--accent);border-width:2px}
 .np-ngay{flex:none;width:96px;display:flex;gap:6px;align-items:baseline;font-size:13px}
 .np-ngay span{color:var(--muted);font-size:12px}
+.np-ngay:has(.am-so){width:112px;flex-wrap:wrap;row-gap:0}
+.np-ngay .am-so{font-size:11px}
+.np-ngay .am-so.am-ram{color:var(--danger)}
 .np-ds{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
 .np-thieu,.np-dong.np-thieu{outline:2px solid #f08c00;outline-offset:-2px;background:#fff4e6}
 .np-thieu-ghi{font-size:10.5px;font-weight:600;color:#c2410c;line-height:1.25}
