@@ -13792,7 +13792,7 @@ const NP_CHU_THICH = [
   ['Về sớm',    'Về sớm',  'Vẫn đi làm nhưng ra trước giờ tan ca. Nhân viên tự đăng ký ngày và giờ của mình. Mỗi ngày, ở cùng một khung giờ chỉ MỘT người được về sớm — tính cả lượt cuối tuần lẫn bù giờ; trùng thì app không nhận. Tuần nào không về có thể dồn sang tuần khác. Về lúc 15:00 thì mỗi tuần 1 lần, cả tháng tối đa 4 lần; ' + (laRachGia()
     ? 'từ 01/01/2027 các ngày còn lại đều 19:00 mới tan ca, về sớm giờ nào cũng tính một lần.'
     : 'về từ 17:00 trở đi không tính vào số lần này.')],
-  ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Mỗi lần tối đa 4 giờ, trừ vào số phút về trễ của tháng trước; xin quá số còn lại thì app không nhận. Vào trễ hơn giờ đã xin 5 phút là 1 lỗi, đi trễ không báo trước là 2 lỗi. Không chiếm suất về sớm của ai.'],
+  ['Đi trễ',    'Vào trễ', 'Vẫn làm đủ việc nhưng vào sau giờ bắt đầu ca, thường là đổi lấy việc ở lại muộn. Mỗi ngày xin vắng tối đa 4 giờ, cộng cả vào trễ, về sớm và buổi nghỉ trong ngày. Trừ vào số phút về trễ của tháng trước; xin quá số còn lại thì app không nhận. Vào trễ hơn giờ đã xin 5 phút là 1 lỗi, đi trễ không báo trước là 2 lỗi. Không chiếm suất về sớm của ai.'],
 ];
 const NP_BAO_TRUOC = 3;      /* ngày */
 const NP_TOI_THIEU_TROTHU = 2;
@@ -13801,7 +13801,7 @@ const NP_TOI_THIEU_TROTHU = 2;
    Thời Đại từ 01/01/2027: ngày nào cũng 19:00 mới tan ca, nên về sớm giờ nào cũng là một lượt. */
 const NP_VESOM_GIO = '15:00', NP_VESOM_MOC = '17:00';
 const NP_VESOM_TUAN = 1, NP_VESOM_THANG = 4;
-const NP_TRE_TOIDA = 240, NP_PHEP_THANG = 2;   /* phút mỗi lần vào trễ; ngày phép mỗi tháng */
+const NP_NGAY_TOIDA = 240, NP_PHEP_THANG = 2;   /* phút vắng mỗi ngày khi xin vào trễ / về sớm; ngày phép mỗi tháng */
 
 /* ================= LỖI NHÂN SỰ =================
    Hai nguồn: lỗi đi trễ app tự đếm từ chấm công (Nghi.loiTre) và lỗi quản lý hoặc
@@ -13900,6 +13900,20 @@ const Nghi = {
   dsTroThu(){ return (db.staff || []).filter(s => s.active !== false && !laDemo(s) && Perm.rolesOf(s).includes('trothu')); },
   laTroThu(id){ return this.dsTroThu().some(s => s.id === id); },
   /* Khoảng vắng mặt (phút trong ngày) của một đơn, theo giờ ca của chính ngày đó */
+  /* Tổng phút vắng trong giờ làm của một người một ngày: bỏ giờ nghỉ trưa, chỗ chồng nhau
+     chỉ tính một lần. Ngày không có đơn vào trễ / về sớm thì trả 0. */
+  phutVangNgay(ngay, ds){
+    if (!ds.some(x => x.loai === 'Vào trễ' || x.loai === 'Về sớm')) return 0;
+    const k = ds.map(x => this.khoangVang(x, ngay)).filter(Boolean);
+    return Att.ca(ngay).reduce((tong, c) => {
+      let den = c.s;
+      k.map(([a, b]) => [Math.max(a, c.s), Math.min(b, c.e)]).sort((p, q) => p[0] - q[0]).forEach(([a, b]) => {
+        a = Math.max(a, den);
+        if (b > a) { tong += b - a; den = b; }
+      });
+      return tong;
+    }, 0);
+  },
   khoangVang(x, ngay){
     const ca = Att.ca(ngay), dau = ca[0].s, cuoi = ca[1].e, g = x.gio ? hm2m(x.gio) : NaN;
     if (x.loai === 'Cả ngày') return [dau, cuoi];
@@ -14020,10 +14034,16 @@ const Nghi = {
                  + ' lần, đơn này thêm ' + them + ' lần — cả tháng chỉ được ' + NP_VESOM_THANG + ' lần.');
       });
     }
-    /* 5. Vào trễ: mỗi lần tối đa 4 giờ, trừ vào số phút về trễ tháng trước. Chưa điền thì không trừ. */
+    /* 5. Mỗi ngày vắng tối đa 4 giờ, cộng cả vào trễ lẫn về sớm (Toàn 02/01/2027).
+       Ngày chỉ có nghỉ phép (cả ngày / một buổi) thì theo luật 2 ngày phép mỗi tháng, không xét ở đây. */
+    this.ngayCua(don).forEach(ngay => {
+      const dai = this.phutVangNgay(ngay, cu.filter(x => x.staffId === don.staffId && this.phu(x, ngay)).concat([don]));
+      if (dai > NP_NGAY_TOIDA)
+        v.push('Ngày ' + fmtD(ngay) + ': ' + this.ten(don.staffId) + ' xin vắng tổng cộng ' + this.gioChu(dai)
+               + ' — mỗi ngày tối đa 4 giờ, tính cả vào trễ và về sớm.');
+    });
+    /* 5b. Vào trễ trừ vào số phút về trễ tháng trước. Chưa điền thì không trừ. */
     if (don.loai === 'Vào trễ' && don.gio) {
-      const dai = Math.max(0, ...this.ngayCua(don).map(n => this.phutTre(Object.assign({}, don, {tuNgay: n, denNgay: n}), n.slice(0, 7))));
-      if (dai > NP_TRE_TOIDA) v.push('Mỗi lần xin vào trễ tối đa 4 giờ, đơn này ' + this.gioChu(dai) + '.');
       [...new Set(this.ngayCua(don).map(n => n.slice(0, 7)))].forEach(t => {
         const q = this.quyGio(don.staffId, t, don.id);
         const them = this.phutTre(don, t);
