@@ -328,3 +328,9 @@ quét liên tục 2000–2050, và ô bật/tắt lịch âm.
 
 Một buổi có hai bác sĩ: mỗi người nhận nửa tiền công tính theo mức của chính mình, khoán cũng chia đôi.
 Kèm thêm/bỏ người thứ 2, buổi cũ không giành về, chuyển hoa hồng bảo hành theo cặp, form Công đoạn.
+
+## bao-cao-khach-media.js
+
+Quyền `baocaokhach` (v331): Media mở Báo cáo ra màn số khách hôm nay + khách theo dịch vụ, không lọt chữ số tiền nào,
+không xuất CSV/in/mở phiếu/báo cáo cuối ngày được. Bảng quyền cũ trên máy chủ vẫn nhận quyền mới, bỏ tick thì hết xem.
+Vai khác vẫn đủ báo cáo như trước. Chạy: `node kiem/bao-cao-khach-media.js`.

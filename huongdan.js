@@ -99,7 +99,7 @@ const HUONG_DAN = [
   { n:'Thu tiền', man:'treatment', t:'Sửa hoặc huỷ phiếu thu sai', k:'sua phieu thu sai so tien huy phieu nhat ky luu vet ly do',
     b:['Mở phiếu → <b>Sửa</b>, điền <b>Lý do sửa</b> (bắt buộc) rồi lưu.', 'Phiếu lập nhầm hẳn thì bấm <b>Đánh dấu hủy phiếu</b>. Huỷ nhầm thì bấm <b>Bỏ đánh dấu hủy</b>.'],
     y:'Mọi lần sửa đều được ghi vào Nhật ký lưu vết. Đừng lập phiếu mới để bù phiếu sai, doanh thu sẽ bị đếm hai lần.' },
-  { n:'Thu tiền', man:'reports', t:'Khách đang nợ tới trả tiền', k:'cong no khach no tra no tra du thu no',
+  { n:'Thu tiền', man:'reports', q:'baocaongay', t:'Khách đang nợ tới trả tiền', k:'cong no khach no tra no tra du thu no',
     b:['Vào <b>Báo cáo</b> → <b>Công nợ</b>, tìm khách, bấm <b>Trả đủ</b>.', 'Khách đang trả bây giờ: bấm <b>Lập phiếu thu</b>.', 'Khách đã trả từ trước mà sổ còn nợ: bấm <b>Xác nhận đã trả đủ</b>.'],
     y:'Chọn đúng một trong hai. Khách đang đưa tiền mà bấm “đã trả trước đó” thì hôm nay thiếu tiền trên sổ.' },
   { n:'Thu tiền', man:'treatment', t:'Hoá đơn điện tử', k:'hoa don dien tu hddt viettel xuat hoa don vat pdf',
@@ -157,9 +157,12 @@ const HUONG_DAN = [
     b:['Vào <b>Thu chi</b> → <b>Chi hàng ngày</b> → <b>+ Ghi khoản chi</b>.', 'Điền ngày, nội dung, số tiền, hình thức rồi lưu. Giữ lại hoá đơn giấy.'] },
   { n:'Thu chi, báo cáo', man:'thuchi', t:'Chi phí vận hành, bảo hiểm, lãi lỗ', k:'chi phi van hanh dien nuoc mat bang bhxh bao hiem xa hoi lai lo nam',
     b:['Vào <b>Thu chi</b> → <b>Chi phí vận hành</b>, gõ số vào ô rồi bấm ra ngoài là lưu.', 'Quản lý có thể bấm <b>Chép từ tháng trước</b> rồi sửa chỗ khác.', '<b>Bảo hiểm xã hội</b> → <b>Chi tiết đóng</b> để xem từng người. <b>Lãi lỗ năm</b> để xem cả năm.'] },
-  { n:'Thu chi, báo cáo', man:'reports', t:'Báo cáo cuối ngày và doanh thu', k:'doanh thu bao cao ngay thang quy nam xuat excel csv in chot so ket ca',
+  { n:'Thu chi, báo cáo', man:'reports', q:'baocaongay', t:'Báo cáo cuối ngày và doanh thu', k:'doanh thu bao cao ngay thang quy nam xuat excel csv in chot so ket ca',
     b:['Vào <b>Báo cáo</b>, chọn kỳ theo ngày, khoảng ngày, tháng, quý hoặc năm.', 'Hết ngày bấm <b>Báo cáo cuối ngày</b>, đếm tiền mặt và chuyển khoản so với số trong app.', 'Bấm <b>In báo cáo</b> hoặc <b>Xuất CSV (Excel)</b> nếu cần gửi đi.'],
     y:'Lệch tiền thì xem tab <b>Phiếu thu</b> để dò từng phiếu của ngày đó.' },
+  { n:'Thu chi, báo cáo', man:'reports', q:'baocaokhach', t:'Xem số khách trong ngày và theo dịch vụ', k:'so khach hang trong ngay khach moi khach theo dich vu media quang cao bao nhieu khach',
+    b:['Vào <b>Báo cáo</b>. Nếu thấy hàng tab thì chọn <b>Khách hàng</b>.', 'Chọn <b>Theo ngày</b>, bấm ◀ ▶ để đổi ngày; hoặc chọn khoảng ngày, tháng, quý, năm.', 'Xem bảng <b>Khách theo dịch vụ</b>, bấm vào số để hiện tên khách.'],
+    y:'Khách chưa được ghi dịch vụ nằm ở dòng “Chưa ghi dịch vụ”. Vai trò Media chỉ thấy số khách, không thấy doanh thu.' },
 
   /* ---------- Nhân sự ---------- */
   { n:'Công việc, lương', man:'hr', t:'Nhận việc và gửi báo cáo cuối ngày', k:'cong viec giao viec phan cong bao cao cuoi ngay tien do',
@@ -207,7 +210,7 @@ const HUONG_DAN = [
 const HuongDan = {
   q: '', nhom: '',
 
-  duocDung(m){ return !m.man || Perm.tabs().includes(m.man); },
+  duocDung(m){ return (!m.man || Perm.tabs().includes(m.man)) && (!m.q || Perm.can(m.q)); },
   chu(s){ return Combo.norm(String(s).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&')); },
 
   /* Gõ có dấu hay không dấu đều ra. Trúng tiêu đề xếp trước, rồi từ khoá, rồi nội dung.
