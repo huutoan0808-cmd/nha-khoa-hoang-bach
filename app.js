@@ -21,6 +21,87 @@ const monthOf = iso => iso ? iso.slice(0,7) : '';
    bắt họ tự dịch chuỗi ISO. */
 const fmtThang = t => { const [y, m] = String(t || '').split('-'); return m ? 'tháng ' + (+m) + '/' + y : (t || ''); };
 const WEEKD = ['CN','T2','T3','T4','T5','T6','T7'];
+/* ---------- Lịch âm Việt Nam ----------
+   Tính theo điểm sóc và trung khí, múi giờ +7 (thuật toán Hồ Ngọc Đức), nên đúng lịch
+   Việt Nam cả những năm lệch với lịch Trung Quốc, và không cần mạng.
+   Bật/tắt nhớ theo từng máy — người này tắt không làm mất của người khác. */
+const AmLich = {
+  _nho: {},
+  bat(){ try { return localStorage.getItem('nkhb_am_lich') !== '0'; } catch (e) { return true; } },
+  doi(v){ try { localStorage.setItem('nkhb_am_lich', v ? '1' : '0'); } catch (e) {} App.render(); },
+  jd(d, m, y){
+    const a = Math.floor((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3;
+    return d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
+  },
+  /* Ngày (số Julius) của điểm sóc thứ k kể từ 01/01/1900 */
+  soc(k){
+    const T = k / 1236.85, T2 = T * T, T3 = T2 * T, dr = Math.PI / 180, sin = Math.sin;
+    let j = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3
+      + 0.00033 * sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+    const M = (359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3) * dr;
+    const P = (306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3) * dr;
+    const F = (21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3) * dr;
+    const c = (0.1734 - 0.000393 * T) * sin(M) + 0.0021 * sin(2 * M) - 0.4068 * sin(P) + 0.0161 * sin(2 * P)
+      - 0.0004 * sin(3 * P) + 0.0104 * sin(2 * F) - 0.0051 * sin(M + P) - 0.0074 * sin(M - P)
+      + 0.0004 * sin(2 * F + M) - 0.0004 * sin(2 * F - M) - 0.0006 * sin(2 * F + P)
+      + 0.0010 * sin(2 * F - P) + 0.0005 * sin(2 * P + M);
+    const dt = T < -11 ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3
+      : -0.000278 + 0.000265 * T + 0.000262 * T2;
+    return Math.floor(j + c - dt + 0.5 + 7 / 24);
+  },
+  /* Cung hoàng đạo (0–11) của mặt trời lúc 0 giờ ngày đó, giờ Việt Nam */
+  cung(jdn){
+    const T = (jdn - 2451545.5 - 7 / 24) / 36525, T2 = T * T, dr = Math.PI / 180, sin = Math.sin;
+    const M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+    const L = 280.46645 + 36000.76983 * T + 0.0003032 * T2
+      + (1.914600 - 0.004817 * T - 0.000014 * T2) * sin(dr * M)
+      + (0.019993 - 0.000101 * T) * sin(2 * dr * M) + 0.000290 * sin(3 * dr * M);
+    return Math.floor((((L % 360) + 360) % 360) / 30);
+  },
+  /* Ngày đầu tháng 11 âm (tháng chứa Đông chí) của năm y */
+  thang11(y){
+    const k = Math.floor((this.jd(31, 12, y) - 2415021) / 29.530588853);
+    return this.cung(this.soc(k)) >= 9 ? this.soc(k - 1) : this.soc(k);
+  },
+  thangNhuan(a11){
+    const k = Math.floor((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+    let i = 1, truoc, c = this.cung(this.soc(k + 1));
+    do { truoc = c; i++; c = this.cung(this.soc(k + i)); } while (c !== truoc && i < 14);
+    return i - 1;
+  },
+  /* '2027-02-06' -> {d:1, m:1, y:2027, nhuan:false} */
+  tu(iso){
+    if (!/^\d{4}-\d\d-\d\d$/.test(iso || '')) return null;
+    if (this._nho[iso]) return this._nho[iso];
+    const Y = +iso.slice(0, 4), jdn = this.jd(+iso.slice(8), +iso.slice(5, 7), Y);
+    const k = Math.floor((jdn - 2415021.076998695) / 29.530588853);
+    let dau = this.soc(k + 1); if (dau > jdn) dau = this.soc(k);
+    let a = this.thang11(Y), b = a, y;
+    if (a >= dau) { y = Y; a = this.thang11(Y - 1); } else { y = Y + 1; b = this.thang11(Y + 1); }
+    const lech = Math.floor((dau - a) / 29);
+    let m = lech + 11, nhuan = false;
+    if (b - a > 365) {
+      const n = this.thangNhuan(a);
+      if (lech >= n) { m = lech + 10; nhuan = lech === n; }
+    }
+    if (m > 12) m -= 12;
+    if (m >= 11 && lech < 4) y--;
+    return this._nho[iso] = {d: jdn - dau + 1, m, y, nhuan};
+  },
+  chu(iso){ const x = this.tu(iso); return x ? x.d + '/' + x.m + (x.nhuan ? ' nhuận' : '') : ''; },
+  /* Số âm nhỏ đặt cạnh ngày dương. gon = ô lịch tháng: chỉ ghi ngày, riêng mùng 1 và
+     ngày đầu tháng dương ghi kèm tháng cho khỏi lạc. */
+  so(iso, gon){
+    if (!this.bat()) return '';
+    const x = this.tu(iso); if (!x) return '';
+    const rut = gon && x.d !== 1 && iso.slice(8) !== '01';
+    return ` <span class="am-so num${x.d === 1 || x.d === 15 ? ' am-ram' : ''}" title="Âm lịch ${this.chu(iso)}/${x.y}">${
+      rut ? x.d : gon ? x.d + '/' + x.m + (x.nhuan ? 'n' : '') : this.chu(iso) + ' ÂL'}</span>`;
+  },
+  oBat(){
+    return `<label class="am-bat"><input type="checkbox"${this.bat() ? ' checked' : ''} onchange="AmLich.doi(this.checked)"> Lịch âm</label>`;
+  },
+};
 const num = v => {
   let s = String(v == null ? '' : v).replace(/\s/g, '');
   /* Ô tiền cho gõ kiểu Việt Nam "2.500.000". Chỉ bỏ dấu chấm khi đúng dạng nhóm ba
@@ -4089,7 +4170,7 @@ SCREENS.calendar = () => {
   if (kieu === 'ngay') {
     const rows = trong.sort((a,b)=>a.time<b.time?-1:1).map(dongHen).join('')
       || '<div class="sub-line" style="padding:12px 4px">Không có lịch hẹn ngày này. Bấm "Đặt lịch" để thêm.</div>';
-    than = `<div class="card"><div class="card-h"><h2>${WEEKD[new Date(D+'T00:00').getDay()]}, ${fmtD(D)}</h2>
+    than = `<div class="card"><div class="card-h"><h2>${WEEKD[new Date(D+'T00:00').getDay()]}, ${fmtD(D)}${AmLich.so(D)}</h2>
       <span class="hint">${trong.length} lịch hẹn</span></div>
       <div class="card-b row-list">${rows}</div></div>`;
   } else if (kieu === 'tuan') {
@@ -4098,7 +4179,7 @@ SCREENS.calendar = () => {
       const ds = trong.filter(a => a.date === d).sort((a,b)=>a.time<b.time?-1:1);
       const homNay = d === todayISO();
       return `<div class="card mb"><div class="card-h">
-        <h2 style="${homNay?'color:var(--accent-ink)':''}">${WEEKD[new Date(d+'T00:00').getDay()]}, ${fmtD(d)}${homNay?' · hôm nay':''}</h2>
+        <h2 style="${homNay?'color:var(--accent-ink)':''}">${WEEKD[new Date(d+'T00:00').getDay()]}, ${fmtD(d)}${AmLich.so(d)}${homNay?' · hôm nay':''}</h2>
         <span class="hint">${ds.length||'không có'} lịch hẹn</span><span class="spacer"></span>
         <button class="btn small" onclick="Cal.setDate('${d}');Cal.doiKieu('ngay')">Mở ngày này</button></div>
         ${ds.length?`<div class="card-b row-list">${ds.map(dongHen).join('')}</div>`:''}</div>`;
@@ -4121,7 +4202,7 @@ SCREENS.calendar = () => {
             const homNay = d === todayISO();
             return `<button class="thang-o${homNay?' hom-nay':''}${ds.length?' co-hen':''}" onclick="Cal.setDate('${d}');Cal.doiKieu('ngay')"
               title="${fmtD(d)} — ${ds.length} lịch hẹn">
-              <span class="thang-so num">${+d.slice(8)}</span>
+              <span class="thang-so num">${+d.slice(8)}${AmLich.so(d, true)}</span>
               ${ds.length?`<span class="thang-dem">${ds.length} hẹn</span>
                 <span class="thang-ten">${ds.slice(0,2).map(a=>h((custById(a.customerId)||{}).name||'?').split(' ').slice(-1)[0]).join(', ')}${ds.length>2?'…':''}</span>`:''}
             </button>`;
@@ -4142,6 +4223,7 @@ SCREENS.calendar = () => {
     <input type="date" value="${D}" onchange="Cal.setDate(this.value)">
     <button class="btn small" onclick="Cal.toi()">${kieu==='ngay'?'Hôm sau':kieu==='tuan'?'Tuần sau':'Tháng sau'} ›</button>
     <button class="btn small" onclick="Cal.setDate('${todayISO()}')">Hôm nay</button>
+    ${AmLich.oBat()}
     <span class="spacer"></span><span class="sub-line">${h(tieuDe)} · ${trong.length} lịch hẹn</span>
   </div>
   ${DatHen.bangChoHTML()}
@@ -14232,7 +14314,7 @@ const Nghi = {
         ${'<div class="thang-o trong"></div>'.repeat(lui)}
         ${ngays.map(d => { const l = this.lichDs(d), cb = this.canhBaoNgay(d, l);
           return `<div class="thang-o np-o${d === T ? ' hom-nay' : ''}${cb ? ' np-thieu' : ''}"${cb ? ` title="${h(cb)}"` : ''} onclick="Nghi.lichNgay('${d}')">
-            <span class="thang-so num">${+d.slice(8)}</span>
+            <span class="thang-so num">${+d.slice(8)}${AmLich.so(d, true)}</span>
             ${cb ? `<span class="np-thieu-ghi">${h(cb)}</span>` : ''}
             ${l.slice(0, 3).map(x => this.chip(x)).join('')}
             ${l.length > 3 ? `<span class="thang-dem">+${l.length - 3}</span>` : ''}</div>`; }).join('')}
@@ -14241,7 +14323,7 @@ const Nghi = {
       than = `<div class="np-tuan">${Cal.cacNgay(kh.tu, kh.den).map(d => { const l = this.lichDs(d), cb = this.canhBaoNgay(d, l);
         const t = new Date(d + 'T00:00').getDay();
         return `<div class="np-dong${d === T ? ' hom-nay' : ''}${cb ? ' np-thieu' : ''}" onclick="Nghi.lichNgay('${d}')">
-          <div class="np-ngay"><b>${t === 0 ? 'CN' : 'T' + (t + 1)}</b><span class="num">${fmtD(d).slice(0, 5)}</span></div>
+          <div class="np-ngay"><b>${t === 0 ? 'CN' : 'T' + (t + 1)}</b><span class="num">${fmtD(d).slice(0, 5)}</span>${AmLich.so(d)}</div>
           <div class="np-ds">${l.length ? l.map(x => this.chip(x, true)).join('') : '<span class="sub-line">đủ người</span>'}
             ${cb ? `<span class="np-thieu-ghi">⚠ ${h(cb)}</span>` : ''}</div>
         </div>`; }).join('')}</div>`;
@@ -14264,7 +14346,8 @@ const Nghi = {
           <input type="date" value="${D}" onchange="Nghi.lichDat(this.value)">
           <button class="btn small" onclick="Nghi.lichDoi(1)">›</button>
           <button class="btn small" onclick="Nghi.lichHomNay()">Hôm nay</button>
-          <b style="margin-left:6px">${h(kh.tieuDe)}</b>
+          <b style="margin-left:6px">${h(kh.tieuDe)}${k === 'ngay' ? AmLich.so(D) : ''}</b>
+          <span class="spacer"></span>${AmLich.oBat()}
         </div>
         ${than}
         <div class="sub-line" style="margin-top:8px"><span class="np-chip nghi">đỏ</span> nghỉ (cả ngày / buổi) ·

@@ -66,6 +66,8 @@ const HUONG_DAN = [
     b:['Gọi lab hỏi giờ giao.', 'Răng về kịp: vào <b>Lab</b> bấm <b>Đã nhận</b>.', 'Không kịp: gọi khách dời hẹn.'] },
   { n:'Lịch hẹn', man:'calendar', t:'Xem lịch theo ngày, tuần, tháng', k:'xem lich ngay tuan thang hom nay',
     b:['Trong <b>Lịch hẹn</b> chọn <b>Ngày</b>, <b>Tuần</b> hoặc <b>Tháng</b>.', 'Bấm <b>Hôm nay</b> để về ngày hiện tại.', 'Ở lịch tháng, bấm <b>Mở ngày này</b> để xem chi tiết.'] },
+  { n:'Lịch hẹn', man:'', t:'Bật hoặc tắt lịch âm', k:'lich am am lich ngay am mung 1 ram tet bat tat',
+    b:['Ngày âm là số nhỏ nằm cạnh ngày dương, có ở <b>Lịch hẹn</b> và thẻ <b>Lịch nghỉ nhân viên</b> trên Tổng quan.', 'Bỏ chọn ô <b>Lịch âm</b> trên thanh chọn ngày để tắt, chọn lại để bật. Mỗi máy tự nhớ riêng, tắt một nơi thì cả hai lịch cùng tắt.', 'Mùng 1 và rằm hiện màu đỏ. Chữ <b>n</b> sau số tháng là tháng nhuận.'] },
 
   /* ---------- Điều trị ---------- */
   { n:'Điều trị', man:'treatment', t:'Bốn bước trong màn Điều trị', k:'quy trinh kham dieu tri thu tien hen lan sau',
