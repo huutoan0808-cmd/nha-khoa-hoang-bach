@@ -290,6 +290,8 @@ const CV = {
   /* ---------- Báo cáo cuối ngày ---------- */
   /* Người giữ tiền ở quầy thì báo cáo cuối ngày kèm bảng doanh thu */
   thuTien(){ return typeof Perm !== 'undefined' && ['letan', 'quanly', 'ketoan'].some(v => Perm.co(v)); },
+  /* Media báo cáo kèm bảng hình ảnh từng dịch vụ trong ngày */
+  laMedia(){ return typeof Rep !== 'undefined' && !!Rep.khoiHinh && Perm.co('media') && Perm.can('baocaokhach'); },
   cuaNgay(sid, ngay){
     return this.bc().find(x => x.staffId === sid && x.ngay === (ngay || todayISO()));
   },
@@ -314,6 +316,7 @@ const CV = {
           <div class="tooth-info" style="margin-top:0">${DTN.tomTat(DTN.chot(T))}
             <br><button type="button" class="link-btn" onclick="DTN.xem('${T}')">Xem đủ báo cáo (doanh thu · khách · thu chi · hàng bán · CSKH) · In</button></div>
           <div class="combo-hint">Gửi báo cáo là chốt luôn con số này cho quản lý. Đếm lại tiền mặt trong két cho khớp trước khi gửi.</div></div>`; })() : ''}
+        ${CV.laMedia() ? Rep.khoiHinh(T) : ''}
         <div class="f full"><label>Hôm nay đã làm những gì</label>
           <textarea name="daLam" rows="3" required placeholder="Vd: phụ 3 ca trám, dọn và hấp dụng cụ, gọi nhắc 5 khách tái khám">${h(cu ? cu.daLam : '')}</textarea></div>
         <div class="f full"><label>Còn vướng, chưa xong</label>
@@ -347,6 +350,7 @@ const CV = {
       {xong, viecIds: viec.map(v => v.id),
        daLam: d.daLam, conVuong: d.conVuong, deXuat: d.deXuat,
        doanhThu: this.thuTien() ? DTN.chot(T) : (cu && cu.doanhThu) || null,
+       hinhAnh: this.laMedia() ? Rep.demHinh(T) : (cu && cu.hinhAnh) || null,
        luc: new Date().toISOString(), _up: Date.now()});
     if (!cu) this.bc().push(ban);
     const tong = viec.length;
@@ -373,6 +377,8 @@ const CV = {
           ${DTN.tomTat(d)}
           ${lech ? `<br><span class="pill warn">Phiếu thu đã đổi sau khi chốt — nay là ${money(n.tong)}</span>` : ''}
           <br><button type="button" class="link-btn" onclick="DTN.xem('${b.ngay}')">Xem đủ báo cáo</button></div></div>`; })() : ''}
+      ${b.hinhAnh ? `<div class="f full"><label>Hình ảnh lúc gửi báo cáo</label>
+        <div class="tooth-info" style="margin-top:0">${Rep.chuHinh(b.hinhAnh)}</div></div>${Perm.can('baocaokhach') ? Rep.khoiHinh(b.ngay) : ''}` : ''}
       <div class="f full"><label>Đã làm</label><div class="tooth-info" style="margin-top:0">${h(b.daLam || '—').replace(/\n/g, '<br>')}</div></div>
       <div class="f full"><label>Còn vướng</label><div class="tooth-info" style="margin-top:0">${h(b.conVuong || '—').replace(/\n/g, '<br>')}</div></div>
       <div class="f full"><label>Đề xuất</label><div class="tooth-info" style="margin-top:0">${h(b.deXuat || '—').replace(/\n/g, '<br>')}</div></div>
