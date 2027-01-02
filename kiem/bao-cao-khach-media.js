@@ -44,7 +44,7 @@ const kiem = (ten, ok, them) => { bai.push(!!ok);
 
 
 
-const {Perm, Rep, SCREENS, App, DTN} = ctx;
+const {Perm, Rep, SCREENS, App, DTN, Treat} = ctx;
 const VAI = ['quanly','bacsi','trothu','letan','ketoan','media'];
 const T = vm.runInContext('todayISO()', ctx);
 const TIEN = ['1.234', '777', '9.999'];   /* các con số tiền gài trong dữ liệu */
@@ -102,6 +102,30 @@ console.log('--- 5. Vai khac nhu cu ---');
 for (const v of ['quanly','letan','ketoan']) { dung(); vai(v); App.state.rpTab = 'khach'; m = SCREENS.reports();
   kiem(v + ' van thay du tab va tien', m.includes('Công nợ') && m.includes('Tiền thu') && m.includes('1.234') && m.includes('Khách theo dịch vụ')); }
 for (const v of ['bacsi','trothu']) { dung(); vai(v); kiem(v + ' khong tu dung co quyen moi', !Perm.can('baocaokhach') && !Perm.tabs().includes('reports')); }
+
+console.log('--- 6. Bam dich vu nhay toi trang dich vu cua khach ---');
+const di = []; App.go = id => di.push(id);
+const bam = x => String(x).match(/Rep\.moDV\('[^']*','[^']*'\)/g) || [];
+dung(); vai('media'); m = SCREENS.reports();
+kiem('bang ngay: dich vu cua tung khach bam duoc', bam(m).some(e => e.includes("'c1'")) && bam(m).some(e => e.includes("'c2'")));
+const dongTram = m.slice(m.indexOf('Khách theo dịch vụ'), m.indexOf('Khách từng ngày'));
+kiem('dich vu mot khach: bam la toi thang khach do', bam(dongTram).length === 1 && bam(dongTram)[0].includes("'c1'"));
+Rep.xemKhachDV(T, T, 0);
+kiem('dich vu nhieu khach: chon ten la toi dich vu', bam(ctx.__HTML).length >= 2 && !lot(ctx.__HTML).length);
+ctx.__HTML = ''; ctx.__TOAST = ''; vm.runInContext(bam(dongTram)[0], ctx);
+kiem('media thuan: mo ban chi doc, khong bi bao het quyen', ctx.__HTML.includes('Trám răng') && ctx.__HTML.includes('Cạo vôi') && !ctx.__TOAST && !di.length);
+kiem('ban chi doc khong lot tien', !lot(ctx.__HTML).length, lot(ctx.__HTML).join(', '));
+kiem('to dung mot dong vua bam', (ctx.__HTML.match(/accent-soft/g) || []).length === 1);
+Rep.xemKhachBC(T, T, T, 'tong');
+kiem('hop bao cao khach hang cung bam duoc', bam(ctx.__HTML).length > 0);
+vai('trothu'); Treat.trang = 'kham'; Rep.moDV('c2', '');
+kiem('nguoi co tab Dieu tri: vao thang trang dich vu dung khach', di.join() === 'treatment' && Treat.trang === 'dichvu' && App.state.treatCust === 'c2' && !ctx.__HTML);
+dung(Object.assign({}, cu, {coBCK: true})); vai('media'); Rep.moDV('c1', '');
+kiem('bo quyen bao cao thi goi thang cung bi chan', !ctx.__HTML);
+dung(); vai('media');
+const nutLa = Rep.nutDV('c1', "Răng 'sứ' \"A\" <b> 50%");
+kiem('ten co dau nhay, phan tram khong lam hong nut', bam(nutLa).length === 1 && !nutLa.includes('<b>')
+  && (() => { try { vm.runInContext(bam(nutLa)[0], ctx); return !!ctx.__HTML; } catch (e) { return false; } })());
 
 const hong = bai.filter(x => !x).length;
 console.log(hong ? 'THAT BAI ' + hong + '/' + bai.length : 'TAT CA DAT ' + bai.length + '/' + bai.length);
